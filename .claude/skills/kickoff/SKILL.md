@@ -1,6 +1,6 @@
 ---
 name: kickoff
-description: Use once at the very start of a new game project, or when {{OWNER}} says "kickoff", "new game", "set up the project", or pastes a game pitch into a repo that still has {{placeholders}}.
+description: Use once at the very start of a new game project, or when Jarrad says "kickoff", "new game", "set up the project", or pastes a game pitch into a repo that still has template placeholders.
 ---
 
 # Kick off a new game project
@@ -9,7 +9,7 @@ Goal: turn a pitch into a repo that the other skills can run against: a filled-i
 
 ## 1. Read
 - `KIT_README.md`, `CLAUDE.md`, every file under `.claude/`, and the templates in `docs/` and `data/README.md`.
-- Anything {{OWNER}} pasted or attached (pitch, notes, reference games, sketches).
+- Anything Jarrad pasted or attached (pitch, notes, reference games, sketches).
 - List every `{{placeholder}}` left in the repo (`grep -rn "{{" .`).
 
 ## 2. Interview (one batch, defaults proposed)
@@ -36,6 +36,6 @@ Then wait. Only explicit answers count; don't fill a gap with an announced defau
 - Delete `KIT_README.md` when no placeholders remain.
 
 ## 4. Review and commit
-- Show {{OWNER}} a short summary: success criteria, requirement groups and counts, milestone list, any open questions parked in the spec.
+- Show Jarrad a short summary: success criteria, requirement groups and counts, milestone list, any open questions parked in the spec.
 - Once approved: `git add -A`, commit `spec: project kickoff`, push.
 - Suggest next: run `SETUP.md` on each machine, then "/milestone 1".

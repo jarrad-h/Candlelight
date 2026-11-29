@@ -6,3 +6,5 @@
 *.wav binary
 *.ttf binary
 *.otf binary
+*.webp binary
+*.pdf binary

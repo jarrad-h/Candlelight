@@ -1,16 +1,31 @@
-# Godot 4
-.godot/
-/android/
-*.translation
+# Owned books and everything derived from them — never commit (see docs/decisions.md)
+/library/
 
-# Exports and builds
-/build/
-/export/
-export_presets.cfg
+# Secrets
+.env
+.env.*
+!.env.example
 
 # Python
 __pycache__/
 *.pyc
+.venv/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+
+# Node / frontend
+node_modules/
+/frontend/dist/
+/frontend/.svelte-kit/
+
+# Local runtime data
+/saves/
+/var/
+*.sqlite
+*.sqlite3
+*.db
+*.log
 
 # OS and editor clutter
 .DS_Store

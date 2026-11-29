@@ -4,16 +4,18 @@ One entry per milestone: what was built (by requirement ID), deviations from the
 
 ---
 
-## Project kickoff (YYYY-MM-DD)
+## Project kickoff (2026-11-29)
 
 ### Stopped at / Next step
 
-Stopped at: spec, decisions and workflow files in place on `main`; no game code yet.
+Stopped at: spec, decisions, scoping snapshot and workflow files tailored for the web stack on `main`; no game code yet.
 
-Next step: run SETUP.md on each machine, then plan Milestone 1 on `{{MS_PREFIX}}1-<slug>`.
+Next step: run SETUP.md on the Windows PC (Python 3.12, uv, Node 24 LTS, API keys in `.env`, PDFs into `library/sources/`), then plan Milestone 1 on `m1-codex-v0`.
 
 Open questions carried forward:
-- none
+- Gemini MCP server choice (decide at the start of m6).
+- Whether Google AI Pro Cloud credits cover Gemini API-key usage (check before m6).
+- *Another Bug Hunt* structure vs solo session length (m3).
 
 <!-- Milestone entry template:
 
@@ -26,7 +28,7 @@ Open questions carried forward:
 - …
 
 ### Built
-- **X1–X3:** …
+- **E1–E3:** …
 - **D4:** …
 - **Tests:** …
 
@@ -37,7 +39,7 @@ Open questions carried forward:
 - …
 
 ### What to look at (playtest)
-- X1: press <key>, expect <result>.
+- E2: start a session, `debug force-roll 05`, expect a critical success.
 
 ### Known gaps and questions
 - …
@@ -45,7 +47,10 @@ Open questions carried forward:
 ### Key tuning values
 - …
 
-### YYYY-MM-DD — Playtest notes ({{OWNER}})
+### Cost (from the cost log)
+- Session length, turns, total US$, cost per turn, cache-hit rate, escalations, Top step-ups.
+
+### YYYY-MM-DD — Playtest notes (Jarrad)
 - Note → bug / tuning (file: old → new) / design change (spec ID)
 
 ### YYYY-MM-DD — session wrap-up (<machine>)

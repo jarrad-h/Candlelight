@@ -27,9 +27,22 @@
       "Bash(git fetch:*)",
       "Bash(git pull --ff-only:*)",
       "Bash(git push:*)",
-      "Bash(claude mcp list)",
       "Bash(python --version)",
-      "mcp__godot"
+      "Bash(uv sync:*)",
+      "Bash(uv run pytest:*)",
+      "Bash(uv run ruff:*)",
+      "Bash(uv run python -m candlelight.smoke:*)",
+      "Bash(uv run python -m candlelight.data.validate:*)",
+      "Bash(uv --version)",
+      "Bash(node --version)",
+      "Bash(npm --prefix frontend run check:*)",
+      "Bash(npm --prefix frontend test:*)",
+      "Bash(npm --prefix frontend run build:*)",
+      "Bash(npm --prefix frontend ci:*)"
+    ],
+    "deny": [
+      "Read(./.env)",
+      "Read(./.env.*)"
     ]
   }
 }

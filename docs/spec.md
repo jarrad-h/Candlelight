@@ -1,113 +1,224 @@
-# {{GAME_NAME}} {{CURRENT_PHASE}} — Requirements & Scope
+# Candlelight Phase 1 — Mothership MVP — Requirements & Scope
 
 Source of truth for design. Edit this file (not a chat or external doc) when design changes. Requirement IDs are stable; never renumber or reuse. Dropped IDs stay, struck through: `~~C7~~ (dropped YYYY-MM-DD: reason)`. When the phase is done, mark it complete at the top and start `docs/phase2-spec.md`, which builds on this one.
 
+Background and reasoning: [docs/scoping.md](scoping.md). Settled calls and why: [docs/decisions.md](decisions.md).
+
 ## Purpose and success criteria
 
-<!-- One paragraph: what this phase proves. Prototype tip: "throwaway-quality game, keep-quality data layer". -->
+Phase 1 proves that an LLM-run table can play a published module well and cheaply: Jarrad plays Mothership's *Another Bug Hunt* solo in the browser, from character creation to an ending, without reading the module first. Prototype-quality UI is fine; the engine, harness, data shapes and cost telemetry are keep-quality, because later systems and modules build on them.
 
 This phase is done when:
 
-1. <!-- Testable, player-facing: "The player can X for 10 minutes without it feeling flat." -->
-2. <!-- Data-driven proof: "Adding a new <thing> needs only a data file and a sprite, no code change." -->
-3. <!-- Tuning proof: "Changing a stat in data changes the game on the next run." -->
-4.
+1. Jarrad plays *Another Bug Hunt* from character creation to an ending in the browser, solo, without having read the module, and the session feels like a real GM ran it (tone, fair rulings, no spoiled secrets).
+2. On the critical path a turn makes at most one Small call plus one Mid (or Top) call, shown by the cost log; a 3-hour session stays under the spend cap.
+3. Changing a tunable in `data/` (tier mapping, agent budget, dial preset, spend cap, theme) changes behaviour on the next run with no code change.
+4. No `gm_only` content or `unknown` map node reaches the player-facing API, enforced by tests.
+5. Any reported bug can be replayed from a named save: same seed, same recorded model responses, same result.
+6. Mothership's numbers and tables come from the compiled system schema, not from engine code.
 
 ## Scope
 
-<!-- One line on the principle, e.g. "One level, one player unit, core loop first; anything needing more waits." -->
+One system, one module, one player, text-first; visuals only after the text loop and its costs are proven.
 
 | Area | In this phase | Out (later) |
 | --- | --- | --- |
-| World | | |
-| Player | | |
-| Core mechanic | | |
-| AI / opponents | | |
-| Progression / economy | | |
-| Data | | |
-| Presentation | Placeholder art, basic HUD | Final art, audio polish |
-| Debug | Debug panel and console: <list> | Player-facing cheats |
+| System | Mothership core rules (owned PDFs) | D&D 5e and other systems via the same schema |
+| Module | *Another Bug Hunt*; one hand-written homebrew test scenario | Other modules; multi-module campaigns |
+| Players | Solo | Multiplayer |
+| Combat | Theatre of mind, engine-resolved rolls | Tactical / grid mode |
+| Characters | Guided creation following the compiled creation procedure | Importing existing sheets |
+| Ingestion | Codex pipeline with double extraction and spoiler-safe review | Fully unattended ingestion of arbitrary books |
+| Narration | Narrator (Mid, Top step-up), small-model agents, ledger, precedents | Voice/TTS |
+| Presentation | Plain chat UI (m2), then visual-novel stage, journal, SVG map (m5) | Animations beyond the dice moment; mobile layout |
+| Art | Pre-generated library and composited scenes (m6) | Live generation as the normal path |
+| Cost | Cost log, spend cap, per-agent budgets, dashboard | Multi-user billing |
+| Debug | Debug mode, GM view, packet inspector, fake-model mode (see D) | Player-facing cheats |
 
 ## Functional requirements
 
-Each requirement has an ID so milestones, tests, commits and the devlog can refer to it. Groups: {{REQ_GROUPS}}.
+Groups: C = Codex (ingestion), E = Engine, H = Harness, N = Narrator, V = Presentation (UI), A = Assets, K = Cost, S = Saves and sessions, D = Debug.
 
-**<Group name> (X)**
+**Codex (C)**
 
-- X1:
-- X2:
+- C1: Split a PDF into page images and text, keeping the page number on every extracted item.
+- C2: Classify each page (Small) as rules, table, stat block, location, NPC, art, map or index; skip pages that need no extraction.
+- C3: Extract typed records per page type (Mid, Batch API), each carrying `source_page`.
+- C4: Run a second, independent extraction (Small, different prompt) over stat blocks, tables and key numbers.
+- C5: Diff the two passes and validate every record against the system schema's formats and plausible ranges; disagreements and failures are flagged.
+- C6: Settle flagged records (Top) by re-reading the page image.
+- C7: Compile a system schema: stats and saves, resolution procedure, hard mechanics with their tables (stress/panic, wounds, health, conditions), action map (intent → mechanic), creation procedure, crunch default.
+- C8: Build a rules index searchable by text, returning citations (book, page).
+- C9: Compile a module graph: nodes (description, exits, hazards, timers), NPCs (motives, secrets, voice notes, stat blocks, starting attitude), clues with what they point to (at least three paths to each key conclusion, added by the compiler where the module has fewer), triggers and flags, endings, set-piece flags; a visibility of `gm_only`, `discoverable` or `known` on every field.
+- C10: Produce a spoiler-safe review report: only flagged fields, names redacted, page references (e.g. "Creature #4: Hits extracted as 2 vs 3, page 14").
+- C11: Draft an asset plan (Small): a backdrop per location, an expression set per named NPC, recurring props.
+- C12: Write compiled outputs to `library/compiled/` with a schema version; never commit them.
+- C13: Re-verify an entity's record against its source page (Small) the first time it matters in play (combat starts, a key item is used).
+
+**Engine (E)**
+
+- E1: All randomness goes through one seeded dice RNG; the seed is recorded in the session.
+- E2: Resolve checks and saves from the compiled schema's resolution procedure (Mothership: d100 roll-under, advantage/disadvantage, criticals).
+- E3: Enforce the schema's hard mechanics: stress and panic, wounds, health, conditions.
+- E4: Run character creation from the schema's creation procedure (each step a roll, choice or derived value) and produce a character sheet.
+- E5: Hold game state: current node, flags, inventory, NPC attitudes, per-node knowledge state (unknown → rumoured → known → visited → cleared), clue discovery.
+- E6: Validate and apply beats (`reveal`, `move_to`, `npc_mood`, `set_flag`, `offer_choices`, `request_check`, `ruling`); invalid beats are dropped, logged and flag the turn for the Auditor.
+- E7: Apply the crunch dial's adjudication policy in code (whether a roll is called, how strictly rules are looked up); the dial setting comes from system default, then module override, then player preference.
+- E8: Keep an append-only canon ledger of established facts, precedents, reveals and clue relocations.
+- E9: Partition secrets: the player-facing API never returns `gm_only` fields or `unknown` nodes; reveals only after a validated `reveal` beat.
+
+**Harness (H)**
+
+- H1: Map tiers (`small`, `mid`, `top`, `image`) to model IDs in data; code refers to tiers only.
+- H2: Define each agent in data: tier, input token budget, output schema, prompt template, escalation policy.
+- H3: Run the turn pipeline in order: input → parse → resolve mechanics → roll → build packet → narrate → validate beats → post-turn agents → background jobs.
+- H4: Intent Parser (Small) turns free text into `{action, targets, approach, risk, confidence}`; choice buttons skip it; an ambiguous intent becomes a clarifying question to the player.
+- H5: Rules Clerk (Small + rules index) runs only when the action map has no mapping or the case is an edge case; returns a mechanic with a citation.
+- H6: Packet builder assembles the scene packet within its budget, truncating by priority (secrets for this node, present NPCs, precedents, older ledger facts); Lorekeeper (Small) ranks candidates only when over budget.
+- H7: Small outputs carry `confidence`; low confidence or two schema failures means one retry at Mid; every escalation is logged.
+- H8: Scribe (Small) runs after each turn, off the critical path: new ledger facts, journal entries, entity updates.
+- H9: All model calls go through one client interface with a live backend and a fake/recorded backend; tests, smoke runs and `tools/check.py` never call a live API.
+- H10: Prompts put the stable prefix first (persona, beat definitions, schema summary, module overview without secrets) so it is prompt-cached; the changing packet comes last.
+
+**Narrator (N)**
+
+- N1: Stream narration to the client as it is generated (SSE).
+- N2: Emit beats as structured tool calls alongside the prose.
+- N3: Persona and tone come from data; the dial setting shapes narrative weight.
+- N4: For the MVP, step up from Mid to Top when the dial is set towards story; every step-up is logged with its cost.
+- N5: Use retrieved precedents for situations like earlier rulings.
+- N6: When the plan breaks (an NPC dies, an area is skipped), relocate clues following the module's intent and record each move in the ledger.
+- N7: Recapper (Small) keeps a rolling summary every ~10 turns and writes a "previously on…" at session start.
+- N8: Continuity Auditor (Small) checks sampled turns and beat-failure turns against state and ledger; it only flags, never edits.
+- N9: Creation Guide (Small) adds short in-world flavour to each creation step.
+- N10: Step up to Top for scenes the module graph flags as set pieces.
+
+**Presentation (V)**
+
+- V1: Plain web chat UI: streamed narration, 2–4 choice buttons plus an always-available free-text box, roll results, character sheet panel.
+- V2: Character creation wizard driven by the creation procedure.
+- V3: Visual-novel stage rendered as layers from a layout spec (backdrop, props, NPC sprites with expressions, lighting/fog/flicker overlays).
+- V4: Dialogue box with speaker name and portrait.
+- V5: Dice moment: the player clicks to roll and the animation plays while the Narrator call runs.
+- V6: Journal: engine facts (people, places, items, clues), player notes (loose or attached to an entity), suspicions shown apart from facts, per-note share-with-Narrator toggle (off by default; the Recapper always sees notes).
+- V7: SVG map drawn from the module graph with knowledge states (rumoured = dotted outline, known, visited, cleared).
+- V8: Theme skin per system from data (Mothership: CRT scanlines, monospace terminal type, amber/green accents).
+
+**Assets (A)**
+
+- A1: Style exploration: render one *Another Bug Hunt* test scene in three or four styles; Jarrad picks one.
+- A2: Style bible in data, used by every image prompt.
+- A3: Pre-generate the asset plan through Gemini in a background queue (Nano Banana 2 by default; Nano Banana Pro for hero portraits and key backdrops).
+- A4: Each character keeps a reference portrait passed into later generations for consistency.
+- A5: Post-process: background removal for props and sprites, resizing, tagging.
+- A6: Asset manifest: tags per asset, named anchor zones per backdrop, one camera convention.
+- A7: Scene Composer (Small) picks assets by tag and writes the layout spec; exact tag matches skip it.
+- A8: Prefetch neighbours one hop away (two when idle) with a capped queue; show a themed blueprint placeholder while an asset loads.
+- A9: On a cache miss with no acceptable composite, queue a fresh generation (optionally using the composite as reference) and show the composite until it arrives.
+
+**Cost (K)**
+
+- K1: Every model call writes a cost-log row: session, turn, agent, tier, model, tokens in/out/cached, latency, escalated, cost in US$.
+- K2: Per-session spend cap from data (starting hard cap US$5, warning at US$3.50); near the cap, image generation pauses first, then Top step-ups stop; at the cap, live calls stop with a clear message.
+- K3: Per-agent token budgets from data, enforced before the call.
+- K4: Cost dashboard over the log: cost per turn, per agent, cache-hit rate, escalation rate, Top step-ups.
+- K5: Ingestion and asset-prompt drafting use the Batch API.
+
+**Saves and sessions (S)**
+
+- S1: Named saves snapshot engine state, ledger, turn log, dice RNG state and model-response log.
+- S2: Loading a save restores the exact state; replaying from a save with recorded responses reproduces the same turns.
+- S3: A session can be closed and resumed from its latest save.
 
 **Debug (D)**
 
-- D1: Debug panel toggled by a key, debug builds only.
-- D2: Time scale, pause and single-frame step.
-- D3: Data hot-reload; a failed reload keeps the old data and lists the errors.
-- D4: Overlays (hitboxes, state labels, FPS/counts).
+- D1: Debug mode only when `CANDLELIGHT_DEBUG=1`; debug routes and UI are absent otherwise.
+- D2: Every debug action lives in one `debug_commands` module, used by the debug panel, a CLI console and tests.
+- D3: Set the dice seed; force the next roll's result.
+- D4: Inspect the last scene packet, full prompt, beats and each agent's raw output.
+- D5: GM view: show `gm_only` content and the whole map (debug only).
+- D6: Jump to a node; set or clear a flag.
+- D7: Hot-reload data; a failed reload keeps the old data and lists the errors.
+- D8: Fake-model mode: play the full loop with the fake backend, no API spend.
 
 ## Data requirements
 
-- Every definition type is a JSON file named after its ID, in `data/<type>/`. Types: {{DATA_TYPES}}.
+- Tunable definitions are JSON files named after their ID, in `data/<type>/`. Types: `game.json` (global settings), `tiers/`, `agents/`, `dial_presets/`, `themes/`, `style_bibles/`, `scenarios/` (hand-written test content, no published text). Prompt templates live in `prompts/`, referenced by agent definitions.
+- Compiled book content (system schemas, rules indexes, module graphs, asset manifests) and source PDFs live in `library/`, which is git-ignored: the books are Jarrad's own and are never committed. Cloud sessions without `library/` use `data/scenarios/` and test fixtures.
 - References between definitions use string IDs and are validated on load; a bad reference names the file and field.
-- Unknown fields are errors (catches typos). Invalid data stops the game with a list of errors (exit 1 headless).
-- Files in `mods/` with the same ID replace `data/` ones completely.
-- Units: {{UNITS}}. Field tables and defaults live in `data/README.md`.
+- Unknown fields are errors. Invalid data stops the backend with a list of errors (exit 1 headless).
+- Files in `mods/` with the same ID replace `data/` ones completely; `mods/game.json` overrides only the fields it lists.
+- Compiled outputs carry a `schema_version`; a version mismatch is an error asking for a re-compile.
+- Units: token budgets in tokens; costs in US dollars; d100 values 1–100 (00 = 100); cadences in turns; timeouts in seconds. Field tables and defaults live in `data/README.md`.
 
 ## Technical architecture
 
-<!-- One sentence on the key structural idea. Then a diagram. -->
+The engine owns all state; models only propose. Everything else is a pipeline around that rule.
 
 ```
-Data files (JSON) ──► DataRegistry (autoload: load, validate, mod overrides)
-                                │ definitions
-GameState (autoload: persistent run state)
-                                │
-MainScene
-  ├─ <world / level>
-  ├─ <entity>  (player and AI share one scene; controller differs)
-  │    ├─ <components>
-  │    └─ Controller
-HUD
-DebugCommands (autoload) ◄── DebugPanel, Console, tests
+PDFs (library/sources) ──► Codex (backend/candlelight/codex) ──► library/compiled/
+                                                                   system schema · rules index · module graph · asset manifest
+data/ + mods/ ──► DataLoader (validate, mod override, hot reload)        │
+                                │ definitions                            │
+                                ▼                                        ▼
+Browser (frontend, Svelte) ◄─SSE/HTTP─► API (FastAPI) ──► Harness: turn pipeline
+                                                            ├─ agents (Intent Parser, Rules Clerk, Narrator, Scribe, …)
+                                                            ├─ packet builder ──► secrets filter
+                                                            └─ model client (tiers → live | fake/recorded) ──► cost log
+                                                          Engine (pure): dice, rules, state, beats, ledger
+                                                          Store (SQLite): sessions, saves, ledger, turn log, cost log
+                                                          debug_commands ◄── debug panel, CLI console, tests
 ```
 
-- **Autoloads:**
-- **Composition over inheritance:**
-- **Signals for events:**
-- **Simulation separate from visuals:** pure logic in `scripts/sim/`, unit-tested.
-- **Debug layer:** every debug action in `DebugCommands`; panel, console and automated tests all call it; excluded from release builds.
+- **Engine is pure:** `backend/candlelight/engine/` takes state and events in and returns new state; no I/O, no model calls; fully unit-tested.
+- **One model client:** every call passes through `backend/candlelight/llm/`, which resolves tiers, enforces budgets and the spend cap, logs cost and can swap to the fake/recorded backend.
+- **Agents are data plus a function:** definition in `data/agents/`, prompt in `prompts/`, typed input/output in code.
+- **Secrets filter at the boundary:** the API serialises only player-visible state; tests assert no `gm_only` field crosses it.
+- **Streaming:** narration over SSE; beats and state diffs follow as structured events.
+- **Debug layer:** every debug action in `debug_commands`; panel, console and tests call it; off unless `CANDLELIGHT_DEBUG=1`.
 
 ## Content for this phase
 
-Just enough to make each mechanic distinguishable.
-
 | Content | Count | Items |
 | --- | --- | --- |
-| | | |
+| System | 1 | Mothership core rules (compiled from owned PDFs) |
+| Module | 1 | *Another Bug Hunt* (compiled from owned PDF) |
+| Test scenario | 1 | Homebrew: a short derelict-station scenario, 4–6 nodes, 2 NPCs, one clue chain, one ending; hand-written in `data/scenarios/` so cloud sessions and tests have content |
+| Dial presets | 3 | `crunchy`, `balanced`, `story` |
+| Themes | 1 | `mothership_crt` |
+| Agents | 10 | Narrator, Intent Parser, Rules Clerk, Lorekeeper, Scribe, Scene Composer, Art Director, Recapper, Continuity Auditor, Creation Guide |
 
-Placeholder art: <approach; free CC0 packs such as Kenney until real art>.
+Placeholder art: none until m5; m5 uses flat themed placeholders (blueprint outlines) until the m6 asset pipeline.
 
 ## Milestones
 
-<!-- Each ends in something playable. Data loader second so nothing after it is hard-coded. -->
+Each ends in something Jarrad can run and check. The data loader and model client come first so nothing after them is hard-coded or calls a model directly.
 
-1. **<Name>:** <what>. Debug: <tools shipping here>. Done when <observable result> (IDs).
-2. **Data loader:** JSON definitions for every type, typed classes, reference validation, mod override and hot reload. Done when changing <X> in JSON changes the game (IDs).
-3. **<Name>:** …
+1. **Codex v0:** data loader (all types above, validation, mod override, hot reload), tier mapping and agent definitions, model client with live and fake backends, minimal cost log, then ingestion of the Mothership core rules into a system schema and rules index. Debug: D2, D7, D8. Done when `codex ingest` on the core rules produces a schema and rules index that pass validation, Jarrad's hand review finds stats, saves, resolution and panic correct, and changing a tier mapping in data changes which model is called (C1–C3, C5, C7, C8, C12, H1, H2, H9, K1, K5).
+2. **Engine + harness, text only:** dice, rules, state, beats, ledger, secrets filter; the turn pipeline with Intent Parser, Rules Clerk, packet builder, Narrator, Scribe; character creation; named saves; spend cap; plain chat UI. Debug: D1, D3–D6. Done when Jarrad creates a character and plays the homebrew scenario to its ending in the browser, a fake-model smoke run completes a scripted 10-turn session, and the secrets test passes (E1–E9, H3–H8, H10, N1–N5, N9, V1, V2, S1–S3, K2).
+3. **Module ingestion:** module graph for *Another Bug Hunt* with double extraction, conflict settling, spoiler-safe report, lazy re-verification and clue relocation. Done when the module compiles with a review report Jarrad can clear without spoilers, and the first scene plays in the chat UI (C4, C6, C9, C10, C13, N6).
+4. **Cost telemetry:** per-agent budgets and the cost dashboard; tune budgets and tiers on real sessions. Done when the dashboard shows a real session's cost per turn and agent, and a 3-hour session stays under the cap (K3, K4).
+5. **Visual-novel UI:** stage from layout specs (placeholders), dialogue box, dice moment, journal with notes and suspicions, SVG map with knowledge states, Mothership theme. Done when a full session of the homebrew scenario plays in the VN UI with the map filling in and notes saving (V3–V8).
+6. **Asset pipeline:** style exploration and style bible, Gemini pre-generation with reference portraits, background removal, manifest, Scene Composer, prefetch and placeholders, fallback generation. Decide the Gemini MCP server at the start. Done when *Another Bug Hunt*'s locations and NPCs render as composited scenes with no visible loading gaps on the critical path (A1–A9, C11).
+7. **Polish:** Recapper, Continuity Auditor, set-piece step-ups; then the full *Another Bug Hunt* playthrough. Done when success criterion 1 is met (N7, N8, N10).
 
 Tick with `✅ (merged YYYY-MM-DD)` when merged.
 
-Rough effort for one part-time developer: <N> weekends.
+Rough effort for one part-time developer: 14–20 weekends.
 
 ## Decisions
 
 Settled before milestone 1 (reasons in `docs/decisions.md`):
 
-- [ ] **Engine and language:**
-- [ ] **Data format:**
-- [ ] **Controls:**
-- [ ] **Physics / movement model:**
-- [ ] **Project name and repo:**
+- [x] **Stack:** Python 3.12 + FastAPI + uv backend; Svelte 5 + Vite + TypeScript frontend; pytest and vitest.
+- [x] **Data format:** JSON definitions with string IDs, validated with pydantic; compiled book content in git-ignored `library/`.
+- [x] **Controls:** mouse/keyboard in the browser; choice buttons plus free text.
+- [x] **Rules model:** deterministic engine owns state; models propose beats; crunch dial in code.
+- [x] **Project name and repo:** Candlelight, `jarrad-h/Candlelight`.
 
 ## Review list and carried-over issues
 
-<!-- Things noticed but deliberately not done this phase. -->
+- Which Gemini MCP server (community vs a thin custom client in the backend): decide at the start of m6.
+- Confirm Google AI Pro Cloud credits apply to Gemini API-key usage before m6 (some users report needing prepaid credits first).
+- Map *Another Bug Hunt*'s structure into the module graph and check it fits a solo MVP session length (m3).
+- Spend cap of US$5 is a starting guess; revisit with m4 telemetry.
