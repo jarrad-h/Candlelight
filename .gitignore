@@ -1,0 +1,23 @@
+# Godot 4
+.godot/
+/android/
+*.translation
+
+# Exports and builds
+/build/
+/export/
+export_presets.cfg
+
+# Python
+__pycache__/
+*.pyc
+
+# OS and editor clutter
+.DS_Store
+Thumbs.db
+*.tmp
+.vscode/
+.idea/
+
+# Local Claude settings
+.claude/settings.local.json
