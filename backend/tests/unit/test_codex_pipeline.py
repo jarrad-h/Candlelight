@@ -213,3 +213,14 @@ def test_compile_sections_share_one_cached_prefix(ctx):
     assert len({c.system_text for c in calls}) == 1  # identical system prefix -> cache reads after the first
     assert "RECORDS" in calls[0].system_text
     assert all(c.request.parts[0].text.startswith("Write section") for c in calls)  # task prompt after prefix
+
+
+def test_fingerprint_shape_is_stable_for_existing_caches(ctx):
+    """A new key in agent_fingerprint invalidates every cached step on Jarrad's PC (and re-pays for
+    it). Optional settings may join the key only when set. Update this test only on purpose."""
+    from candlelight.codex.pipeline import agent_fingerprint
+
+    base = {"model", "prompt", "output_schema", "max_tokens", "effort"}
+    assert set(agent_fingerprint(ctx, "codex_page_classifier")) == base
+    assert set(agent_fingerprint(ctx, "codex_record_extractor")) == base
+    assert set(agent_fingerprint(ctx, "codex_compile_core")) == base | {"task_prompt"}

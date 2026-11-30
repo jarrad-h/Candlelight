@@ -107,15 +107,18 @@ def agent_fingerprint(ctx: CodexContext, agent_id: str) -> dict:
     agent = ctx.defs.agents[agent_id]
     prompt = ctx.defs.prompt_path(agent_id).read_bytes()
     schema = output_json_schema(OUTPUT_SCHEMAS[agent.output_schema])
-    task = (ctx.defs.prompts_dir / agent.task_prompt).read_bytes() if agent.task_prompt else b""
-    return {
+    fp = {
         "model": ctx.defs.tiers[agent.tier].model,
         "prompt": hashlib.sha256(prompt).hexdigest()[:16],
-        "task_prompt": hashlib.sha256(task).hexdigest()[:16],
         "output_schema": _digest(schema),
         "max_tokens": agent.output_budget_tokens,
         "effort": agent.effort,
     }
+    # Optional settings join the key only when set: adding a key for every agent would change every
+    # cached step's fingerprint and re-run (and re-pay for) the whole book.
+    if agent.task_prompt:
+        fp["task_prompt"] = hashlib.sha256((ctx.defs.prompts_dir / agent.task_prompt).read_bytes()).hexdigest()[:16]
+    return fp
 
 
 class StepCache:
