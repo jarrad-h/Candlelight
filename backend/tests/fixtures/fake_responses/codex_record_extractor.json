@@ -22,7 +22,8 @@
       "zero_based": false,
       "rows": [],
       "source_page": "{{meta.page}}",
-      "confidence": 0.9
+      "confidence": 0.9,
+      "entries": []
      },
      {
       "kind": "stat",
@@ -39,7 +40,8 @@
       "zero_based": false,
       "rows": [],
       "source_page": "{{meta.page}}",
-      "confidence": 0.9
+      "confidence": 0.9,
+      "entries": []
      },
      {
       "kind": "stat",
@@ -56,7 +58,8 @@
       "zero_based": false,
       "rows": [],
       "source_page": "{{meta.page}}",
-      "confidence": 0.9
+      "confidence": 0.9,
+      "entries": []
      },
      {
       "kind": "save",
@@ -73,7 +76,8 @@
       "zero_based": false,
       "rows": [],
       "source_page": "{{meta.page}}",
-      "confidence": 0.9
+      "confidence": 0.9,
+      "entries": []
      },
      {
       "kind": "save",
@@ -90,7 +94,8 @@
       "zero_based": false,
       "rows": [],
       "source_page": "{{meta.page}}",
-      "confidence": 0.9
+      "confidence": 0.9,
+      "entries": []
      },
      {
       "kind": "class",
@@ -111,7 +116,8 @@
       "zero_based": false,
       "rows": [],
       "source_page": "{{meta.page}}",
-      "confidence": 0.9
+      "confidence": 0.9,
+      "entries": []
      },
      {
       "kind": "class",
@@ -132,7 +138,8 @@
       "zero_based": false,
       "rows": [],
       "source_page": "{{meta.page}}",
-      "confidence": 0.9
+      "confidence": 0.9,
+      "entries": []
      }
     ]
    }
@@ -171,7 +178,8 @@
       "zero_based": true,
       "rows": [],
       "source_page": "{{meta.page}}",
-      "confidence": 0.9
+      "confidence": 0.9,
+      "entries": []
      },
      {
       "kind": "resource",
@@ -188,7 +196,8 @@
       "zero_based": false,
       "rows": [],
       "source_page": "{{meta.page}}",
-      "confidence": 0.9
+      "confidence": 0.9,
+      "entries": []
      },
      {
       "kind": "resource",
@@ -209,7 +218,8 @@
       "zero_based": false,
       "rows": [],
       "source_page": "{{meta.page}}",
-      "confidence": 0.9
+      "confidence": 0.9,
+      "entries": []
      }
     ]
    }
@@ -243,7 +253,8 @@
       "zero_based": false,
       "rows": [],
       "source_page": "{{meta.page}}",
-      "confidence": 0.9
+      "confidence": 0.9,
+      "entries": []
      },
      {
       "kind": "table",
@@ -276,7 +287,8 @@
        }
       ],
       "source_page": "{{meta.page}}",
-      "confidence": 0.9
+      "confidence": 0.9,
+      "entries": []
      },
      {
       "kind": "condition",
@@ -288,7 +300,8 @@
       "zero_based": false,
       "rows": [],
       "source_page": "{{meta.page}}",
-      "confidence": 0.9
+      "confidence": 0.9,
+      "entries": []
      }
     ]
    }
@@ -326,7 +339,8 @@
       "zero_based": false,
       "rows": [],
       "source_page": "{{meta.page}}",
-      "confidence": 0.9
+      "confidence": 0.9,
+      "entries": []
      },
      {
       "kind": "item",
@@ -347,7 +361,8 @@
       "zero_based": false,
       "rows": [],
       "source_page": "{{meta.page}}",
-      "confidence": 0.9
+      "confidence": 0.9,
+      "entries": []
      },
      {
       "kind": "skill",
@@ -364,7 +379,8 @@
       "zero_based": false,
       "rows": [],
       "source_page": "{{meta.page}}",
-      "confidence": 0.9
+      "confidence": 0.9,
+      "entries": []
      },
      {
       "kind": "skill",
@@ -381,7 +397,8 @@
       "zero_based": false,
       "rows": [],
       "source_page": "{{meta.page}}",
-      "confidence": 0.9
+      "confidence": 0.9,
+      "entries": []
      },
      {
       "kind": "skill",
@@ -401,6 +418,39 @@
       "dice": "",
       "zero_based": false,
       "rows": [],
+      "source_page": "{{meta.page}}",
+      "confidence": 0.9,
+      "entries": []
+     },
+     {
+      "kind": "reference_table",
+      "id": "cover",
+      "name": "Cover",
+      "summary": "Armour given by cover.",
+      "fields": [],
+      "dice": "",
+      "zero_based": false,
+      "rows": [],
+      "entries": [
+       {
+        "name": "Crates",
+        "fields": [
+         {
+          "key": "armor_points",
+          "value": "5"
+         }
+        ]
+       },
+       {
+        "name": "Bulkheads",
+        "fields": [
+         {
+          "key": "armor_points",
+          "value": "15"
+         }
+        ]
+       }
+      ],
       "source_page": "{{meta.page}}",
       "confidence": 0.9
      }

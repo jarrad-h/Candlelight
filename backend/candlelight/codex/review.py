@@ -40,7 +40,8 @@ def render(manifest: SourceManifest, schema: SystemSchema | None, flags: list[Fl
         f"spent US${report.spent_usd:.2f}.",
         "",
         f"Schema: **{status}**. Pages classified {report.classified}, extracted {report.extracted}; "
-        f"{report.tables} tables and {report.items} items attached; {report.flags} flags; "
+        f"{report.tables} tables, {report.reference_tables} reference tables and {report.items} items attached; "
+        f"{report.flags} flags; "
         f"{report.index_chunks} rules-index chunks.",
         "",
         "Check each section against the book page given. Anything wrong: note it as a playtest bug "
@@ -92,6 +93,12 @@ def render(manifest: SourceManifest, schema: SystemSchema | None, flags: list[Fl
         for row in t.rows:
             span = f"{row.low}" if row.low == row.high else f"{row.low}-{row.high}"
             lines.append(f"    - {span}: {row.result}")
+    lines += ["", "## Reference tables", ""]
+    for rt in schema.reference_tables:
+        lines.append(f"- **{rt.name}** (`{rt.id}`): {len(rt.entries)} entries — {_cite(rt.source)}")
+        for e in rt.entries:
+            values = "; ".join(f"{f.key} {f.value}" for f in e.fields)
+            lines.append(f"    - {e.name}: {values}")
     lines += ["", "## Character creation", ""]
     for i, c in enumerate(schema.creation, 1):
         detail = c.dice or c.value or (f"table {c.table}" if c.table else "")

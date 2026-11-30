@@ -100,6 +100,11 @@ The first live Mothership run failed at compile with API 400 "compiled grammar i
 Why: keeps the API's shape guarantee while staying under the grammar limit; a failure in one section doesn't cost the others. Jarrad picked this option.
 Rejected: one call without structured outputs (more repair calls, no shape guarantee); steps as parsed text lines (larger rewrite, weaker typing).
 
+## 2026-11-30 — Reference (look-up) tables in the system schema; extraction skips worked examples (C3, C7)
+The schema gains `reference_tables`: named entries with key/value fields and optional effect steps, for tables you look things up in rather than roll on (cover and armour, radiation levels, services and prices). The extractor gets a `reference_table` record kind with `entries`, and is told not to extract records from worked examples of play or sample dialogue. Backward compatible: `schema_version` stays 1.
+Why: the first Mothership compile dropped cover, radiation and medical treatments as "no dice / no rows", and picked up prices from play examples. Jarrad approved both changes in one re-extraction (classify stays cached).
+Rejected: hand-entering those tables in a corrections file (doesn't help the next system or module).
+
 <!-- Template:
 ## YYYY-MM-DD — <Decision in one line> (IDs)
 <What was decided, in a sentence or two.>

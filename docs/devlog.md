@@ -69,6 +69,7 @@ Open questions carried forward:
   - Records extracted from worked play examples (two treatments, a run-away example) → extraction prompt gap. Proposal put to Jarrad (bundle with the re-extraction).
   - Low-confidence rules (wounds, range bands) look right per Jarrad; `starting_credits` cited on a page that doesn't mention it; skill-training page is a diagram → value corrections, after the re-extraction.
   - Prices are guidelines the Narrator may vary with in-fiction justification → design note for m2 (spec review list).
+- Jarrad approved reference tables plus the skip-examples prompt rule in one re-extraction; the schema was VALID after the dice fix. Built: `reference_tables` in the schema, `reference_table` records with `entries`, assembly by code, review section; extractor prompt updated (also `dice` empty-string wording and the multiplier). Cache keys checked against b58fad8: only the extractor changed, so classify stays cached.
 - `pages/*.json` single-line, hard to read → fixed: page and step caches now written indented (existing files rewrite on the next split; deleting `library/compiled/mothership/pages/` is free).
 - Control characters in `rules_index.sqlite` in Notepad++ → not a bug: it is a binary SQLite file; read it with `codex search`.
 - Rules look okay on a first look; deeper check later → design note: a rules and stats checking tool after the MVP, added to the spec's later list and review list.

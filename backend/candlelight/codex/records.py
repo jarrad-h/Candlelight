@@ -25,7 +25,7 @@ NO_EXTRACT_TYPES = frozenset({"art", "map", "index", "front_matter"})
 IMAGE_TYPES = frozenset({"table", "stat_block", "equipment", "creation"})
 
 RECORD_KINDS = (
-    "stat", "save", "resource", "resolution", "mechanic", "table", "item", "skill",
+    "stat", "save", "resource", "resolution", "mechanic", "table", "reference_table", "item", "skill",
     "condition", "creation_step", "class", "rule",
 )  # fmt: skip
 
@@ -55,8 +55,16 @@ class RowRecord(Out):
     result: str
 
 
+class EntryRecord(Out):
+    """One entry of a reference (look-up) table, e.g. a cover type and its armour points."""
+
+    name: str
+    fields: list[FieldValue]
+
+
 class ExtractedRecord(Out):
-    """C3: one typed fact from one page. ``rows`` only for tables; ``dice`` for anything rolled."""
+    """C3: one typed fact from one page. ``rows`` only for rollable tables, ``entries`` only for
+    reference tables; ``dice`` for anything rolled."""
 
     kind: Literal[RECORD_KINDS]  # type: ignore[valid-type]
     id: str = Field(description="lowercase_snake_case, stable across pages (continued tables share it)")
@@ -66,6 +74,7 @@ class ExtractedRecord(Out):
     dice: str = Field(description="Dice notation, or empty")
     zero_based: bool
     rows: list[RowRecord]
+    entries: list[EntryRecord]
     source_page: int
     confidence: float
 
@@ -142,6 +151,11 @@ def validate_record(rec: ExtractedRecord, book: str, page: int, min_confidence: 
                 flag(f"row {row.low}-{row.high} is outside {rec.dice} ({dice_range[0]}-{dice_range[1]})")
     elif rec.rows:
         flag(f"{rec.kind} record has table rows")
+    if rec.kind == "reference_table":
+        if not rec.entries:
+            flag("reference table has no entries")
+    elif rec.entries:
+        flag(f"{rec.kind} record has reference entries")
 
     if rec.kind in ("stat", "save"):
         values = {f.key: f.value for f in rec.fields}

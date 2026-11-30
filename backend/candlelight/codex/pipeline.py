@@ -42,6 +42,8 @@ from candlelight.data.system_schema import (
     Cite,
     ItemDef,
     KeyValue,
+    ReferenceEntry,
+    ReferenceTable,
     SourceBook,
     SystemSchema,
     Table,
@@ -518,6 +520,7 @@ def _priority(role: str, order: tuple[str, ...]) -> int:
 @dataclass
 class Assembled:
     tables: list[Table] = field(default_factory=list)
+    reference_tables: list[ReferenceTable] = field(default_factory=list)
     items: list[ItemDef] = field(default_factory=list)
     flags: list[Flag] = field(default_factory=list)
     other: list[tuple[PageRecords, ExtractedRecord]] = field(default_factory=list)
@@ -528,6 +531,7 @@ def assemble(pages: list[PageRecords], sources: list[SourceBook], min_confidence
     out = Assembled()
     tables: dict[str, list[tuple[PageRecords, ExtractedRecord]]] = {}
     items: dict[str, list[tuple[PageRecords, ExtractedRecord]]] = {}
+    refs: dict[str, list[tuple[PageRecords, ExtractedRecord]]] = {}
     for pr in pages:
         for rec in pr.records:
             out.flags.extend(validate_record(rec, pr.book.id, pr.page, min_confidence))
@@ -536,6 +540,8 @@ def assemble(pages: list[PageRecords], sources: list[SourceBook], min_confidence
                 tables.setdefault(rec_id, []).append((pr, rec))
             elif rec.kind == "item":
                 items.setdefault(rec_id, []).append((pr, rec))
+            elif rec.kind == "reference_table":
+                refs.setdefault(rec_id, []).append((pr, rec))
             else:
                 out.other.append((pr, rec))
 
@@ -572,6 +578,26 @@ def assemble(pages: list[PageRecords], sources: list[SourceBook], min_confidence
             continue
         out.tables.append(table)
 
+    for ref_id, entries in sorted(refs.items()):
+        entries = keep_first_book(entries, TABLE_PRIORITY)
+        first_pr, first = entries[0]
+        merged: dict[str, tuple[str, dict[str, str]]] = {}
+        for _, rec in entries:  # a look-up table continued over pages shares its id
+            for e in rec.entries:
+                name_id = normalise_id(e.name)
+                fields = merged.setdefault(name_id, (e.name, {}))[1]
+                for f in e.fields:
+                    fields.setdefault(f.key, f.value)
+        if not merged:
+            out.flags.append(Flag(book=first_pr.book.id, page=first_pr.page, record=ref_id, kind="reference_table",
+                                  message="reference table has no entries; not attached"))
+            continue
+        out.reference_tables.append(ReferenceTable(
+            id=ref_id, name=first.name, source=Cite(book=first_pr.book.id, page=first_pr.page),
+            entries=[ReferenceEntry(id=eid, name=name, fields=[KeyValue(key=k, value=v) for k, v in fields.items()])
+                     for eid, (name, fields) in merged.items()],
+        ))
+
     for item_id, entries in sorted(items.items()):
         entries = keep_first_book(entries, ITEM_PRIORITY)
         pr, rec = entries[0]
@@ -598,6 +624,10 @@ def compile_prompt(manifest: SourceManifest, sources: list[SourceBook], asm: Ass
     lines += [f"- {t.id}: \"{t.name}\" {t.dice}{' zero-based' if t.zero_based else ''}, {len(t.rows)} rows, "
               f"{t.source.book if t.source else '?'} p.{t.source.page if t.source else '?'}" for t in asm.tables]
     if not asm.tables:
+        lines.append("- (none)")
+    lines.append("\nAttached reference tables (look-up tables; reference by id in notes; entries attached by code):")
+    lines += [f"- {r.id}: \"{r.name}\", entries: {', '.join(e.name for e in r.entries)}" for r in asm.reference_tables]
+    if not asm.reference_tables:
         lines.append("- (none)")
     lines.append(f"\nAttached items: {len(asm.items)} (handled by code).")
     lines.append("\nRecords (one JSON object per line):")
@@ -644,6 +674,7 @@ class RunReport(BaseModel):
     failed: list[str]
     flags: int
     tables: int
+    reference_tables: int = 0
     items: int
     index_chunks: int
     skipped_pages: list[str]
@@ -681,7 +712,7 @@ def _build_schema(compiled: dict, manifest_id: str, manifest: SourceManifest, so
     try:
         fields = wire_to_fields(CompileOutput.model_validate(compiled))
         schema = SystemSchema(schema_version=SCHEMA_VERSION, id=manifest_id, name=manifest.name, sources=sources,
-                              tables=asm.tables, items=asm.items, **fields)
+                              tables=asm.tables, reference_tables=asm.reference_tables, items=asm.items, **fields)
     except ValidationError as e:
         return None, _pydantic_lines(e)
     return schema, check_system_schema(schema, presets)
@@ -816,7 +847,8 @@ async def run_plan(ctx: CodexContext, plan_id: str, approve: bool) -> RunReport:
         backend=ctx.client.backend.name, spent_usd=round(guard.spent, 4),
         classified=sum(1 for i in classify if i.cached is not None),
         extracted=sum(1 for i in extract if i.cached is not None), failed=failed, flags=len(asm.flags),
-        tables=len(asm.tables), items=len(asm.items), index_chunks=chunks, skipped_pages=skipped,
+        tables=len(asm.tables), reference_tables=len(asm.reference_tables), items=len(asm.items),
+        index_chunks=chunks, skipped_pages=skipped,
         schema_valid=schema is not None and not errors and not failed,
         schema_errors=errors + ([compile_skipped] if compile_skipped else []), repairs=repairs,
     )

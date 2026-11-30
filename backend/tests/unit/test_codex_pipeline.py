@@ -54,6 +54,9 @@ def test_estimate_then_run_compiles_valid_schema(ctx):
     assert [t.id for t in schema.tables] == ["shaken"]
     assert {i.id: i.cost for i in schema.items} == {"cutting_torch": 40, "hand_lamp": 5}
     assert schema.tables[0].source.page == 4
+    (cover,) = schema.reference_tables
+    assert [(e.id, e.fields[0].value) for e in cover.entries] == [("crates", "5"), ("bulkheads", "15")]
+    assert cover.source.page == 5
     review = (out / "review.md").read_text()
     assert "**VALID**" in review and "Strain check" in review
 
@@ -198,8 +201,8 @@ def test_non_plain_item_cost_is_kept_as_text_and_flagged():
     from candlelight.data.system_schema import SourceBook
 
     book = Book(id="core", title="Core", file="core.pdf", role="tables")
-    recs = [ExtractedRecord(kind="item", id=i, name=i, summary="", dice="", zero_based=False, rows=[], source_page=1,
-                            confidence=0.9, fields=[{"key": "cost", "value": c}]) for i, c in
+    recs = [ExtractedRecord(kind="item", id=i, name=i, summary="", dice="", zero_based=False, rows=[], entries=[],
+                            source_page=1, confidence=0.9, fields=[{"key": "cost", "value": c}]) for i, c in
             [("pistol", "1,200cr"), ("suit", "1.5kcr")]]
     asm = assemble([PageRecords(book, 1, recs)], [SourceBook(id="core", title="Core", role="tables")], 0.7)
     costs = {i.id: (i.cost, [f.value for f in i.fields]) for i in asm.items}

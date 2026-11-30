@@ -8,7 +8,7 @@ from candlelight.codex.records import ExtractedRecord, diff_records, normalise_i
 def rec(**kw) -> ExtractedRecord:
     base = dict(kind="table", id="shaken", name="Shaken", summary="s", fields=[], dice="1d10", zero_based=False,
                 rows=[{"low": 1, "high": 5, "result": "a"}, {"low": 6, "high": 10, "result": "b"}],
-                source_page=4, confidence=0.9)
+                source_page=4, confidence=0.9, entries=[])
     base.update(kw)
     return ExtractedRecord.model_validate(base)
 
@@ -51,3 +51,13 @@ def test_diff_flags_disagreements():
 def test_normalise_id():
     assert normalise_id("Panic Table (d20)") == "panic_table_d20"
     assert normalise_id("20 Questions") == "r_20_questions"
+
+
+def test_reference_table_needs_entries_and_others_must_not_have_them():
+    ref = rec(kind="reference_table", id="cover", dice="", rows=[],
+              entries=[{"name": "Crates", "fields": [{"key": "armor_points", "value": "5"}]}])
+    assert validate_record(ref, "core", 4, 0.7) == []
+    assert "reference table has no entries" in msgs(validate_record(rec(kind="reference_table", dice="", rows=[]),
+                                                                    "core", 4, 0.7))
+    assert "table record has reference entries" in msgs(validate_record(
+        rec(entries=[{"name": "x", "fields": []}]), "core", 4, 0.7))

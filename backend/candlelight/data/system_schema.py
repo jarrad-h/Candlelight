@@ -179,6 +179,30 @@ class Table(Strict):
     source: Cite | None = None
 
 
+class KeyValue(Strict):
+    key: str
+    value: str
+
+
+class ReferenceEntry(Strict):
+    """One entry of a look-up table: its values as key/value fields, and optional effects as steps."""
+
+    id: Id
+    name: str
+    description: str = ""
+    fields: list[KeyValue] = Field(default_factory=list)
+    effects: list[Step] = Field(default_factory=list)
+
+
+class ReferenceTable(Strict):
+    """A table you look things up in rather than roll on (cover types, radiation levels, services)."""
+
+    id: Id
+    name: str
+    entries: list[ReferenceEntry]
+    source: Cite | None = None
+
+
 class ConditionDef(Strict):
     id: Id
     name: str
@@ -194,11 +218,6 @@ class SkillDef(Strict):
     requires_any: list[Id] = Field(default_factory=list, description="Prerequisite skills (any one)")
     description: str = ""
     source: Cite | None = None
-
-
-class KeyValue(Strict):
-    key: str
-    value: str
 
 
 class ItemDef(Strict):
@@ -258,6 +277,7 @@ class SystemSchema(Strict):
     resolutions: list[Resolution]
     mechanics: list[Mechanic] = Field(default_factory=list)
     tables: list[Table] = Field(default_factory=list)
+    reference_tables: list[ReferenceTable] = Field(default_factory=list)
     conditions: list[ConditionDef] = Field(default_factory=list)
     skills: list[SkillDef] = Field(default_factory=list)
     items: list[ItemDef] = Field(default_factory=list)
@@ -283,7 +303,7 @@ def check_system_schema(schema: SystemSchema, dial_presets: set[str] | None = No
         err(f"schema_version {schema.schema_version} != {SCHEMA_VERSION}: re-compile with `codex estimate`")
 
     ids: dict[str, set[str]] = {}
-    for kind in ("sources", "stats", "saves", "resources", "resolutions", "mechanics", "tables",
+    for kind in ("sources", "stats", "saves", "resources", "resolutions", "mechanics", "tables", "reference_tables",
                  "conditions", "skills", "items", "creation"):
         seen: set[str] = set()
         for entry in getattr(schema, kind):
@@ -424,6 +444,18 @@ def check_system_schema(schema: SystemSchema, dial_presets: set[str] | None = No
             err(f"{at}: rows cover {covered[0][0]}-{covered[-1][1]} but {t.dice} rolls {lo}-{hi}")
         for j, row in enumerate(t.rows):
             steps(f"{at}.rows[{j}]", row.effects, {}, set())
+
+    for rt in schema.reference_tables:
+        at = f"reference_tables.{rt.id}"
+        cite(at, rt.source)
+        if not rt.entries:
+            err(f"{at}: no entries")
+        seen_entries: set[str] = set()
+        for entry in rt.entries:
+            if entry.id in seen_entries:
+                err(f"{at}: duplicate entry '{entry.id}'")
+            seen_entries.add(entry.id)
+            steps(f"{at}.{entry.id}", entry.effects, {}, set())
 
     for m in schema.mechanics:
         at = f"mechanics.{m.id}"
