@@ -164,11 +164,11 @@
        },
        {
         "key": "auto_failure",
-        "value": "100"
+        "value": "99"
        }
       ],
       "dice": "d100",
-      "zero_based": false,
+      "zero_based": true,
       "rows": [],
       "source_page": "{{meta.page}}",
       "confidence": 0.9

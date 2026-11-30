@@ -77,7 +77,7 @@ def _err(mutate) -> list[str]:
     (lambda r: r["tables"][0]["rows"].pop(1), "gap in rows between 4 and 8"),
     (lambda r: r["tables"][0]["rows"][1].update(low=3), "rows overlap at 3"),
     (lambda r: r["tables"][0]["rows"].pop(), "rows cover 1-9 but 1d10 rolls 1-10"),
-    (lambda r: r["resolutions"][0].update(auto_failure=[101]), "auto value 101 outside die range 1-100"),
+    (lambda r: r["resolutions"][0].update(auto_failure=[101]), "auto value 101 outside die range 0-99"),
     (lambda r: r["skills"][2].update(requires_any=["nope"]), "requires unknown skill 'nope'"),
     (lambda r: r["creation"][5]["options"][0].update(grants_skills=["nope"]), "grants unknown skill 'nope'"),
     (lambda r: r["creation"][6].update(value=None), "a derived step needs a value expression"),

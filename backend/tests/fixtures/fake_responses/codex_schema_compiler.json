@@ -101,16 +101,16 @@
     "id": "check",
     "name": "Check",
     "die": "d100",
-    "zero_based": false,
+    "zero_based": true,
     "method": "roll_under_or_equal",
     "target": "input.target + input.bonus",
     "critical": "doubles",
     "auto_success": [],
     "auto_failure": [
-     100
+     99
     ],
     "advantage_dice": 2,
-    "notes": "Doubles that succeed are critical successes; doubles that fail are critical failures.",
+    "notes": "d100 reads 0-99 (00 = 0). Doubles that succeed are critical successes; doubles that fail are critical failures.",
     "source": {
      "book": "salvage_rules_book",
      "page": 3

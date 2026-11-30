@@ -153,7 +153,7 @@ Groups: C = Codex (ingestion), E = Engine, H = Harness, N = Narrator, V = Presen
 - Unknown fields are errors. Invalid data stops the backend with a list of errors (exit 1 headless).
 - Files in `mods/` with the same ID replace `data/` ones completely; `mods/game.json` overrides only the fields it lists.
 - Compiled outputs carry a `schema_version`; a version mismatch is an error asking for a re-compile.
-- Units: token budgets in tokens; costs in US dollars; d100 values 1–100 (00 = 100); cadences in turns; timeouts in seconds. Field tables and defaults live in `data/README.md`.
+- Units: token budgets in tokens; costs in US dollars; d100 values 0–99 (00 = 0; compiled rolls that start at 0 are marked `zero_based`); cadences in turns; timeouts in seconds. Field tables and defaults live in `data/README.md`.
 
 ## Technical architecture
 

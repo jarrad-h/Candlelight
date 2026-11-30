@@ -22,7 +22,7 @@
       {"id": "strain", "name": "Strain", "description": "Accumulated fear and fatigue.", "low": 0, "max": "20", "start": "2", "source": {"book": "homebrew", "page": 2}}
     ],
     "resolutions": [
-      {"id": "check", "name": "Check", "die": "d100", "method": "roll_under_or_equal", "target": "input.target + input.bonus", "critical": "doubles", "auto_failure": [100], "advantage_dice": 2, "notes": "Doubles that succeed are critical successes; doubles that fail are critical failures.", "source": {"book": "homebrew", "page": 2}}
+      {"id": "check", "name": "Check", "die": "d100", "zero_based": true, "method": "roll_under_or_equal", "target": "input.target + input.bonus", "critical": "doubles", "auto_failure": [99], "advantage_dice": 2, "notes": "d100 reads 0-99 (00 = 0). Doubles that succeed are critical successes; doubles that fail are critical failures.", "source": {"book": "homebrew", "page": 2}}
     ],
     "mechanics": [
       {

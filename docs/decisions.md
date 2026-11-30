@@ -90,6 +90,11 @@ Anthropic structured outputs allow at most 24 optional and 16 union-typed proper
 Why: found in code review before the first live run; the original schema would have returned 400 on every compile call.
 Rejected: compiling in several sections (more calls, cross-section references harder to validate); relaxing the schema to free-form JSON (loses the API's shape guarantee).
 
+## 2026-11-30 — Percentile dice read 0-99: 00 counts as zero (E2, data units)
+d100 values in data and the engine run 0-99, with 00 the lowest roll. Compiled rolls carry `zero_based`, so a system that reads 1-100 can still say so per roll without a format change.
+Why: matches how Mothership reads percentile dice; Jarrad's call.
+Rejected: 1-100 with 00 = 100 (the kickoff unit note; would invert Mothership's lowest roll).
+
 <!-- Template:
 ## YYYY-MM-DD — <Decision in one line> (IDs)
 <What was decided, in a sentence or two.>

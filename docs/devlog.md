@@ -10,7 +10,7 @@ One entry per milestone: what was built (by requirement ID), deviations from the
 Stopped at: m1 built and GREEN on `m1-codex-v0` in a cloud session with the fake backend; handed over for playtest.
 Next step: on the Windows PC, put the three PDFs in `library/sources/`, run `codex estimate mothership`, approve the plan if the cost looks right, then hand-review `library/compiled/mothership/review.md` (stats, saves, resolution, panic).
 Open questions carried forward:
-- Percentile dice: data units say d100 values are 1-100 (00 = 100), but Mothership reads 00-99 with 00 low. The schema supports `zero_based` dice; confirm which reading the engine uses (m2).
+- Percentile dice settled (2026-11-30): 00 counts as zero, d100 reads 0-99 (`zero_based`).
 - Gemini MCP server choice (m6); Google AI Pro credits for API-key usage (before m6).
 - *The Haunting of Ypsilon 14* structure vs solo session length (m3).
 

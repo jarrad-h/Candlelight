@@ -8,7 +8,7 @@ Compiled book content (system schemas, rules indexes, module graphs, asset manif
 
 **Validation.** On start (and on debug reload, D7), every file is validated by its pydantic model: types, ranges, and every reference to another ID must exist. Unknown fields are errors, which catches typos. If anything is wrong the backend does not start and lists each error with its file and field (exit 1 headless). A failed debug reload keeps the old data. Each rule has a broken fixture in `backend/tests/fixtures/loader/broken/`.
 
-**Units.** Token budgets in tokens; costs in US dollars; d100 values 1–100 (00 = 100); cadences in turns; timeouts in seconds. Ranges are `[min, max]` (a single number means min = max). Colours are `"#rrggbb"`.
+**Units.** Token budgets in tokens; costs in US dollars; d100 values 0–99 (00 = 0; rolls that start at 0 are marked `zero_based`); cadences in turns; timeouts in seconds. Ranges are `[min, max]` (a single number means min = max). Colours are `"#rrggbb"`.
 
 **Adding a field.** Add it to the pydantic model, a fixture test, and the table below with its default, in the same commit. Cite the requirement ID in the Meaning column.
 
