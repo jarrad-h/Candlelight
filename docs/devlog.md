@@ -54,6 +54,14 @@ Open questions carried forward:
 ### Cost (from the cost log)
 - No live calls this milestone (fake backend only). Fake smoke run on the 7-page fixture: 9 calls, US$0.03 at list prices (no real spend).
 
+
+### 2026-11-30 — Playtest notes (Jarrad)
+- First live run on the Mothership manifest: estimate US$1.14 (upper bound), spent US$0.39 (cost log US$0.3935). Classify and extract succeeded and are cached.
+- Compile failed: API 400 "compiled grammar is too large" → bug against the m1 done criterion; not quick (the schema is within the documented optional/union limits but over an undocumented grammar-size limit). Options put to Jarrad; waiting on his pick.
+- `pages/*.json` single-line, hard to read → fixed: page and step caches now written indented (existing files rewrite on the next split; deleting `library/compiled/mothership/pages/` is free).
+- Control characters in `rules_index.sqlite` in Notepad++ → not a bug: it is a binary SQLite file; read it with `codex search`.
+- Rules look okay on a first look; deeper check later → design note: a rules and stats checking tool after the MVP, added to the spec's later list and review list.
+- Windows smoke failure (unclosed SQLite handles blocking temp-folder cleanup) → fixed in 63ee2a5; `check.py` now prints the traceback tail.
 ---
 
 ## Project kickoff (2026-11-29)
