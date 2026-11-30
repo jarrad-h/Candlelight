@@ -185,7 +185,7 @@ Browser (frontend, Svelte) ◄─SSE/HTTP─► API (FastAPI) ──► Harness:
 
 | Content | Count | Items |
 | --- | --- | --- |
-| System | 1 | Mothership, from a source manifest of owned PDFs: Player's Survival Guide (`core_rules`), Data Tables (`tables`, main source for item and equipment stats), Warden's Operations Manual (`gm_guide`: rules index in m1, Narrator guidance later), character sheet (`creation_sheet`, listed but unused while the guide covers creation) |
+| System | 1 | Mothership, from a source manifest of owned PDFs: Player's Survival Guide (`core_rules`), Data Tables (`tables`: the Warden's quick-reference tables; equipment comes from the Player's Survival Guide), Warden's Operations Manual (`gm_guide`: rules index in m1, Narrator guidance later), character sheet (`creation_sheet`, listed but unused while the guide covers creation) |
 | Module | 1 | *The Haunting of Ypsilon 14* (compiled from owned PDF) |
 | Test scenario | 1 | Homebrew: a short derelict-station scenario, 4–6 nodes, 2 NPCs, one clue chain, one ending; hand-written in `data/scenarios/` so cloud sessions and tests have content |
 | Dial presets | 3 | `crunchy`, `balanced`, `story` |

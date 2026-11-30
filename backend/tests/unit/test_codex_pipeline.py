@@ -305,3 +305,43 @@ def test_page_summary_and_debug_command(ctx, tmp_path):
     assert "salvage_rules_book p.1: skipped (blank or art)" in out
     assert "salvage_rules_book p.5 [equipment]: extracted: 6 records" in out
     assert "item:cutting_torch" in out and "reference_table:cover" in out
+
+
+def test_equipment_pages_extracted_even_with_a_tables_book():
+    from candlelight.codex.pipeline import should_extract
+    from candlelight.codex.records import PageClassification
+    from candlelight.data.models import Book
+
+    core = Book(id="core", title="Core", file="c.pdf", role="core_rules")
+    cls = PageClassification(page_type="equipment", needs_extraction=True, topics=[], confidence=0.9)
+    assert should_extract(cls, core, has_tables_book=True)
+    assert not should_extract(cls.model_copy(update={"page_type": "art"}), core, True)
+
+
+def test_pages_with_only_items_or_tables_do_not_change_the_compile_key():
+    from candlelight.codex.pipeline import PageRecords, rules_records_digest
+    from candlelight.codex.records import ExtractedRecord
+    from candlelight.data.models import Book
+
+    book = Book(id="core", title="Core", file="c.pdf", role="core_rules")
+
+    def rec(kind, rid):
+        dice = "1d10" if kind == "table" else ""
+        return ExtractedRecord(kind=kind, id=rid, name=rid, summary="", fields=[], dice=dice, zero_based=False,
+                               rows=[], entries=[], source_page=1, confidence=0.9)
+    rules = [PageRecords(book, 1, [rec("rule", "armor")])]
+    with_data = rules + [PageRecords(book, 2, [rec("item", "pistol"), rec("table", "weapons")])]
+    assert rules_records_digest(rules) == rules_records_digest(with_data)
+    assert rules_records_digest(rules) != rules_records_digest(with_data + [PageRecords(book, 3, [rec("rule", "x")])])
+
+
+def test_run_stops_before_unplanned_compile(ctx):
+    run(ctx, estimate(ctx, "salvage_rules").plan_id)
+    plan = estimate(ctx, "salvage_rules")
+    assert plan.total_usd == 0
+    for f in (ctx.out_dir("salvage_rules") / "cache" / "compile_creation").glob("*.json"):
+        f.unlink()  # something the plan counted as cached is gone
+    calls = len(_compile_calls(ctx))
+    with pytest.raises(CodexError, match="did not include"):
+        run(ctx, plan.plan_id)
+    assert len(_compile_calls(ctx)) == calls

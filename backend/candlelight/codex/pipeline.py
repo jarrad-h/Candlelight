@@ -223,10 +223,9 @@ def classify_items(ctx: CodexContext, books: list[BookPages], cache: StepCache) 
 
 
 def should_extract(classification: PageClassification, book: Book, has_tables_book: bool) -> bool:
-    if not classification.needs_extraction or classification.page_type in NO_EXTRACT_TYPES:
-        return False
-    # The tables book is the main source for equipment; the core book's copies are not re-extracted.
-    return not (has_tables_book and book.role == "core_rules" and classification.page_type == "equipment")
+    # Equipment is extracted from whichever book has it (the Mothership Data Tables turned out to
+    # hold no equipment lists); a table or item found in two books is flagged and one copy kept.
+    return classification.needs_extraction and classification.page_type not in NO_EXTRACT_TYPES
 
 
 def extract_items(ctx: CodexContext, classify: list[WorkItem], cache: StepCache,
@@ -365,32 +364,62 @@ def _section_ids(earlier: dict[str, dict]) -> dict[str, list[str]]:
 
 
 def compile_records_digest(pages: list[PageRecords]) -> str:
-    """Records the compiler actually reads: item records are attached by code (only their count is
-    shown), so re-extracting equipment does not re-run compile."""
+    """v2 key input: every record except items."""
     return _digest([[p.book.id, p.page, [r.model_dump() for r in p.records if r.kind != "item"]] for p in pages])
 
 
+# Record kinds code attaches to the schema itself; the compiler only sees their IDs.
+DATA_KINDS = frozenset({"item", "table", "reference_table"})
+
+
+def rules_records_digest(pages: list[PageRecords]) -> str:
+    """Key input: the rule records the compiler works from. Items, tables and reference tables are
+    attached by code, so new equipment or tables do not re-run compile; pages holding only those
+    leave the key unchanged."""
+    rows = []
+    for p in pages:
+        recs = [r.model_dump() for r in p.records if r.kind not in DATA_KINDS]
+        if recs:
+            rows.append([p.book.id, p.page, recs])
+    return _digest(rows)
+
+
 def section_keys(ctx: CodexContext, manifest: SourceManifest, pages: list[PageRecords], section: str,
-                 earlier: dict[str, dict]) -> tuple[str, str]:
-    """(key, legacy key). A section depends on the compiler-visible records, its agent, and the IDs
-    (not the full text) of earlier sections, so repairing a value in an earlier section does not
-    re-run the later ones."""
+                 earlier: dict[str, dict]) -> tuple[str, ...]:
+    """(key, older keys...). A section depends on the rule records, its agent, and the IDs (not the
+    full text) of earlier sections, so repairing a value in an earlier section does not re-run the
+    later ones. Older key formats are still looked up so existing caches stay valid."""
     repair = hashlib.sha256((ctx.defs.prompts_dir / REPAIR_PROMPT).read_bytes()).hexdigest()[:16]
-    key = _digest({"step": f"compile_{section}", "v": 2, **agent_fingerprint(ctx, COMPILE_AGENTS[section]),
-                   "manifest": manifest.model_dump(), "records": compile_records_digest(pages),
-                   "system_schema_version": SCHEMA_VERSION, "repair_prompt": repair,
-                   "earlier_ids": _section_ids(earlier)})
-    return key, section_fingerprint(ctx, manifest, records_digest(pages), section, earlier)
+    common = {"step": f"compile_{section}", **agent_fingerprint(ctx, COMPILE_AGENTS[section]),
+              "manifest": manifest.model_dump(), "system_schema_version": SCHEMA_VERSION, "repair_prompt": repair,
+              "earlier_ids": _section_ids(earlier)}
+    v3 = _digest({**common, "v": 3, "records": rules_records_digest(pages)})
+    v2 = _digest({**common, "v": 2, "records": compile_records_digest(pages)})
+    return v3, v2, section_fingerprint(ctx, manifest, records_digest(pages), section, earlier)
 
 
-def get_section(cache: StepCache, step: str, keys: tuple[str, str]) -> dict | None:
-    """Look up a compile section by its key, falling back to the legacy key (and migrating it)."""
-    found = cache.get(step, keys[0])
-    if found is None:
-        found = cache.get(step, keys[1])
+def get_section(cache: StepCache, step: str, keys: tuple[str, ...]) -> dict | None:
+    """Look up a compile section by its key, falling back to older keys (and migrating the hit)."""
+    for i, key in enumerate(keys):
+        found = cache.get(step, key)
         if found is not None:
-            cache.put(step, keys[0], found)
-    return found
+            if i:
+                cache.put(step, keys[0], found)
+            return found
+    return None
+
+
+def migrate_compile_keys(ctx: CodexContext, cache: StepCache, manifest: SourceManifest,
+                         pages: list[PageRecords]) -> None:
+    """Copy cached sections found under older keys to the current key, using the records already
+    extracted. Run before new pages are extracted, so a run that only adds equipment or tables
+    still finds its compile output."""
+    earlier: dict[str, dict] = {}
+    for name, _ in COMPILE_SECTIONS:
+        found = get_section(cache, f"compile_{name}", section_keys(ctx, manifest, pages, name, earlier))
+        if found is None:
+            return
+        earlier[name] = found
 
 
 def section_request(ctx: CodexContext, section: str, fp: str, base: str, earlier: dict[str, dict],
@@ -480,15 +509,21 @@ def estimate(ctx: CodexContext, manifest_id: str) -> Plan:
 
     upper_bound = bool(unknown)
     known = None
-    if not unknown and all(i.cached is not None for i in extract_known):
+    pending = [i for i in extract_known if i.cached is None]
+    if not unknown:
         pages = collect_records(extract_known)[0]
+        migrate_compile_keys(ctx, cache, manifest, pages)
         sources = [SourceBook(id=bp.book.id, title=bp.book.title, role=bp.book.role) for bp in books]
         asm = assemble(pages, sources, ctx.defs.game.codex_flag_below_confidence)
         known = (compile_prompt(manifest, sources, asm), pages)
     extract_out = sum(s.output_tokens for s in steps if s.step == "extract")
     extract_out += sum(estimate_text_tokens(json.dumps(i.cached), ctx.defs.game.estimate_chars_per_token)
                        for i in extract_known if i.cached is not None)
-    steps.extend(compile_estimates(ctx, cache, manifest, known, extract_out))
+    compile_steps = compile_estimates(ctx, cache, manifest, known, extract_out)
+    if pending and compile_steps and all(c.pages_to_run == 0 for c in compile_steps):
+        compile_steps[-1].note = (f"cached unless the {len(pending)} new page(s) add rules the compiler reads; "
+                                  "if they do, the run stops before compile and asks you to estimate again")
+    steps.extend(compile_steps)
 
     created = datetime.now(UTC)
     fp = plan_fingerprint(ctx, manifest, books)
@@ -703,7 +738,7 @@ def page_summary(books: list[BookPages], classify: list[WorkItem], extract: list
                 row["type"] = c["page_type"]
                 if key not in ext:
                     reason = "not needed" if not c["needs_extraction"] or c["page_type"] in NO_EXTRACT_TYPES else (
-                        "equipment page: the tables book is the source" if has_tables_book else "not extracted")
+                        "not extracted")
                     row["status"] = f"not extracted ({reason})"
                 elif ext[key] is None:
                     row["status"] = "extract failed"
@@ -842,7 +877,8 @@ def _build_schema(compiled: dict, manifest_id: str, manifest: SourceManifest, so
 
 async def _compile(ctx: CodexContext, guard: SpendGuard, cache: StepCache, manifest: SourceManifest,
                    manifest_id: str, sources: list[SourceBook], asm: Assembled, pages: list[PageRecords],
-                   session: str, failed: list[str], repairs: list[str]) -> tuple[SystemSchema | None, list[str]]:
+                   session: str, failed: list[str], repairs: list[str],
+                   planned: set[str] | None = None) -> tuple[SystemSchema | None, list[str]]:
     """Compile in sections (core, mechanics, creation), each cached on its own. If the merged
     schema fails validation, the sections that own the errors are sent back with them, up to
     ``codex_compile_repairs`` passes."""
@@ -869,6 +905,11 @@ async def _compile(ctx: CodexContext, guard: SpendGuard, cache: StepCache, manif
                         continue
                     except ValidationError:
                         pass
+            if planned is not None and not planned:  # the plan expected compile fully cached
+                raise CodexError(
+                    f"{step} needs a new call that this plan did not include (the new pages added records the "
+                    "compiler reads, or validation needs a repair). Nothing was spent on it and extraction is "
+                    "cached: run `codex estimate` again to see the cost.")
             repair = pending.pop(name, None)
             req = section_request(ctx, name, fp, base, earlier, repair, attempt)
             guard.check(step + (" repair" if repair else ""), _estimate_call(ctx, req.agent_id, req)[2])
@@ -939,6 +980,7 @@ async def run_plan(ctx: CodexContext, plan_id: str, approve: bool) -> RunReport:
     await _run_items(ctx, guard, cache, "classify", CLASSIFIER, classify, session, failed)
     has_tables = any(bp.book.role == "tables" for bp in books)
     extract, _ = extract_items(ctx, classify, cache, has_tables)
+    migrate_compile_keys(ctx, cache, manifest, collect_records(extract)[0])
     await _run_items(ctx, guard, cache, "extract", EXTRACTOR, extract, session, failed)
 
     # C5: validate records; tables and items assembled by code.
@@ -956,8 +998,9 @@ async def run_plan(ctx: CodexContext, plan_id: str, approve: bool) -> RunReport:
         compile_skipped = (f"compile skipped: {len(failed)} page call(s) failed; run `codex estimate "
                            f"{plan.manifest}` again to retry them (finished pages stay cached)")
     else:
+        planned = {s.step for s in plan.steps if s.step.startswith("compile_") and s.pages_to_run}
         schema, errors = await _compile(ctx, guard, cache, manifest, plan.manifest, sources, asm, pages,
-                                        session, failed, repairs)
+                                        session, failed, repairs, planned)
 
     # C12: write outputs.
     out.mkdir(parents=True, exist_ok=True)

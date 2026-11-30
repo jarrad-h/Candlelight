@@ -76,7 +76,7 @@ Which owned books make up a system or module. File names and roles only, never b
 | `books[].id` | Book ID used in citations | **required** |
 | `books[].title` | Display title | **required** |
 | `books[].file` | PDF file name in `sources_dir` | **required** |
-| `books[].role` | `core_rules` (rules, stats, mechanics, creation), `tables` (main source for item and equipment stats), `gm_guide` (rules index only in m1; Narrator guidance later), `creation_sheet`, `module` | **required** |
+| `books[].role` | `core_rules` (rules, stats, mechanics, creation), `tables` (a book of tables; equipment is extracted from whichever book holds it, and a table or item found in two books keeps one copy, flagged), `gm_guide` (rules index only in m1; Narrator guidance later), `creation_sheet`, `module` | **required** |
 | `books[].use` | `false` lists a book without ingesting it | `true` |
 
 ## `dial_presets/` — crunch dial settings (E7)

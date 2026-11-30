@@ -70,7 +70,7 @@ Ypsilon 14 replaces Another Bug Hunt across Phase 1 (m3 ingestion, m6 assets, m7
 Why: Ypsilon 14 is much smaller, which suits a solo MVP session and a cheaper first ingestion; a drop-in design keeps later modules free.
 Rejected: Ypsilon 14 for m3 testing with Another Bug Hunt kept as the m7 playthrough (two modules to ingest and tune in one phase).
 
-## 2026-11-30 — Mothership is ingested from a manifest of four books with roles (C14)
+## 2026-11-30 — Mothership is ingested from a manifest of four books with roles (C14) — equipment rule superseded by 2026-11-30 / equipment from whichever book holds it
 `data/sources/mothership.json` lists `player_survival_guide.pdf` (`core_rules`: stats, saves, resolution, stress/panic, wounds, conditions, action map, creation), `data_table.pdf` (`tables`: main source for item, cost and equipment stats; the guide's equipment pages are not re-extracted; a rules table found in both books keeps the guide's version and the duplicate is flagged), `warden_operations_manual.pdf` (`gm_guide`: rules index only in m1, distilled into Narrator guidance when the Narrator is built in m2) and `mothership_character_sheet.pdf` (`creation_sheet`, listed but unused while the guide covers creation). The manifest holds file names and roles only, never book content.
 Why: one name to type; roles tell the Codex what each book is for, so the same pipeline takes any system or module.
 Rejected: PDF paths on the command line (easy to get wrong, nothing records which books built a schema).
@@ -109,6 +109,11 @@ Rejected: hand-entering those tables in a corrections file (doesn't help the nex
 When the compiled schema has a rule step the validator rejects (an `adjust` with no amount, an unknown ID in a `when`), the step is replaced by a `note` step that keeps what it said, and a review flag is raised, instead of failing the schema or paying for a repair. Other errors still go to the repair call. Compile sections are now keyed on the records the compiler reads (item records excluded: code attaches them) and on the IDs of earlier sections rather than their full text, so repairing a value in an earlier section doesn't re-run later ones; results under the old keys are found and migrated. Resources may have no `max` (no upper limit, e.g. credits).
 Why: the third Mothership run cost US$1.72, mostly a core repair cascading into mechanics and creation, and ended on one bad step. Jarrad picked this (option 1) to avoid another paid run.
 Rejected: a paid repair of the mechanics section (US$0.60-0.90, with creation re-running).
+
+## 2026-11-30 — Equipment is extracted from whichever book holds it; compile ignores new data records (C3, C7, C15, C16)
+The rule "skip the core book's equipment pages when a `tables` book exists" is dropped: the Mothership Data Tables are the Warden's quick-reference sheets and hold no weapon, armour or gear lists, so no items were extracted at all. Compile sections are now keyed on the rule records only: items, tables and reference tables are attached by code, so pages that add only those don't re-run compile (older keys are migrated before new pages are extracted). If a plan expected compile to be fully cached and a run finds otherwise, the run stops before compile and asks for a new estimate.
+Why: found with the `codex-pages` summary on the first full Mothership compile; Jarrad approved extracting the 7 skipped guide pages and keeping compile cached.
+Rejected: keeping compile keyed on every record (a new table would re-run compile, about US$0.60-1.00).
 
 <!-- Template:
 ## YYYY-MM-DD — <Decision in one line> (IDs)
