@@ -1,0 +1,70 @@
+{
+ "_comment": "Fake classifier: rules match page text; default for anything else (including real books in fake mode).",
+ "rules": [
+  {
+   "match": [
+    "STATS AND SAVES"
+   ],
+   "response": {
+    "page_type": "creation",
+    "needs_extraction": true,
+    "topics": [
+     "stats",
+     "saves",
+     "creation"
+    ],
+    "confidence": 0.95
+   }
+  },
+  {
+   "match": [
+    "CHECKS",
+    "HEALTH AND STRAIN"
+   ],
+   "response": {
+    "page_type": "rules",
+    "needs_extraction": true,
+    "topics": [
+     "resolution",
+     "health",
+     "strain"
+    ],
+    "confidence": 0.95
+   }
+  },
+  {
+   "match": [
+    "SHAKEN TABLE"
+   ],
+   "response": {
+    "page_type": "table",
+    "needs_extraction": true,
+    "topics": [
+     "strain",
+     "panic"
+    ],
+    "confidence": 0.9
+   }
+  },
+  {
+   "match": [
+    "EQUIPMENT"
+   ],
+   "response": {
+    "page_type": "equipment",
+    "needs_extraction": true,
+    "topics": [
+     "equipment",
+     "skills"
+    ],
+    "confidence": 0.9
+   }
+  }
+ ],
+ "default": {
+  "page_type": "other",
+  "needs_extraction": false,
+  "topics": [],
+  "confidence": 0.5
+ }
+}

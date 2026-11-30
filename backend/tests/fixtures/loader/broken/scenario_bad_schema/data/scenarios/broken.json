@@ -1,0 +1,34 @@
+{
+  "name": "Broken",
+  "system": {
+    "schema_version": 1,
+    "id": "broken",
+    "name": "Broken",
+    "sources": [
+      {
+        "id": "hb",
+        "title": "HB",
+        "role": "homebrew"
+      }
+    ],
+    "stats": [
+      {
+        "id": "grit",
+        "name": "Grit",
+        "generation": "2d10+90",
+        "low": 0,
+        "high": 100
+      }
+    ],
+    "resolutions": [
+      {
+        "id": "check",
+        "name": "Check",
+        "die": "d100",
+        "method": "roll_under",
+        "target": "input.target"
+      }
+    ],
+    "crunch_default": "balanced"
+  }
+}

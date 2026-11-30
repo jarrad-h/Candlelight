@@ -1,0 +1,11 @@
+{
+  "tier": "small",
+  "prompt": "codex/page_classifier.md",
+  "input_budget_tokens": 6000,
+  "output_budget_tokens": 2048,
+  "estimate_output_tokens": 300,
+  "output_schema": "page_classification",
+  "effort": "low",
+  "batch": true,
+  "escalation": {"to_tier": "mid", "min_confidence": 0.5, "max_schema_failures": 2}
+}

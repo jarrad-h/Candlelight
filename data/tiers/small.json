@@ -1,0 +1,9 @@
+{
+  "provider": "anthropic",
+  "model": "claude-haiku-5-5",
+  "input_usd_per_mtok": 0.10,
+  "output_usd_per_mtok": 0.50,
+  "cache_read_usd_per_mtok": 0.01,
+  "cache_write_usd_per_mtok": 0.125,
+  "batch_discount": 0.5
+}

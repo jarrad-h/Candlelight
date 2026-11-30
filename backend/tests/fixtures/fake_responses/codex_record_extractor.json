@@ -1,0 +1,414 @@
+{
+ "_comment": "Fake extractor for the Salvage Rules fixture book. source_page is filled from the request.",
+ "rules": [
+  {
+   "match": [
+    "STATS AND SAVES"
+   ],
+   "response": {
+    "records": [
+     {
+      "kind": "stat",
+      "id": "grit",
+      "name": "Grit",
+      "summary": "Toughness and force.",
+      "fields": [
+       {
+        "key": "range",
+        "value": "0-100"
+       }
+      ],
+      "dice": "2d10+20",
+      "zero_based": false,
+      "rows": [],
+      "source_page": "{{meta.page}}",
+      "confidence": 0.9
+     },
+     {
+      "kind": "stat",
+      "id": "wits",
+      "name": "Wits",
+      "summary": "Perception and technical skill.",
+      "fields": [
+       {
+        "key": "range",
+        "value": "0-100"
+       }
+      ],
+      "dice": "2d10+20",
+      "zero_based": false,
+      "rows": [],
+      "source_page": "{{meta.page}}",
+      "confidence": 0.9
+     },
+     {
+      "kind": "stat",
+      "id": "reflex",
+      "name": "Reflex",
+      "summary": "Speed and aim.",
+      "fields": [
+       {
+        "key": "range",
+        "value": "0-100"
+       }
+      ],
+      "dice": "2d10+20",
+      "zero_based": false,
+      "rows": [],
+      "source_page": "{{meta.page}}",
+      "confidence": 0.9
+     },
+     {
+      "kind": "save",
+      "id": "nerve",
+      "name": "Nerve",
+      "summary": "Resists fear and shock.",
+      "fields": [
+       {
+        "key": "range",
+        "value": "0-100"
+       }
+      ],
+      "dice": "2d10+10",
+      "zero_based": false,
+      "rows": [],
+      "source_page": "{{meta.page}}",
+      "confidence": 0.9
+     },
+     {
+      "kind": "save",
+      "id": "body",
+      "name": "Body",
+      "summary": "Resists toxins, cold and vacuum.",
+      "fields": [
+       {
+        "key": "range",
+        "value": "0-100"
+       }
+      ],
+      "dice": "2d10+10",
+      "zero_based": false,
+      "rows": [],
+      "source_page": "{{meta.page}}",
+      "confidence": 0.9
+     },
+     {
+      "kind": "class",
+      "id": "salvager",
+      "name": "Salvager",
+      "summary": "Adds 5 Grit, learns Scavenging.",
+      "fields": [
+       {
+        "key": "grit",
+        "value": "+5"
+       },
+       {
+        "key": "skill",
+        "value": "scavenging"
+       }
+      ],
+      "dice": null,
+      "zero_based": false,
+      "rows": [],
+      "source_page": "{{meta.page}}",
+      "confidence": 0.9
+     },
+     {
+      "kind": "class",
+      "id": "rigger",
+      "name": "Rigger",
+      "summary": "Adds 5 Wits, learns Rigging.",
+      "fields": [
+       {
+        "key": "wits",
+        "value": "+5"
+       },
+       {
+        "key": "skill",
+        "value": "rigging"
+       }
+      ],
+      "dice": null,
+      "zero_based": false,
+      "rows": [],
+      "source_page": "{{meta.page}}",
+      "confidence": 0.9
+     }
+    ]
+   }
+  },
+  {
+   "match": [
+    "CHECKS",
+    "HEALTH AND STRAIN"
+   ],
+   "response": {
+    "records": [
+     {
+      "kind": "resolution",
+      "id": "check",
+      "name": "Check",
+      "summary": "Roll d100 equal to or under the target.",
+      "fields": [
+       {
+        "key": "die",
+        "value": "d100"
+       },
+       {
+        "key": "method",
+        "value": "roll under or equal"
+       },
+       {
+        "key": "critical",
+        "value": "doubles"
+       },
+       {
+        "key": "auto_failure",
+        "value": "100"
+       }
+      ],
+      "dice": "d100",
+      "zero_based": false,
+      "rows": [],
+      "source_page": "{{meta.page}}",
+      "confidence": 0.9
+     },
+     {
+      "kind": "resource",
+      "id": "health",
+      "name": "Health",
+      "summary": "Starts at 10 plus Grit/10.",
+      "fields": [
+       {
+        "key": "start",
+        "value": "10 + floor(grit/10)"
+       }
+      ],
+      "dice": null,
+      "zero_based": false,
+      "rows": [],
+      "source_page": "{{meta.page}}",
+      "confidence": 0.9
+     },
+     {
+      "kind": "resource",
+      "id": "strain",
+      "name": "Strain",
+      "summary": "Starts at 2, max 20.",
+      "fields": [
+       {
+        "key": "start",
+        "value": "2"
+       },
+       {
+        "key": "max",
+        "value": "20"
+       }
+      ],
+      "dice": null,
+      "zero_based": false,
+      "rows": [],
+      "source_page": "{{meta.page}}",
+      "confidence": 0.9
+     }
+    ]
+   }
+  },
+  {
+   "match": [
+    "SHAKEN TABLE"
+   ],
+   "response": {
+    "records": [
+     {
+      "kind": "mechanic",
+      "id": "strain_check",
+      "name": "Strain check",
+      "summary": "Nerve save after a fright; on failure add Strain and roll Shaken.",
+      "fields": [
+       {
+        "key": "step_1",
+        "value": "Nerve save"
+       },
+       {
+        "key": "step_2",
+        "value": "on failure +1 strain"
+       },
+       {
+        "key": "step_3",
+        "value": "roll shaken + strain"
+       }
+      ],
+      "dice": null,
+      "zero_based": false,
+      "rows": [],
+      "source_page": "{{meta.page}}",
+      "confidence": 0.9
+     },
+     {
+      "kind": "table",
+      "id": "shaken",
+      "name": "Shaken",
+      "summary": "Results of failing a strain check.",
+      "fields": [],
+      "dice": "1d10",
+      "zero_based": false,
+      "rows": [
+       {
+        "low": 1,
+        "high": 4,
+        "result": "A shiver passes."
+       },
+       {
+        "low": 5,
+        "high": 7,
+        "result": "Rattled until the scene ends."
+       },
+       {
+        "low": 8,
+        "high": 9,
+        "result": "Frozen; lose next action."
+       },
+       {
+        "low": 10,
+        "high": 10,
+        "result": "Bolt for the exit."
+       }
+      ],
+      "source_page": "{{meta.page}}",
+      "confidence": 0.9
+     },
+     {
+      "kind": "condition",
+      "id": "rattled",
+      "name": "Rattled",
+      "summary": "Disadvantage on checks until the scene ends.",
+      "fields": [],
+      "dice": null,
+      "zero_based": false,
+      "rows": [],
+      "source_page": "{{meta.page}}",
+      "confidence": 0.9
+     }
+    ]
+   }
+  },
+  {
+   "match": [
+    "EQUIPMENT"
+   ],
+   "response": {
+    "records": [
+     {
+      "kind": "item",
+      "id": "cutting_torch",
+      "name": "Cutting torch",
+      "summary": "A cutting tool usable as a weapon.",
+      "fields": [
+       {
+        "key": "cost",
+        "value": "40"
+       },
+       {
+        "key": "damage",
+        "value": "1d10"
+       },
+       {
+        "key": "uses",
+        "value": "6"
+       },
+       {
+        "key": "category",
+        "value": "tool"
+       }
+      ],
+      "dice": null,
+      "zero_based": false,
+      "rows": [],
+      "source_page": "{{meta.page}}",
+      "confidence": 0.9
+     },
+     {
+      "kind": "item",
+      "id": "hand_lamp",
+      "name": "Hand lamp",
+      "summary": "A light.",
+      "fields": [
+       {
+        "key": "cost",
+        "value": "5"
+       },
+       {
+        "key": "category",
+        "value": "tool"
+       }
+      ],
+      "dice": null,
+      "zero_based": false,
+      "rows": [],
+      "source_page": "{{meta.page}}",
+      "confidence": 0.9
+     },
+     {
+      "kind": "skill",
+      "id": "scavenging",
+      "name": "Scavenging",
+      "summary": "Finding useful parts.",
+      "fields": [
+       {
+        "key": "bonus",
+        "value": "+10"
+       }
+      ],
+      "dice": null,
+      "zero_based": false,
+      "rows": [],
+      "source_page": "{{meta.page}}",
+      "confidence": 0.9
+     },
+     {
+      "kind": "skill",
+      "id": "rigging",
+      "name": "Rigging",
+      "summary": "Jury-rigging machines.",
+      "fields": [
+       {
+        "key": "bonus",
+        "value": "+10"
+       }
+      ],
+      "dice": null,
+      "zero_based": false,
+      "rows": [],
+      "source_page": "{{meta.page}}",
+      "confidence": 0.9
+     },
+     {
+      "kind": "skill",
+      "id": "demolitions",
+      "name": "Demolitions",
+      "summary": "Explosives.",
+      "fields": [
+       {
+        "key": "bonus",
+        "value": "+15"
+       },
+       {
+        "key": "requires",
+        "value": "rigging"
+       }
+      ],
+      "dice": null,
+      "zero_based": false,
+      "rows": [],
+      "source_page": "{{meta.page}}",
+      "confidence": 0.9
+     }
+    ]
+   }
+  }
+ ],
+ "default": {
+  "records": []
+ }
+}

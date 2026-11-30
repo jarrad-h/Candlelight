@@ -1,0 +1,9 @@
+{
+  "provider": "anthropic",
+  "model": "claude-sonnet-5-5",
+  "input_usd_per_mtok": 2.00,
+  "output_usd_per_mtok": 10.00,
+  "cache_read_usd_per_mtok": 0.10,
+  "cache_write_usd_per_mtok": 2.50,
+  "batch_discount": 0.5
+}

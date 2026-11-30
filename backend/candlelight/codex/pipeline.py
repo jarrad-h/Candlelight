@@ -1,0 +1,689 @@
+"""The Codex pipeline for a system manifest (C1-C3, C5, C7, C8, C12, C14-C16).
+
+``estimate`` works out what a run would do and cost, and saves it as a plan. ``run_plan``
+executes an approved plan: split and index locally, then classify (Small, batch), extract
+(Mid, batch), validate, and compile (Mid). Every model step is cached under a fingerprint
+of its inputs, so reruns only pay for what changed (C15). Outputs go to
+``library/compiled/<manifest>/`` (git-ignored, C12).
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import logging
+import re
+from dataclasses import dataclass, field
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any
+
+from pydantic import BaseModel, ConfigDict
+
+from candlelight.codex import review
+from candlelight.codex.records import (
+    IMAGE_TYPES,
+    NO_EXTRACT_TYPES,
+    OUTPUT_SCHEMAS,
+    CompileOutput,
+    ExtractedRecord,
+    Flag,
+    PageClassification,
+    PageExtraction,
+    normalise_id,
+    validate_record,
+)
+from candlelight.codex.rules_index import build_index
+from candlelight.codex.split import PageText, file_hash, image_size, render_page_png, split_pdf
+from candlelight.data.loader import Definitions
+from candlelight.data.models import Book, SourceManifest
+from candlelight.data.system_schema import (
+    SCHEMA_VERSION,
+    Cite,
+    ItemDef,
+    KeyValue,
+    SourceBook,
+    SystemSchema,
+    Table,
+    TableRow,
+    check_system_schema,
+)
+from candlelight.llm.client import ModelClient
+from candlelight.llm.pricing import cost_usd, estimate_input_tokens, estimate_text_tokens
+from candlelight.llm.types import ModelRequest, ModelResult, Part, Usage
+
+log = logging.getLogger("candlelight.codex")
+
+CLASSIFIER = "codex_page_classifier"
+EXTRACTOR = "codex_record_extractor"
+COMPILER = "codex_schema_compiler"
+EXTRACT_ROLES = ("core_rules", "tables", "creation_sheet")
+INDEX_ROLES = ("core_rules", "tables", "gm_guide", "creation_sheet")
+# When two books hold the same table or item, keep the first by this role order.
+TABLE_PRIORITY = ("core_rules", "tables", "creation_sheet")
+ITEM_PRIORITY = ("tables", "core_rules", "creation_sheet")
+
+
+class CodexError(Exception):
+    """A run that cannot go ahead or had to stop; the message says what to do."""
+
+
+# --- context and fingerprints ---------------------------------------------------------------
+
+
+@dataclass
+class CodexContext:
+    defs: Definitions
+    client: ModelClient
+    library: Path
+    root: Path
+    sources_dir: Path | None = None  # overrides the manifest's sources_dir (tests, smoke)
+
+    def manifest(self, manifest_id: str) -> SourceManifest:
+        if manifest_id not in self.defs.sources:
+            known = ", ".join(sorted(self.defs.sources)) or "none"
+            raise CodexError(f"unknown source manifest '{manifest_id}' (known: {known})")
+        manifest = self.defs.sources[manifest_id]
+        if manifest.kind != "system":
+            raise CodexError(f"'{manifest_id}' is a module manifest; module compilation arrives in m3 (C9)")
+        return manifest
+
+    def out_dir(self, manifest_id: str) -> Path:
+        return self.library / "compiled" / manifest_id
+
+    def book_path(self, manifest: SourceManifest, book: Book) -> Path:
+        base = self.sources_dir if self.sources_dir is not None else self.root / manifest.sources_dir
+        return base / book.file
+
+
+def _digest(payload: Any) -> str:
+    return hashlib.sha256(json.dumps(payload, sort_keys=True, default=str).encode()).hexdigest()[:24]
+
+
+def agent_fingerprint(ctx: CodexContext, agent_id: str) -> dict:
+    """Everything about an agent that changes its output: definition, model, prompt, schema version."""
+    agent = ctx.defs.agents[agent_id]
+    prompt = ctx.defs.prompt_path(agent_id).read_bytes()
+    model = OUTPUT_SCHEMAS[agent.output_schema]
+    return {
+        "agent": agent.model_dump(exclude={"estimate_output_tokens", "batch"}),
+        "model": ctx.defs.tiers[agent.tier].model,
+        "prompt": hashlib.sha256(prompt).hexdigest()[:16],
+        "output_schema_version": model.schema_version,
+    }
+
+
+class StepCache:
+    def __init__(self, base: Path):
+        self.base = base
+
+    def path(self, step: str, fp: str) -> Path:
+        return self.base / step / f"{fp}.json"
+
+    def get(self, step: str, fp: str) -> dict | None:
+        p = self.path(step, fp)
+        return json.loads(p.read_text(encoding="utf-8")) if p.is_file() else None
+
+    def put(self, step: str, fp: str, data: dict) -> None:
+        p = self.path(step, fp)
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+
+
+# --- pages and work items -------------------------------------------------------------------
+
+
+@dataclass
+class BookPages:
+    book: Book
+    path: Path
+    file_hash: str
+    pages: list[PageText]
+
+
+@dataclass
+class WorkItem:
+    step: str  # "classify" | "extract"
+    book: Book
+    page: PageText
+    pdf: Path
+    fingerprint: str
+    with_image: bool
+    page_type: str | None = None
+    cached: dict | None = None
+
+    @property
+    def custom_id(self) -> str:
+        return f"{self.step[:2]}-{self.fingerprint[:20]}"
+
+
+def load_books(ctx: CodexContext, manifest_id: str, missing_ok: bool = False) -> list[BookPages]:
+    """C1: split every used book (cached by file hash). Missing PDFs are an error unless ``missing_ok``."""
+    manifest = ctx.manifest(manifest_id)
+    out: list[BookPages] = []
+    missing: list[str] = []
+    split_dir = ctx.out_dir(manifest_id) / "pages"
+    for book in manifest.books:
+        if not book.use:
+            continue
+        path = ctx.book_path(manifest, book)
+        if not path.is_file():
+            missing.append(f"{book.file} ({book.role}) expected at {path}")
+            continue
+        fhash = file_hash(path)
+        cache_file = split_dir / f"{book.id}.json"
+        pages: list[PageText] | None = None
+        if cache_file.is_file():
+            data = json.loads(cache_file.read_text(encoding="utf-8"))
+            if data.get("file_hash") == fhash:
+                pages = [PageText(**p) for p in data["pages"]]
+        if pages is None:
+            pages = split_pdf(path, book.id)
+            cache_file.parent.mkdir(parents=True, exist_ok=True)
+            cache_file.write_text(json.dumps({"file_hash": fhash, "pages": [p.__dict__ for p in pages]},
+                                             ensure_ascii=False), encoding="utf-8")
+        out.append(BookPages(book, path, fhash, pages))
+    if missing and not missing_ok:
+        raise CodexError("missing source PDFs (put your own copies in library/sources/):\n  " + "\n  ".join(missing))
+    return out
+
+
+def classify_items(ctx: CodexContext, books: list[BookPages], cache: StepCache) -> tuple[list[WorkItem], int]:
+    """Pages to classify, and how many were skipped locally as blank or art-only (free)."""
+    game = ctx.defs.game
+    agent_fp = agent_fingerprint(ctx, CLASSIFIER)
+    items: list[WorkItem] = []
+    skipped = 0
+    for bp in books:
+        if bp.book.role not in EXTRACT_ROLES:
+            continue
+        for page in bp.pages:
+            if page.chars < game.codex_blank_page_chars:
+                skipped += 1
+                continue
+            with_image = page.chars < game.codex_image_below_chars
+            fp = _digest({"step": "classify", **agent_fp, "role": bp.book.role, "title": bp.book.title,
+                          "page": page.page, "text": page.text_hash, "image": with_image,
+                          "edge": game.codex_image_max_edge_px if with_image else 0})
+            items.append(WorkItem("classify", bp.book, page, bp.path, fp, with_image,
+                                  cached=cache.get("classify", fp)))
+    return items, skipped
+
+
+def should_extract(classification: PageClassification, book: Book, has_tables_book: bool) -> bool:
+    if not classification.needs_extraction or classification.page_type in NO_EXTRACT_TYPES:
+        return False
+    # The tables book is the main source for equipment; the core book's copies are not re-extracted.
+    return not (has_tables_book and book.role == "core_rules" and classification.page_type == "equipment")
+
+
+def extract_items(ctx: CodexContext, classify: list[WorkItem], cache: StepCache,
+                  has_tables_book: bool) -> tuple[list[WorkItem], list[WorkItem]]:
+    """(known extract items, pages whose classification is not known yet)."""
+    game = ctx.defs.game
+    agent_fp = agent_fingerprint(ctx, EXTRACTOR)
+    known: list[WorkItem] = []
+    unknown: list[WorkItem] = []
+    for ci in classify:
+        if ci.cached is None:
+            unknown.append(ci)
+            continue
+        cls = PageClassification.model_validate(ci.cached)
+        if not should_extract(cls, ci.book, has_tables_book):
+            continue
+        with_image = cls.page_type in IMAGE_TYPES or ci.page.chars < game.codex_image_below_chars
+        fp = _digest({"step": "extract", **agent_fp, "role": ci.book.role, "title": ci.book.title,
+                      "book": ci.book.id, "page": ci.page.page, "text": ci.page.text_hash,
+                      "type": cls.page_type, "image": with_image,
+                      "edge": game.codex_image_max_edge_px if with_image else 0})
+        known.append(WorkItem("extract", ci.book, ci.page, ci.pdf, fp, with_image, cls.page_type,
+                              cached=cache.get("extract", fp)))
+    return known, unknown
+
+
+def page_prompt(item: WorkItem) -> str:
+    head = f"Book: {item.book.title} (book id: {item.book.id}, role: {item.book.role})\nPage {item.page.page}"
+    if item.page_type:
+        head += f"\nPage type: {item.page_type}"
+    return f"{head}\n\n--- page text ---\n{item.page.text.strip()}"
+
+
+def page_request(ctx: CodexContext, item: WorkItem, agent_id: str, with_pixels: bool) -> ModelRequest:
+    """``with_pixels=False`` builds a request with the image's size only, for estimates."""
+    edge = ctx.defs.game.codex_image_max_edge_px
+    parts: list[Part] = []
+    if item.with_image:
+        if with_pixels:
+            png, size = render_page_png(item.pdf, item.page.page, edge)
+            parts.append(Part(image_png=png, image_size=size))
+        else:
+            parts.append(Part(image_size=image_size(item.page, edge)))
+    parts.append(Part(text=page_prompt(item)))
+    return ModelRequest(agent_id=agent_id, parts=tuple(parts), custom_id=item.custom_id,
+                        meta={"book": item.book.id, "page": item.page.page})
+
+
+# --- estimates and plans --------------------------------------------------------------------
+
+
+class StepEstimate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    book: str
+    step: str
+    agent: str
+    model: str
+    batch: bool
+    pages_to_run: int
+    pages_cached: int
+    input_tokens: int
+    output_tokens: int
+    cost_usd: float
+    note: str = ""
+
+
+class Plan(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    plan_id: str
+    manifest: str
+    created_at: str
+    backend: str
+    fingerprint: str
+    books: dict[str, int]
+    skipped_pages: int
+    steps: list[StepEstimate]
+    total_usd: float
+    cap_usd: float
+    upper_bound: bool
+
+
+def plan_fingerprint(ctx: CodexContext, manifest: SourceManifest, books: list[BookPages]) -> str:
+    """Hash of every input a run depends on; ``run_plan`` refuses if it changed (C16)."""
+    return _digest({
+        "manifest": manifest.model_dump(),
+        "books": {bp.book.id: bp.file_hash for bp in books},
+        "agents": {a: agent_fingerprint(ctx, a) for a in (CLASSIFIER, EXTRACTOR, COMPILER)},
+        "tiers": {t: tier.model_dump() for t, tier in ctx.defs.tiers.items()},
+        "game": ctx.defs.game.model_dump(),
+        "schema_version": SCHEMA_VERSION,
+        "backend": ctx.client.backend.name,
+    })
+
+
+def _estimate_call(ctx: CodexContext, agent_id: str, request: ModelRequest) -> tuple[int, int, float]:
+    agent = ctx.defs.agents[agent_id]
+    tier = ctx.defs.tiers[agent.tier]
+    system = ctx.client.system_text(agent_id, request.system_extra)
+    tokens_in = estimate_input_tokens(system, request.parts, ctx.defs.game.estimate_chars_per_token)
+    tokens_out = agent.estimate_output_tokens
+    return tokens_in, tokens_out, cost_usd(Usage(tokens_in, tokens_out), tier, agent.batch)
+
+
+def _step_estimate(ctx: CodexContext, book: str, step: str, agent_id: str, items: list[WorkItem],
+                   note: str = "") -> StepEstimate:
+    agent = ctx.defs.agents[agent_id]
+    tin = tout = 0
+    cost = 0.0
+    to_run = [i for i in items if i.cached is None]
+    for item in to_run:
+        a, b, c = _estimate_call(ctx, agent_id, page_request(ctx, item, agent_id, with_pixels=False))
+        tin, tout, cost = tin + a, tout + b, cost + c
+    return StepEstimate(book=book, step=step, agent=agent_id, model=ctx.defs.tiers[agent.tier].model,
+                        batch=agent.batch, pages_to_run=len(to_run), pages_cached=len(items) - len(to_run),
+                        input_tokens=tin, output_tokens=tout, cost_usd=round(cost, 4), note=note)
+
+
+def compile_fingerprint(ctx: CodexContext, manifest: SourceManifest, records_digest: str) -> str:
+    return _digest({"step": "compile", **agent_fingerprint(ctx, COMPILER), "manifest": manifest.model_dump(),
+                    "records": records_digest})
+
+
+def estimate(ctx: CodexContext, manifest_id: str) -> Plan:
+    """C16: what a run would call and cost. Saved as a plan for ``run_plan``."""
+    manifest = ctx.manifest(manifest_id)
+    books = load_books(ctx, manifest_id)
+    out = ctx.out_dir(manifest_id)
+    cache = StepCache(out / "cache")
+    has_tables = any(bp.book.role == "tables" for bp in books)
+
+    classify, skipped = classify_items(ctx, books, cache)
+    extract_known, unknown = extract_items(ctx, classify, cache, has_tables)
+    steps: list[StepEstimate] = []
+    for bp in books:
+        if bp.book.role not in EXTRACT_ROLES:
+            steps.append(StepEstimate(book=bp.book.id, step="index", agent="-", model="-", batch=False,
+                                      pages_to_run=len(bp.pages), pages_cached=0, input_tokens=0,
+                                      output_tokens=0, cost_usd=0.0, note="rules index only, no API calls"))
+            continue
+        steps.append(_step_estimate(ctx, bp.book.id, "classify", CLASSIFIER,
+                                    [i for i in classify if i.book.id == bp.book.id]))
+        known = [i for i in extract_known if i.book.id == bp.book.id]
+        # Pages not classified yet: assume every one is extracted with its image (upper bound).
+        guess = [WorkItem("extract", i.book, i.page, i.pdf, "unknown-" + i.fingerprint, True, "rules")
+                 for i in unknown if i.book.id == bp.book.id]
+        note = f"upper bound: {len(guess)} pages not classified yet, all assumed extracted with images" if guess else ""
+        steps.append(_step_estimate(ctx, bp.book.id, "extract", EXTRACTOR, known + guess, note))
+
+    compile_agent = ctx.defs.agents[COMPILER]
+    upper_bound = bool(unknown)
+    compile_cached = False
+    if not unknown and all(i.cached is not None for i in extract_known):
+        records = collect_records(extract_known)[0]
+        compile_cached = cache.get("compile", compile_fingerprint(ctx, manifest, records_digest(records))) is not None
+    if compile_cached:
+        compile_est = StepEstimate(book="(all)", step="compile", agent=COMPILER,
+                                   model=ctx.defs.tiers[compile_agent.tier].model, batch=False, pages_to_run=0,
+                                   pages_cached=1, input_tokens=0, output_tokens=0, cost_usd=0.0)
+    else:
+        extract_out = sum(s.output_tokens for s in steps if s.step == "extract")
+        extract_out += sum(estimate_text_tokens(json.dumps(i.cached), ctx.defs.game.estimate_chars_per_token)
+                           for i in extract_known if i.cached is not None)
+        filler = "x" * int(extract_out * ctx.defs.game.estimate_chars_per_token)
+        req = ModelRequest(agent_id=COMPILER, parts=(Part(text=filler),), custom_id="estimate")
+        tin, tout, cost = _estimate_call(ctx, COMPILER, req)
+        repairs = ctx.defs.game.codex_compile_repairs
+        compile_est = StepEstimate(
+            book="(all)", step="compile", agent=COMPILER, model=ctx.defs.tiers[compile_agent.tier].model,
+            batch=compile_agent.batch, pages_to_run=1, pages_cached=0, input_tokens=tin, output_tokens=tout,
+            cost_usd=round(cost, 4),
+            note=f"up to {repairs} repair call(s) more if validation fails; counted against the cap" if repairs else "",
+        )
+    steps.append(compile_est)
+
+    created = datetime.now(UTC)
+    fp = plan_fingerprint(ctx, manifest, books)
+    plan = Plan(
+        plan_id=f"{manifest_id}-{created:%Y%m%d-%H%M%S}-{fp[:4]}",
+        manifest=manifest_id, created_at=created.isoformat(timespec="seconds"),
+        backend=ctx.client.backend.name, fingerprint=fp,
+        books={bp.book.id: len(bp.pages) for bp in books}, skipped_pages=skipped, steps=steps,
+        total_usd=round(sum(s.cost_usd for s in steps), 4), cap_usd=ctx.defs.game.ingest_cap_usd,
+        upper_bound=upper_bound,
+    )
+    plan_path = out / "plans" / f"{plan.plan_id}.json"
+    plan_path.parent.mkdir(parents=True, exist_ok=True)
+    plan_path.write_text(plan.model_dump_json(indent=2), encoding="utf-8")
+    return plan
+
+
+def load_plan(ctx: CodexContext, plan_id: str) -> Plan:
+    manifest_id = plan_id.rsplit("-", 3)[0]
+    path = ctx.out_dir(manifest_id) / "plans" / f"{plan_id}.json"
+    if not re.match(r"^[a-z0-9_]+-\d{8}-\d{6}-[0-9a-f]{4}$", plan_id) or not path.is_file():
+        raise CodexError(f"no plan '{plan_id}'; run `codex estimate <manifest>` first")
+    return Plan.model_validate_json(path.read_text(encoding="utf-8"))
+
+
+# --- records, tables and items ---------------------------------------------------------------
+
+
+@dataclass
+class PageRecords:
+    book: Book
+    page: int
+    records: list[ExtractedRecord]
+
+
+def collect_records(extract: list[WorkItem]) -> tuple[list[PageRecords], list[Flag]]:
+    out: list[PageRecords] = []
+    flags: list[Flag] = []
+    for item in sorted(extract, key=lambda i: (i.book.id, i.page.page)):
+        if item.cached is None:
+            continue
+        recs = PageExtraction.model_validate(item.cached).records
+        out.append(PageRecords(item.book, item.page.page, recs))
+    return out, flags
+
+
+def records_digest(pages: list[PageRecords]) -> str:
+    return _digest([[p.book.id, p.page, [r.model_dump() for r in p.records]] for p in pages])
+
+
+def _priority(role: str, order: tuple[str, ...]) -> int:
+    return order.index(role) if role in order else len(order)
+
+
+@dataclass
+class Assembled:
+    tables: list[Table] = field(default_factory=list)
+    items: list[ItemDef] = field(default_factory=list)
+    flags: list[Flag] = field(default_factory=list)
+    other: list[tuple[PageRecords, ExtractedRecord]] = field(default_factory=list)
+
+
+def assemble(pages: list[PageRecords], sources: list[SourceBook], min_confidence: float) -> Assembled:
+    """C5 per-record validation, then tables and items built by code from extracted records."""
+    out = Assembled()
+    tables: dict[str, list[tuple[PageRecords, ExtractedRecord]]] = {}
+    items: dict[str, list[tuple[PageRecords, ExtractedRecord]]] = {}
+    for pr in pages:
+        for rec in pr.records:
+            out.flags.extend(validate_record(rec, pr.book.id, pr.page, min_confidence))
+            rec_id = normalise_id(rec.id)
+            if rec.kind == "table":
+                tables.setdefault(rec_id, []).append((pr, rec))
+            elif rec.kind == "item":
+                items.setdefault(rec_id, []).append((pr, rec))
+            else:
+                out.other.append((pr, rec))
+
+    def keep_first_book(entries, order):
+        entries = sorted(entries, key=lambda e: (_priority(e[0].book.role, order), e[0].book.id, e[0].page))
+        book = entries[0][0].book.id
+        for pr, rec in entries:
+            if pr.book.id != book:
+                out.flags.append(Flag(book=pr.book.id, page=pr.page, record=rec.id, kind=rec.kind,
+                                      message=f"also in {book}; kept the {book} version"))
+        return [e for e in entries if e[0].book.id == book]
+
+    for table_id, entries in sorted(tables.items()):
+        entries = keep_first_book(entries, TABLE_PRIORITY)
+        first_pr, first = entries[0]
+        if not first.dice:
+            out.flags.append(Flag(book=first_pr.book.id, page=first_pr.page, record=table_id, kind="table",
+                                  message="table has no dice; not attached"))
+            continue
+        rows: dict[tuple[int, int], str] = {}
+        for _, rec in entries:  # a table continued over pages shares its id
+            for row in rec.rows:
+                rows.setdefault((row.low, row.high), row.result)
+        table = Table(id=table_id, name=first.name, dice=first.dice, zero_based=first.zero_based,
+                      rows=[TableRow(low=lo, high=hi, result=res) for (lo, hi), res in sorted(rows.items())],
+                      source=Cite(book=first_pr.book.id, page=first_pr.page))
+        probe = SystemSchema(schema_version=SCHEMA_VERSION, id="probe", name="probe", sources=sources,
+                             stats=[], resolutions=[], tables=[table])
+        problems = check_system_schema(probe)
+        if problems:
+            for p in problems:
+                out.flags.append(Flag(book=first_pr.book.id, page=first_pr.page, record=table_id, kind="table",
+                                      message=f"not attached: {p.split(': ', 1)[-1]}"))
+            continue
+        out.tables.append(table)
+
+    for item_id, entries in sorted(items.items()):
+        entries = keep_first_book(entries, ITEM_PRIORITY)
+        pr, rec = entries[0]
+        fields = {f.key: f.value for _, r in entries for f in r.fields}
+        cost_text = fields.pop("cost", "")
+        cost_digits = re.sub(r"[^\d]", "", cost_text)
+        category = fields.pop("category", "")
+        out.items.append(ItemDef(
+            id=item_id, name=rec.name, category=category, cost=int(cost_digits) if cost_digits else None,
+            fields=[KeyValue(key=k, value=v) for k, v in fields.items()]
+            + ([KeyValue(key="cost_text", value=cost_text)] if cost_text and not cost_digits else []),
+            description=rec.summary, source=Cite(book=pr.book.id, page=pr.page),
+        ))
+    return out
+
+
+def compile_prompt(manifest: SourceManifest, sources: list[SourceBook], asm: Assembled) -> str:
+    lines = ["Books:"]
+    lines += [f"- {s.id}: {s.title} ({s.role})" for s in sources]
+    lines.append("\nAttached tables (reference by id; rows are attached by code):")
+    lines += [f"- {t.id}: \"{t.name}\" {t.dice}{' zero-based' if t.zero_based else ''}, {len(t.rows)} rows, "
+              f"{t.source.book if t.source else '?'} p.{t.source.page if t.source else '?'}" for t in asm.tables]
+    if not asm.tables:
+        lines.append("- (none)")
+    lines.append(f"\nAttached items: {len(asm.items)} (handled by code).")
+    lines.append("\nRecords (one JSON object per line):")
+    for pr, rec in asm.other:
+        lines.append(json.dumps({
+            "book": pr.book.id, "page": pr.page, "kind": rec.kind, "id": rec.id, "name": rec.name,
+            "summary": rec.summary, "fields": {f.key: f.value for f in rec.fields}, "dice": rec.dice,
+            "zero_based": rec.zero_based, "confidence": rec.confidence,
+        }, ensure_ascii=False))
+    return "\n".join(lines)
+
+
+# --- running a plan --------------------------------------------------------------------------
+
+
+class SpendGuard:
+    """Stops a run before a step would push spend past the ingest cap (C16)."""
+
+    def __init__(self, cap: float):
+        self.cap = cap
+        self.spent = 0.0
+
+    def check(self, label: str, estimate_usd: float) -> None:
+        if self.spent + estimate_usd > self.cap:
+            raise CodexError(
+                f"stopped before {label}: estimated US${estimate_usd:.2f} on top of US${self.spent:.2f} spent "
+                f"would pass ingest_cap_usd US${self.cap:.2f}. Finished steps are cached; raise the cap in "
+                "data/game.json or mods/game.json, then estimate again."
+            )
+
+    def add(self, results: list[ModelResult]) -> None:
+        self.spent += sum(r.cost_usd for r in results)
+
+
+class RunReport(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    plan_id: str
+    manifest: str
+    finished_at: str
+    backend: str
+    spent_usd: float
+    classified: int
+    extracted: int
+    failed: list[str]
+    flags: int
+    tables: int
+    items: int
+    index_chunks: int
+    schema_valid: bool
+    schema_errors: list[str]
+
+
+async def _run_items(ctx: CodexContext, guard: SpendGuard, cache: StepCache, step: str, agent_id: str,
+                     items: list[WorkItem], session: str, failed: list[str]) -> None:
+    todo = [i for i in items if i.cached is None]
+    if not todo:
+        return
+    est = sum(_estimate_call(ctx, agent_id, page_request(ctx, i, agent_id, with_pixels=False))[2] for i in todo)
+    guard.check(f"{step} ({len(todo)} pages)", est)
+    log.info("%s: %d pages (%d cached)", step, len(todo), len(items) - len(todo))
+    requests = [page_request(ctx, i, agent_id, with_pixels=True) for i in todo]
+    results = await ctx.client.call_many(requests, session=session)
+    guard.add(results)
+    for item, res in zip(todo, results, strict=True):
+        if res.parsed is None:
+            failed.append(f"{step} {item.book.id} p.{item.page.page}: {res.error}")
+            continue
+        data = res.parsed.model_dump()
+        cache.put(step, item.fingerprint, data)
+        item.cached = data
+
+
+async def run_plan(ctx: CodexContext, plan_id: str, approve: bool) -> RunReport:
+    """Execute an approved plan. Refuses without approval or if any input changed since the estimate."""
+    if not approve:
+        raise CodexError("not approved: re-run with --approve after reading the estimate")
+    plan = load_plan(ctx, plan_id)
+    manifest = ctx.manifest(plan.manifest)
+    books = load_books(ctx, plan.manifest)
+    if plan_fingerprint(ctx, manifest, books) != plan.fingerprint:
+        raise CodexError("data, prompts, models, books or backend changed since this estimate; "
+                         f"run `codex estimate {plan.manifest}` again")
+    out = ctx.out_dir(plan.manifest)
+    cache = StepCache(out / "cache")
+    guard = SpendGuard(plan.cap_usd)
+    session = f"codex:{plan_id}"
+    failed: list[str] = []
+    game = ctx.defs.game
+
+    # C1 + C8: local, free.
+    titles = {bp.book.id: bp.book.title for bp in books}
+    index_pages = [p for bp in books if bp.book.role in INDEX_ROLES for p in bp.pages]
+    chunks = build_index(out / "rules_index.sqlite", index_pages, titles, game.codex_rules_chunk_chars)
+    log.info("rules index: %d chunks from %d pages", chunks, len(index_pages))
+
+    # C2, C3: classify then extract (Batch API per the agent definitions).
+    classify, _ = classify_items(ctx, books, cache)
+    await _run_items(ctx, guard, cache, "classify", CLASSIFIER, classify, session, failed)
+    has_tables = any(bp.book.role == "tables" for bp in books)
+    extract, _ = extract_items(ctx, classify, cache, has_tables)
+    await _run_items(ctx, guard, cache, "extract", EXTRACTOR, extract, session, failed)
+
+    # C5: validate records; tables and items assembled by code.
+    sources = [SourceBook(id=bp.book.id, title=bp.book.title, role=bp.book.role) for bp in books]
+    pages, _ = collect_records(extract)
+    asm = assemble(pages, sources, game.codex_flag_below_confidence)
+
+    # C7: compile, with repair calls if validation fails.
+    fp = compile_fingerprint(ctx, manifest, records_digest(pages))
+    compiled = cache.get("compile", fp)
+    schema: SystemSchema | None = None
+    errors: list[str] = []
+    prompt = compile_prompt(manifest, sources, asm)
+    attempt = 0
+    previous: str | None = None
+    while True:
+        if compiled is None:
+            text = prompt
+            if previous is not None:
+                text += ("\n\nYour previous output failed validation. Fix every error and return the full output."
+                         "\nErrors:\n- " + "\n- ".join(errors) + "\n\nPrevious output:\n" + previous)
+            req = ModelRequest(agent_id=COMPILER, parts=(Part(text=text),), custom_id=f"cmp-{fp[:16]}-{attempt}")
+            label = "compile" if attempt == 0 else f"compile repair {attempt}"
+            guard.check(label, _estimate_call(ctx, COMPILER, req)[2])
+            log.info("compile: %d records, %d tables%s", len(asm.other), len(asm.tables),
+                     f" (repair {attempt})" if attempt else "")
+            res = await ctx.client.call(req, session=session)
+            guard.add([res])
+            if res.parsed is None:
+                failed.append(f"compile: {res.error}")
+                break
+            compiled = res.parsed.model_dump()
+        out_model = CompileOutput.model_validate(compiled)
+        fields = out_model.model_dump()
+        schema = SystemSchema(schema_version=SCHEMA_VERSION, id=plan.manifest, name=manifest.name, sources=sources,
+                              tables=asm.tables, items=asm.items, **fields)
+        errors = check_system_schema(schema, set(ctx.defs.dial_presets))
+        if not errors:
+            cache.put("compile", fp, compiled)
+            break
+        if attempt >= game.codex_compile_repairs:
+            break
+        attempt += 1
+        previous = json.dumps(compiled, ensure_ascii=False)
+        compiled = None
+
+    # C12: write outputs.
+    out.mkdir(parents=True, exist_ok=True)
+    if schema is not None:
+        (out / "system_schema.json").write_text(schema.model_dump_json(indent=2), encoding="utf-8")
+    (out / "records.json").write_text(json.dumps(
+        [{"book": p.book.id, "page": p.page, "records": [r.model_dump() for r in p.records]} for p in pages],
+        ensure_ascii=False, indent=1), encoding="utf-8")
+    (out / "flags.json").write_text(json.dumps([f.model_dump() for f in asm.flags], indent=1), encoding="utf-8")
+    report = RunReport(
+        plan_id=plan_id, manifest=plan.manifest, finished_at=datetime.now(UTC).isoformat(timespec="seconds"),
+        backend=ctx.client.backend.name, spent_usd=round(guard.spent, 4),
+        classified=sum(1 for i in classify if i.cached is not None),
+        extracted=sum(1 for i in extract if i.cached is not None), failed=failed, flags=len(asm.flags),
+        tables=len(asm.tables), items=len(asm.items), index_chunks=chunks,
+        schema_valid=schema is not None and not errors, schema_errors=errors,
+    )
+    (out / "run.json").write_text(report.model_dump_json(indent=2), encoding="utf-8")
+    (out / "review.md").write_text(review.render(manifest, schema, asm.flags, report), encoding="utf-8")
+    return report

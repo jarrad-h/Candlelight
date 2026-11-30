@@ -1,0 +1,356 @@
+{
+ "_comment": "Fake schema compiler: the homebrew Salvage Rules, citing the fixture book's pages. Tables and items are attached by code.",
+ "default": {
+  "stats": [
+   {
+    "id": "grit",
+    "name": "Grit",
+    "description": "Toughness and brute force.",
+    "generation": "2d10+20",
+    "low": 0,
+    "high": 100,
+    "source": {
+     "book": "salvage_rules_book",
+     "page": 2
+    }
+   },
+   {
+    "id": "wits",
+    "name": "Wits",
+    "description": "Perception, reasoning and technical skill.",
+    "generation": "2d10+20",
+    "low": 0,
+    "high": 100,
+    "source": {
+     "book": "salvage_rules_book",
+     "page": 2
+    }
+   },
+   {
+    "id": "reflex",
+    "name": "Reflex",
+    "description": "Speed, aim and balance.",
+    "generation": "2d10+20",
+    "low": 0,
+    "high": 100,
+    "source": {
+     "book": "salvage_rules_book",
+     "page": 2
+    }
+   }
+  ],
+  "saves": [
+   {
+    "id": "nerve",
+    "name": "Nerve",
+    "description": "Resisting fear and shock.",
+    "generation": "2d10+10",
+    "low": 0,
+    "high": 100,
+    "source": {
+     "book": "salvage_rules_book",
+     "page": 2
+    }
+   },
+   {
+    "id": "body",
+    "name": "Body",
+    "description": "Resisting toxins, cold and vacuum.",
+    "generation": "2d10+10",
+    "low": 0,
+    "high": 100,
+    "source": {
+     "book": "salvage_rules_book",
+     "page": 2
+    }
+   }
+  ],
+  "resources": [
+   {
+    "id": "health",
+    "name": "Health",
+    "low": 0,
+    "max": "10 + floor(stats.grit / 10)",
+    "start": "10 + floor(stats.grit / 10)",
+    "source": {
+     "book": "salvage_rules_book",
+     "page": 3
+    }
+   },
+   {
+    "id": "strain",
+    "name": "Strain",
+    "description": "Accumulated fear and fatigue.",
+    "low": 0,
+    "max": "20",
+    "start": "2",
+    "source": {
+     "book": "salvage_rules_book",
+     "page": 3
+    }
+   }
+  ],
+  "resolutions": [
+   {
+    "id": "check",
+    "name": "Check",
+    "die": "d100",
+    "method": "roll_under_or_equal",
+    "target": "input.target + input.bonus",
+    "critical": "doubles",
+    "auto_failure": [
+     100
+    ],
+    "advantage_dice": 2,
+    "notes": "Doubles that succeed are critical successes; doubles that fail are critical failures.",
+    "source": {
+     "book": "salvage_rules_book",
+     "page": 3
+    }
+   }
+  ],
+  "mechanics": [
+   {
+    "id": "strain_check",
+    "name": "Strain check",
+    "trigger": "After a frightening event or a critical failure.",
+    "steps": [
+     {
+      "op": "check",
+      "resolution": "check",
+      "target": "saves.nerve",
+      "store_as": "hold"
+     },
+     {
+      "op": "adjust",
+      "target": "resources.strain",
+      "by": "1",
+      "when": "not vars.hold.success"
+     },
+     {
+      "op": "table",
+      "table": "shaken",
+      "modifier": "resources.strain",
+      "store_as": "shaken",
+      "when": "not vars.hold.success"
+     }
+    ],
+    "source": {
+     "book": "salvage_rules_book",
+     "page": 4
+    }
+   },
+   {
+    "id": "take_damage",
+    "name": "Take damage",
+    "trigger": "When an attack or hazard deals damage.",
+    "inputs": [
+     "damage"
+    ],
+    "steps": [
+     {
+      "op": "adjust",
+      "target": "resources.health",
+      "by": "0 - input.damage"
+     },
+     {
+      "op": "apply_condition",
+      "condition": "down",
+      "when": "resources.health <= 0"
+     }
+    ],
+    "source": {
+     "book": "salvage_rules_book",
+     "page": 4
+    }
+   }
+  ],
+  "conditions": [
+   {
+    "id": "rattled",
+    "name": "Rattled",
+    "effect": "Disadvantage on checks until the scene ends.",
+    "source": {
+     "book": "salvage_rules_book",
+     "page": 4
+    }
+   },
+   {
+    "id": "down",
+    "name": "Down",
+    "effect": "Unconscious and dying; needs help within a few minutes.",
+    "source": {
+     "book": "salvage_rules_book",
+     "page": 4
+    }
+   }
+  ],
+  "skills": [
+   {
+    "id": "scavenging",
+    "name": "Scavenging",
+    "bonus": 10,
+    "source": {
+     "book": "salvage_rules_book",
+     "page": 5
+    }
+   },
+   {
+    "id": "rigging",
+    "name": "Rigging",
+    "bonus": 10,
+    "source": {
+     "book": "salvage_rules_book",
+     "page": 5
+    }
+   },
+   {
+    "id": "demolitions",
+    "name": "Demolitions",
+    "bonus": 15,
+    "requires_any": [
+     "rigging"
+    ],
+    "source": {
+     "book": "salvage_rules_book",
+     "page": 5
+    }
+   }
+  ],
+  "creation": [
+   {
+    "id": "roll_grit",
+    "name": "Roll Grit",
+    "kind": "roll",
+    "target": "stats.grit",
+    "dice": "2d10+20",
+    "source": {
+     "book": "salvage_rules_book",
+     "page": 2
+    }
+   },
+   {
+    "id": "roll_wits",
+    "name": "Roll Wits",
+    "kind": "roll",
+    "target": "stats.wits",
+    "dice": "2d10+20",
+    "source": {
+     "book": "salvage_rules_book",
+     "page": 2
+    }
+   },
+   {
+    "id": "roll_reflex",
+    "name": "Roll Reflex",
+    "kind": "roll",
+    "target": "stats.reflex",
+    "dice": "2d10+20",
+    "source": {
+     "book": "salvage_rules_book",
+     "page": 2
+    }
+   },
+   {
+    "id": "roll_nerve",
+    "name": "Roll Nerve",
+    "kind": "roll",
+    "target": "saves.nerve",
+    "dice": "2d10+10",
+    "source": {
+     "book": "salvage_rules_book",
+     "page": 2
+    }
+   },
+   {
+    "id": "roll_body",
+    "name": "Roll Body",
+    "kind": "roll",
+    "target": "saves.body",
+    "dice": "2d10+10",
+    "source": {
+     "book": "salvage_rules_book",
+     "page": 2
+    }
+   },
+   {
+    "id": "choose_role",
+    "name": "Choose a role",
+    "kind": "choice",
+    "options": [
+     {
+      "id": "salvager",
+      "name": "Salvager",
+      "description": "Strips wrecks for parts.",
+      "effects": [
+       {
+        "op": "adjust",
+        "target": "stats.grit",
+        "by": "5"
+       }
+      ],
+      "grants_skills": [
+       "scavenging"
+      ]
+     },
+     {
+      "id": "rigger",
+      "name": "Rigger",
+      "description": "Keeps failing machines alive.",
+      "effects": [
+       {
+        "op": "adjust",
+        "target": "stats.wits",
+        "by": "5"
+       }
+      ],
+      "grants_skills": [
+       "rigging"
+      ]
+     }
+    ],
+    "source": {
+     "book": "salvage_rules_book",
+     "page": 2
+    }
+   },
+   {
+    "id": "derive_health",
+    "name": "Health",
+    "kind": "derived",
+    "target": "resources.health",
+    "value": "10 + floor(stats.grit / 10)",
+    "source": {
+     "book": "salvage_rules_book",
+     "page": 3
+    }
+   }
+  ],
+  "action_map": [
+   {
+    "intent": "sneak",
+    "description": "Move unseen or unheard.",
+    "resolution": "check",
+    "target": "stats.reflex"
+   },
+   {
+    "intent": "force",
+    "description": "Break, lift or pry something by force.",
+    "resolution": "check",
+    "target": "stats.grit"
+   },
+   {
+    "intent": "repair",
+    "description": "Fix, hack or jury-rig a machine.",
+    "resolution": "check",
+    "target": "stats.wits"
+   },
+   {
+    "intent": "keep_calm",
+    "description": "Hold steady in the face of horror.",
+    "mechanic": "strain_check"
+   }
+  ],
+  "crunch_default": "balanced"
+ }
+}

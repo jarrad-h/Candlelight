@@ -1,0 +1,15 @@
+{
+  "spend_cap_usd": 5.00,
+  "spend_warn_usd": 3.50,
+  "ingest_cap_usd": 10.00,
+  "codex_blank_page_chars": 40,
+  "codex_image_below_chars": 400,
+  "codex_image_max_edge_px": 1568,
+  "codex_flag_below_confidence": 0.7,
+  "codex_rules_chunk_chars": 1200,
+  "codex_compile_repairs": 1,
+  "estimate_chars_per_token": 4.0,
+  "batch_poll_seconds": 30,
+  "batch_timeout_seconds": 86400,
+  "fake_responses_dir": "backend/tests/fixtures/fake_responses"
+}
