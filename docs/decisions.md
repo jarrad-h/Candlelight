@@ -120,6 +120,11 @@ A run can reuse the last schema's compiled rules (stats, saves, resolution, mech
 Why: the 7 newly extracted equipment pages added rule records, which would re-run all three compile sections (about US$0.60-1.00). The m1 done criterion was already met, and m2 will change compile inputs anyway (corrections file, Narrator guidance), so one paid compile in m2 covers both. Jarrad picked this (option B).
 Rejected: recompiling now (pays twice once m2 changes the inputs).
 
+## 2026-11-30 — m2 plan defaults: corrections overlay, Codex guidance step, module graph v1, streamed Narrator with tool-call beats (C7, C9, E7, H3, H8, K2, N1, N2, N4, N9, S1–S3, D8)
+Jarrad accepted all eleven proposed defaults for m2 (listed under milestone 2 in the spec). The main ones: corrections are an overlay applied after every compile, so a recompile never loses them and applying them is free; the Warden's manual becomes paraphrased GM guidance in `library/` via one Mid call in the same paid run as the recompile; the module graph format is defined now so the hand-written scenario and m3's compiler share it; narration streams as text with beats as tool calls; the engine rolls before narration; the spend cap counts live spend only; every turn auto-saves and each session keeps its model responses for replay; a rule-driven fake Narrator makes the loop playable without spend.
+Why: one paid Codex run covers both the corrections' companion recompile and guidance; streaming prose with structured beats keeps latency low while the engine keeps authority; free fake play keeps iteration cheap.
+Rejected: corrections applied as input to the compiler (lost or re-paid on every recompile); a structured `{prose, beats}` JSON Narrator output (cannot stream prose cleanly); skipping the Warden's manual for m2 (the Narrator would run on a generic persona only); counting fake costs towards the cap (smoke runs would trip it).
+
 <!-- Template:
 ## YYYY-MM-DD — <Decision in one line> (IDs)
 <What was decided, in a sentence or two.>
