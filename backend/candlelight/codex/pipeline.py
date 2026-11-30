@@ -635,6 +635,7 @@ class RunReport(BaseModel):
     skipped_pages: list[str]
     schema_valid: bool
     schema_errors: list[str]
+    repairs: list[str] = []
 
 
 async def _run_items(ctx: CodexContext, guard: SpendGuard, cache: StepCache, step: str, agent_id: str,
@@ -674,7 +675,7 @@ def _build_schema(compiled: dict, manifest_id: str, manifest: SourceManifest, so
 
 async def _compile(ctx: CodexContext, guard: SpendGuard, cache: StepCache, manifest: SourceManifest,
                    manifest_id: str, sources: list[SourceBook], asm: Assembled, pages: list[PageRecords],
-                   session: str, failed: list[str]) -> tuple[SystemSchema | None, list[str]]:
+                   session: str, failed: list[str], repairs: list[str]) -> tuple[SystemSchema | None, list[str]]:
     """Compile in sections (core, mechanics, creation), each cached on its own. If the merged
     schema fails validation, the sections that own the errors are sent back with them, up to
     ``codex_compile_repairs`` passes."""
@@ -715,6 +716,7 @@ async def _compile(ctx: CodexContext, guard: SpendGuard, cache: StepCache, manif
                 passes_left -= 1
                 attempt += 1
                 pending[name] = ([res.error or "output does not match the schema"], res.raw_text)
+                repairs.append(f"pass {attempt}: {name} off-schema: {res.error}")
                 restart = True
                 break
             elif res.raw_text is not None:
@@ -735,6 +737,8 @@ async def _compile(ctx: CodexContext, guard: SpendGuard, cache: StepCache, manif
             by_section.setdefault(section_of(e), []).append(e)
         for name, errs in by_section.items():
             pending[name] = (errs, json.dumps(outputs[name], ensure_ascii=False))
+            repairs.append(f"pass {attempt}: {name} ({len(errs)} errors): " + "; ".join(errs[:5])
+                           + (f"; ... {len(errs) - 5} more" if len(errs) > 5 else ""))
 
 
 async def run_plan(ctx: CodexContext, plan_id: str, approve: bool) -> RunReport:
@@ -776,13 +780,14 @@ async def run_plan(ctx: CodexContext, plan_id: str, approve: bool) -> RunReport:
     # failed: compiling a partial book would cost a Mid call and give a misleading schema.
     schema: SystemSchema | None = None
     errors: list[str] = []
+    repairs: list[str] = []
     compile_skipped = ""
     if failed:
         compile_skipped = (f"compile skipped: {len(failed)} page call(s) failed; run `codex estimate "
                            f"{plan.manifest}` again to retry them (finished pages stay cached)")
     else:
         schema, errors = await _compile(ctx, guard, cache, manifest, plan.manifest, sources, asm, pages,
-                                        session, failed)
+                                        session, failed, repairs)
 
     # C12: write outputs.
     out.mkdir(parents=True, exist_ok=True)
@@ -799,7 +804,7 @@ async def run_plan(ctx: CodexContext, plan_id: str, approve: bool) -> RunReport:
         extracted=sum(1 for i in extract if i.cached is not None), failed=failed, flags=len(asm.flags),
         tables=len(asm.tables), items=len(asm.items), index_chunks=chunks, skipped_pages=skipped,
         schema_valid=schema is not None and not errors and not failed,
-        schema_errors=errors + ([compile_skipped] if compile_skipped else []),
+        schema_errors=errors + ([compile_skipped] if compile_skipped else []), repairs=repairs,
     )
     (out / "run.json").write_text(report.model_dump_json(indent=2), encoding="utf-8")
     (out / "review.md").write_text(review.render(manifest, schema, asm.flags, report), encoding="utf-8")

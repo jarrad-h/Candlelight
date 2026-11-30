@@ -3,7 +3,8 @@
 Both are parsed here and nowhere else, so the m2 engine evaluates exactly what the
 validator accepted. Pure: no I/O.
 
-Dice: ``NdM``, ``NdM+K`` or ``NdM-K`` (``d100`` means ``1d100``). Faces run 1..M unless the
+Dice: ``NdM``, ``NdM+K``, ``NdM-K``, and a multiplier ``NdMxK`` (also ``*`` or ``×``), applied
+before the modifier: ``2d10x10`` rolls 2d10 and multiplies by 10 (``d100`` means ``1d100``). Faces run 1..M unless the
 schema marks the roll ``zero_based`` (0..M-1, as some systems read percentile dice).
 
 Expressions: numbers, dotted names (``stats.strength``, ``vars.check.success``),
@@ -18,7 +19,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 
-DICE_RE = re.compile(r"^\s*(\d*)d(\d+)\s*(?:([+-])\s*(\d+))?\s*$", re.IGNORECASE)
+DICE_RE = re.compile(r"^\s*(\d*)d(\d+)\s*(?:[x*\u00d7]\s*(\d+))?\s*(?:([+-])\s*(\d+))?\s*$", re.IGNORECASE)
 FUNCTIONS = frozenset({"min", "max", "floor", "ceil", "abs"})
 
 
@@ -31,25 +32,30 @@ class Dice:
     count: int
     sides: int
     modifier: int = 0
+    multiplier: int = 1
 
     def value_range(self, zero_based: bool = False) -> tuple[int, int]:
         low_face = 0 if zero_based else 1
         high_face = self.sides - 1 if zero_based else self.sides
-        return (self.count * low_face + self.modifier, self.count * high_face + self.modifier)
+        return (self.count * low_face * self.multiplier + self.modifier,
+                self.count * high_face * self.multiplier + self.modifier)
 
 
 def parse_dice(text: str) -> Dice:
     m = DICE_RE.match(text or "")
     if not m:
-        raise ExprError(f"not a dice expression: {text!r} (expected e.g. 'd100', '2d10+25')")
+        raise ExprError(f"not a dice expression: {text!r} (expected e.g. 'd100', '2d10+25', '2d10x10')")
     count = int(m.group(1)) if m.group(1) else 1
     sides = int(m.group(2))
-    mod = int(m.group(4) or 0) * (-1 if m.group(3) == "-" else 1)
+    mult = int(m.group(3)) if m.group(3) else 1
+    mod = int(m.group(5) or 0) * (-1 if m.group(4) == "-" else 1)
+    if mult < 1 or mult > 10000:
+        raise ExprError(f"dice multiplier out of range in {text!r}")
     if count < 1 or count > 100:
         raise ExprError(f"dice count out of range in {text!r}")
     if sides < 2 or sides > 1000:
         raise ExprError(f"dice sides out of range in {text!r}")
-    return Dice(count, sides, mod)
+    return Dice(count, sides, mod, mult)
 
 
 # --- expression AST --------------------------------------------------------------------

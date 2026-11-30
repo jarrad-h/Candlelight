@@ -176,6 +176,8 @@ def test_compile_repair_targets_later_section(ctx):
     report = run(ctx, estimate(ctx, "salvage_rules").plan_id)
     assert report.schema_valid, report.schema_errors
     assert _compile_calls(ctx)[3:] == ["codex_compile_creation"]  # only the section with the error
+    assert report.repairs and report.repairs[0].startswith("pass 1: creation (1 errors)")
+    assert "Repair passes this run" in (ctx.out_dir("salvage_rules") / "review.md").read_text()
 
 
 def test_compile_gives_up_after_repairs_and_reports(ctx):

@@ -52,6 +52,8 @@ def render(manifest: SourceManifest, schema: SystemSchema | None, flags: list[Fl
                   + ", ".join(report.skipped_pages), ""]
     if report.schema_errors:
         lines += ["## Validation errors", ""] + [f"- {e}" for e in report.schema_errors] + [""]
+    if report.repairs:
+        lines += ["## Repair passes this run", ""] + [f"- {r}" for r in report.repairs] + [""]
     if report.failed:
         lines += ["## Failed calls (retried on the next run)", ""] + [f"- {f}" for f in report.failed] + [""]
     if schema is None:

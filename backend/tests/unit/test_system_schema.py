@@ -24,6 +24,9 @@ def schema(mutate=None) -> SystemSchema:
     ("d100", Dice(1, 100, 0), (1, 100)),
     ("2d10+25", Dice(2, 10, 25), (27, 45)),
     ("1d10 - 1", Dice(1, 10, -1), (0, 9)),
+    ("2d10x10", Dice(2, 10, 0, 10), (20, 200)),
+    ("2d10*10+5", Dice(2, 10, 5, 10), (25, 205)),
+    ("1d6\u00d7100", Dice(1, 6, 0, 100), (100, 600)),
 ])
 def test_parse_dice(text, dice, rng):
     assert parse_dice(text) == dice
@@ -35,7 +38,7 @@ def test_zero_based_dice_range():
     assert parse_dice("1d10").value_range(zero_based=True) == (0, 9)
 
 
-@pytest.mark.parametrize("bad", ["", "d", "2x10", "d1", "0d6", "d10+"])
+@pytest.mark.parametrize("bad", ["", "d", "2x10", "d1", "0d6", "d10+", "2d10x", "2d10x0"])
 def test_bad_dice(bad):
     with pytest.raises(ExprError):
         parse_dice(bad)
