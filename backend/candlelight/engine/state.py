@@ -1,0 +1,146 @@
+"""E5, E8: game state and the canon ledger, as plain serialisable models.
+
+The engine owns all of it: models only propose beats, which ``beats.py`` validates and
+applies. Every engine function takes a state and returns a new one (``model_copy(deep=True)``
+first), so saves (S1) are just ``state.model_dump_json()``.
+"""
+
+from __future__ import annotations
+
+from typing import Literal
+
+from pydantic import BaseModel, ConfigDict, Field
+
+from candlelight.data.module_graph import KNOWLEDGE_ORDER, Knowledge
+
+
+class Model(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+
+class ItemStack(Model):
+    id: str
+    qty: int = 1
+
+
+class CharacterSheet(Model):
+    name: str = ""
+    stats: dict[str, int] = Field(default_factory=dict)
+    saves: dict[str, int] = Field(default_factory=dict)
+    resources: dict[str, int] = Field(default_factory=dict)
+    skills: list[str] = Field(default_factory=list)
+    conditions: list[str] = Field(default_factory=list)
+    items: list[ItemStack] = Field(default_factory=list)
+    choices: dict[str, list[str]] = Field(default_factory=dict, description="Creation step -> chosen option IDs")
+    fields: dict[str, str] = Field(default_factory=dict, description="Free sheet fields (table results, notes)")
+
+
+class NpcState(Model):
+    node: str | None
+    attitude: str
+    alive: bool = True
+
+
+LedgerKind = Literal["fact", "precedent", "reveal", "relocation", "ruling", "event"]
+
+
+class LedgerEntry(Model):
+    """E8: append-only. ``topic`` groups precedents so later rulings can find them (N5)."""
+
+    seq: int
+    turn: int
+    kind: LedgerKind
+    text: str
+    refs: list[str] = Field(default_factory=list)
+    topic: str = ""
+
+
+class Choice(Model):
+    """A button offered to the player. ``roll`` choices resolve the pending check."""
+
+    id: str
+    label: str
+    kind: Literal["action", "roll"] = "action"
+
+
+class PendingCheck(Model):
+    """A check the Narrator asked for (``request_check``), rolled when the player clicks Roll."""
+
+    resolution: str
+    target: str = Field(description="Expression, e.g. stats.reflex")
+    target_label: str
+    skill: str | None = None
+    advantage: int = 0
+    reason: str = ""
+    intent: str = ""
+
+
+class CreationProgress(Model):
+    step: int = 0
+    log: list[str] = Field(default_factory=list)
+
+
+class GameState(Model):
+    version: int = 1
+    system: str
+    module: str
+    dial: str
+    turn: int = 0
+    rng_state: int
+    forced_rolls: list[int] = Field(default_factory=list)
+    character: CharacterSheet = Field(default_factory=CharacterSheet)
+    creation: CreationProgress | None = Field(default_factory=CreationProgress)
+    node: str
+    knowledge: dict[str, Knowledge] = Field(default_factory=dict)
+    revealed: list[str] = Field(default_factory=list)
+    clues_found: list[str] = Field(default_factory=list)
+    flags: dict[str, bool | int | str] = Field(default_factory=dict)
+    npcs: dict[str, NpcState] = Field(default_factory=dict)
+    hazards_fired: list[str] = Field(default_factory=list)
+    timers: dict[str, int] = Field(default_factory=dict)
+    triggers_fired: list[str] = Field(default_factory=list)
+    choices: list[Choice] = Field(default_factory=list)
+    pending_check: PendingCheck | None = None
+    ledger: list[LedgerEntry] = Field(default_factory=list)
+    ending: str | None = None
+
+    def raise_knowledge(self, node: str, level: Knowledge) -> None:
+        """Knowledge only moves forward (unknown → rumoured → known → visited → cleared)."""
+        current = self.knowledge.get(node, "unknown")
+        if KNOWLEDGE_ORDER.index(level) > KNOWLEDGE_ORDER.index(current):
+            self.knowledge[node] = level
+
+    def log(self, kind: LedgerKind, text: str, refs: list[str] | None = None, topic: str = "") -> LedgerEntry:
+        entry = LedgerEntry(
+            seq=len(self.ledger) + 1, turn=self.turn, kind=kind, text=text, refs=refs or [], topic=topic
+        )
+        self.ledger.append(entry)
+        return entry
+
+
+class Event(Model):
+    """Something the engine did this turn, for narration, the UI roll log and the turn log."""
+
+    kind: Literal[
+        "roll",
+        "check",
+        "table",
+        "adjust",
+        "set",
+        "condition",
+        "note",
+        "move",
+        "reveal",
+        "flag",
+        "npc",
+        "hazard",
+        "timer",
+        "trigger",
+        "ending",
+        "choices",
+        "pending_check",
+        "ruling",
+        "error",
+    ]
+    text: str
+    data: dict = Field(default_factory=dict)

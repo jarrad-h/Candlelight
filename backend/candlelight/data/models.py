@@ -10,6 +10,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from candlelight.data.module_graph import ModuleGraph
 from candlelight.data.system_schema import SystemSchema
 
 
@@ -84,11 +85,22 @@ class Agent(Definition):
     escalation: Escalation = Field(default_factory=Escalation)
 
 
+RISK_LEVELS = ("none", "low", "medium", "high")
+
+
 class DialPreset(Definition):
-    """``data/dial_presets/<id>.json`` (E7; adjudication fields arrive in m2)."""
+    """``data/dial_presets/<id>.json`` (E7, N3, N4): the crunch dial's adjudication policy."""
 
     name: str
     description: str = ""
+    roll_at_risk: Literal["low", "medium", "high"] = Field(
+        "medium", description="Lowest risk (from the Intent Parser) that calls for a roll"
+    )
+    rules_clerk: Literal["unmapped_and_edge", "unmapped", "never"] = Field(
+        "unmapped", description="When the Rules Clerk runs (H5); 'never' = the Narrator rules, logged as a precedent"
+    )
+    narrator_tier: str = Field("mid", description="Tier the Narrator runs at with this setting (N4)")
+    narrative_weight: str = Field("", description="One line for the Narrator prompt about how much story vs rules")
 
 
 class Theme(Definition):
@@ -106,11 +118,12 @@ class StyleBible(Definition):
 
 
 class Scenario(Definition):
-    """``data/scenarios/<id>.json``: hand-written test content. The module graph arrives in m2/m3."""
+    """``data/scenarios/<id>.json``: hand-written test content: a system schema and a module graph (m2)."""
 
     name: str
     description: str = ""
     system: SystemSchema
+    module: ModuleGraph
 
 
 class Book(BaseModel):

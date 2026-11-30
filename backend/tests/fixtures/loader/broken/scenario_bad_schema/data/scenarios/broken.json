@@ -30,5 +30,34 @@
       }
     ],
     "crunch_default": "balanced"
+  },
+  "module": {
+    "id": "broken",
+    "name": "Broken",
+    "system": "broken",
+    "overview": "x",
+    "start_node": "a",
+    "nodes": [
+      {
+        "id": "a",
+        "name": "A",
+        "description": {
+          "id": "a_desc",
+          "text": "A room."
+        }
+      }
+    ],
+    "endings": [
+      {
+        "id": "e",
+        "name": "E",
+        "when": "at.a",
+        "text": {
+          "id": "e_text",
+          "text": "End.",
+          "visibility": "gm_only"
+        }
+      }
+    ]
   }
 }

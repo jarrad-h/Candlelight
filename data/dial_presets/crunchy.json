@@ -1,4 +1,8 @@
 {
   "name": "Crunchy",
-  "description": "Rolls for anything risky; rules looked up strictly."
+  "description": "Rolls for most risky actions; the Rules Clerk looks up unmapped actions and edge cases.",
+  "roll_at_risk": "low",
+  "rules_clerk": "unmapped_and_edge",
+  "narrator_tier": "mid",
+  "narrative_weight": "Rules first: be exact about mechanics and consequences; keep prose tight."
 }

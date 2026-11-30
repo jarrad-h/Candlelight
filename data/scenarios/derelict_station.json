@@ -1,6 +1,6 @@
 {
   "name": "Derelict Station (homebrew test)",
-  "description": "Hand-written test content for cloud sessions and tests. The system below is an original d100 ruleset, not copied from any book. The module graph (4-6 nodes, 2 NPCs, one clue chain) arrives in m2.",
+  "description": "Hand-written test content for cloud sessions and tests. The system is an original d100 ruleset and the module an original 5-node adventure, not copied from any book.",
   "system": {
     "schema_version": 1,
     "id": "salvage_rules",
@@ -489,6 +489,368 @@
         "source": {
           "book": "homebrew",
           "page": 4
+        }
+      }
+    ]
+  },
+  "module": {
+    "id": "derelict_station",
+    "name": "The Silent Relay",
+    "system": "salvage_rules",
+    "overview": "Your salvage tug has docked with Kestrel Relay, a communications station that went silent six weeks ago. The salvage claim is yours if the crew is gone. Power is low, the air is cold, and something on board is still moving.",
+    "gm_overview": "An ice shipment hauled aboard for water carried a dormant contaminant. It woke in the warm reactor deck and made the crew sick and paranoid; most fled or died. Dr Ilse Varga survives in the medical bay. The maintenance android, the Tender, still follows its last order: keep everyone out of the reactor deck. The truth: the ice is contaminated. Three clues point to it (medical log, final transmission, cracked canister). The player wins by leaving the station alive, ideally knowing the truth.",
+    "start_node": "docking_ring",
+    "flags": [
+      {
+        "id": "bulkhead_open",
+        "description": "The reactor deck bulkhead has been forced or opened."
+      },
+      {
+        "id": "tender_calmed",
+        "description": "The Tender has been talked down or shut off."
+      },
+      {
+        "id": "air_failing",
+        "description": "Life support is failing (set by the timer).",
+        "narrator_sets": false
+      },
+      {
+        "id": "left_station",
+        "description": "The character has undocked and left the station."
+      },
+      {
+        "id": "pattern_seen",
+        "description": "The player has found two clues pointing at the ice.",
+        "narrator_sets": false
+      }
+    ],
+    "nodes": [
+      {
+        "id": "docking_ring",
+        "name": "Docking ring",
+        "start_knowledge": "visited",
+        "description": {
+          "id": "docking_ring_desc",
+          "text": "A ring of frosted airlocks. Your tug's umbilical hisses behind you; the station side is dark except for a blinking amber status light.",
+          "visibility": "known"
+        },
+        "details": [
+          {
+            "id": "docking_ring_scratches",
+            "text": "Scratches gouged around the inner hatch, as if someone tried to pry it from the inside.",
+            "visibility": "discoverable"
+          },
+          {
+            "id": "docking_ring_log",
+            "text": "The docking log shows one departure six weeks ago: an escape pod, launched half full.",
+            "visibility": "discoverable"
+          }
+        ],
+        "exits": [
+          {
+            "to": "hab_corridor",
+            "name": "Inner hatch to the habitation corridor"
+          }
+        ],
+        "gm_notes": "Safe space. The player can leave from here at any time (set left_station when they undock)."
+      },
+      {
+        "id": "hab_corridor",
+        "name": "Habitation corridor",
+        "start_knowledge": "rumoured",
+        "description": {
+          "id": "hab_corridor_desc",
+          "text": "A long curved corridor lined with crew cabins. Emergency strips glow along the floor; doors hang half open.",
+          "visibility": "known"
+        },
+        "details": [
+          {
+            "id": "hab_corridor_bedding",
+            "text": "Bedding dragged into the corridor and piled against a cabin door, like a barricade.",
+            "visibility": "discoverable"
+          }
+        ],
+        "exits": [
+          {
+            "to": "docking_ring",
+            "name": "Back to the docking ring"
+          },
+          {
+            "to": "med_bay",
+            "name": "Medical bay door"
+          },
+          {
+            "to": "comms_room",
+            "name": "Comms room stairs"
+          },
+          {
+            "to": "reactor_deck",
+            "name": "Reactor deck bulkhead",
+            "requires": "flags.bulkhead_open",
+            "locked_text": "The bulkhead is sealed; the manual release is jammed."
+          }
+        ],
+        "timers": [
+          {
+            "id": "life_support",
+            "name": "Life support failing",
+            "turns": 30,
+            "sets_flag": "air_failing"
+          }
+        ]
+      },
+      {
+        "id": "med_bay",
+        "name": "Medical bay",
+        "description": {
+          "id": "med_bay_desc",
+          "text": "Overturned trolleys, a sterile smell gone sour. One of the isolation tents is zipped shut from the inside.",
+          "visibility": "known"
+        },
+        "details": [
+          {
+            "id": "med_bay_tent",
+            "text": "Someone is breathing inside the isolation tent.",
+            "visibility": "discoverable"
+          }
+        ],
+        "exits": [
+          {
+            "to": "hab_corridor",
+            "name": "Back to the corridor"
+          }
+        ]
+      },
+      {
+        "id": "comms_room",
+        "name": "Comms room",
+        "description": {
+          "id": "comms_room_desc",
+          "text": "Banks of dead screens and one console still flickering on battery power. Frost has crept across the windows.",
+          "visibility": "known"
+        },
+        "details": [
+          {
+            "id": "comms_room_console",
+            "text": "The flickering console has a damaged power coupling that spits sparks.",
+            "visibility": "discoverable"
+          }
+        ],
+        "exits": [
+          {
+            "to": "hab_corridor",
+            "name": "Back down the stairs"
+          }
+        ],
+        "hazards": [
+          {
+            "id": "sparking_console",
+            "fact": {
+              "id": "comms_room_sparks",
+              "text": "The damaged console arcs when handled carelessly.",
+              "visibility": "discoverable"
+            },
+            "mechanic": "take_damage",
+            "inputs": {
+              "damage": "3"
+            },
+            "fires": "on_failed_check"
+          }
+        ]
+      },
+      {
+        "id": "reactor_deck",
+        "name": "Reactor deck",
+        "set_piece": true,
+        "description": {
+          "id": "reactor_deck_desc",
+          "text": "Warm, wet air and a low hum. Pale growth furs the pipes around a stack of cargo canisters.",
+          "visibility": "known"
+        },
+        "details": [
+          {
+            "id": "reactor_deck_growth",
+            "text": "The growth is thickest around the canisters and thins out further away.",
+            "visibility": "discoverable"
+          }
+        ],
+        "exits": [
+          {
+            "to": "hab_corridor",
+            "name": "Back through the bulkhead"
+          }
+        ],
+        "hazards": [
+          {
+            "id": "reactor_dread",
+            "fact": {
+              "id": "reactor_deck_dread",
+              "text": "Something in the warm dark makes your skin crawl.",
+              "visibility": "known"
+            },
+            "mechanic": "strain_check",
+            "inputs": {},
+            "fires": "on_enter"
+          }
+        ],
+        "gm_notes": "The Tender blocks the way to the canisters until calmed, shut off or avoided."
+      }
+    ],
+    "npcs": [
+      {
+        "id": "ilse_varga",
+        "name": "Dr Ilse Varga",
+        "node": "med_bay",
+        "description": {
+          "id": "varga_desc",
+          "text": "A gaunt woman in a stained medical coat, holding a scalpel like she means it.",
+          "visibility": "known"
+        },
+        "motive": {
+          "id": "varga_motive",
+          "text": "She wants off the station but is terrified of carrying the sickness out.",
+          "visibility": "gm_only"
+        },
+        "voice": {
+          "id": "varga_voice",
+          "text": "Clipped, exhausted, clinical; answers questions with questions until she trusts you.",
+          "visibility": "gm_only"
+        },
+        "secrets": [
+          {
+            "id": "varga_secret",
+            "text": "She sealed the reactor deck herself and ordered the Tender to guard it.",
+            "visibility": "discoverable"
+          }
+        ],
+        "start_attitude": "wary"
+      },
+      {
+        "id": "tender",
+        "name": "The Tender",
+        "node": "reactor_deck",
+        "description": {
+          "id": "tender_desc",
+          "text": "A spindly maintenance android, its casing furred with pale growth, standing between you and the canisters.",
+          "visibility": "known"
+        },
+        "motive": {
+          "id": "tender_motive",
+          "text": "Obeys its last order: let no one reach the canisters.",
+          "visibility": "gm_only"
+        },
+        "voice": {
+          "id": "tender_voice",
+          "text": "Flat synthetic politeness, repeating safety notices that no longer make sense.",
+          "visibility": "gm_only"
+        },
+        "stats": {
+          "values": {
+            "reflex": 40,
+            "grit": 45
+          },
+          "health": 8
+        },
+        "start_attitude": "hostile"
+      }
+    ],
+    "clues": [
+      {
+        "id": "medical_log",
+        "fact": {
+          "id": "clue_medical_log",
+          "text": "Varga's medical log: the first patients fell ill two days after the ice shipment was thawed for water.",
+          "visibility": "discoverable"
+        },
+        "points_to": "contaminated_ice",
+        "node": "med_bay",
+        "npc": "ilse_varga",
+        "how": "Read the terminal in the medical bay, or win Varga's trust."
+      },
+      {
+        "id": "final_transmission",
+        "fact": {
+          "id": "clue_final_transmission",
+          "text": "The last outgoing message asks the company to quarantine the ice hauler that supplied the station.",
+          "visibility": "discoverable"
+        },
+        "points_to": "contaminated_ice",
+        "node": "comms_room",
+        "how": "Restore the console (a repair check) and replay the outbox."
+      },
+      {
+        "id": "cracked_canister",
+        "fact": {
+          "id": "clue_cracked_canister",
+          "text": "One ice canister is cracked open; the pale growth spreads outward from it.",
+          "visibility": "discoverable"
+        },
+        "points_to": "contaminated_ice",
+        "node": "reactor_deck",
+        "how": "Get past the Tender and examine the canisters."
+      }
+    ],
+    "conclusions": [
+      {
+        "id": "contaminated_ice",
+        "text": "The station's ice shipment carried the contaminant that sickened the crew."
+      }
+    ],
+    "triggers": [
+      {
+        "id": "pattern",
+        "when": "clues.medical_log + clues.final_transmission + clues.cracked_canister >= 2",
+        "effects": [
+          {
+            "op": "set_flag",
+            "flag": "pattern_seen"
+          },
+          {
+            "op": "note",
+            "text": "The player has put two clues together: the ice is the common thread."
+          }
+        ]
+      },
+      {
+        "id": "air_warning",
+        "when": "flags.air_failing",
+        "effects": [
+          {
+            "op": "note",
+            "text": "Life support is failing: the air is thin and getting colder."
+          }
+        ]
+      }
+    ],
+    "endings": [
+      {
+        "id": "lost",
+        "name": "Lost aboard",
+        "when": "conditions.down",
+        "text": {
+          "id": "ending_lost",
+          "text": "You collapse on the cold deck. Kestrel Relay keeps its silence.",
+          "visibility": "gm_only"
+        }
+      },
+      {
+        "id": "escaped_with_truth",
+        "name": "Escaped with the truth",
+        "when": "flags.left_station and flags.pattern_seen",
+        "text": {
+          "id": "ending_truth",
+          "text": "You undock with the evidence: the ice was the source. The claim, and the warning, are yours to deliver.",
+          "visibility": "gm_only"
+        }
+      },
+      {
+        "id": "escaped",
+        "name": "Escaped",
+        "when": "flags.left_station",
+        "text": {
+          "id": "ending_escaped",
+          "text": "You undock and leave the relay behind, never sure what happened aboard.",
+          "visibility": "gm_only"
         }
       }
     ]

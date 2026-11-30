@@ -29,6 +29,7 @@ from candlelight.data.models import (
     Theme,
     Tier,
 )
+from candlelight.data.module_graph import check_module_graph
 from candlelight.data.system_schema import check_system_schema
 
 ID_RE = re.compile(r"^[a-z][a-z0-9_]*$")
@@ -209,6 +210,11 @@ def check_references(defs: Definitions) -> list[str]:
         if agent.estimate_output_tokens > agent.output_budget_tokens:
             errors.append(f"{where}: estimate_output_tokens: larger than output_budget_tokens")
 
+    for preset_id, preset in defs.dial_presets.items():
+        if preset.narrator_tier not in defs.tiers:
+            where = defs.origins.get(f"dial_presets/{preset_id}", preset_id)
+            errors.append(f"{where}: narrator_tier: unknown tier '{preset.narrator_tier}'")
+
     for src_id, manifest in defs.sources.items():
         where = defs.origins.get(f"sources/{src_id}", src_id)
         if manifest.kind == "module":
@@ -220,6 +226,8 @@ def check_references(defs: Definitions) -> list[str]:
         where = defs.origins.get(f"scenarios/{sc_id}", sc_id)
         for problem in check_system_schema(scenario.system, set(defs.dial_presets)):
             errors.append(f"{where}: system: {problem}")
+        for problem in check_module_graph(scenario.module, scenario.system, set(defs.dial_presets)):
+            errors.append(f"{where}: module: {problem}")
     return errors
 
 
