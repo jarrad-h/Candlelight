@@ -1,0 +1,1 @@
+data/agents/test_agent.json: tools: unknown tool set 'spells'

@@ -1,0 +1,69 @@
+{
+  "name": "Broken",
+  "system": {
+    "schema_version": 1,
+    "id": "broken",
+    "name": "Broken",
+    "sources": [
+      {
+        "id": "hb",
+        "title": "HB",
+        "role": "homebrew"
+      }
+    ],
+    "stats": [
+      {
+        "id": "grit",
+        "name": "Grit",
+        "generation": "2d10+20",
+        "low": 0,
+        "high": 100
+      }
+    ],
+    "resolutions": [
+      {
+        "id": "check",
+        "name": "Check",
+        "die": "d100",
+        "method": "roll_under",
+        "target": "input.target"
+      }
+    ],
+    "crunch_default": "balanced"
+  },
+  "module": {
+    "id": "broken",
+    "name": "Broken",
+    "system": "broken",
+    "overview": "x",
+    "start_node": "a",
+    "nodes": [
+      {
+        "id": "a",
+        "name": "A",
+        "description": {
+          "id": "a_desc",
+          "text": "A room."
+        },
+        "exits": [
+          {
+            "to": "nowhere",
+            "name": "A door"
+          }
+        ]
+      }
+    ],
+    "endings": [
+      {
+        "id": "e",
+        "name": "E",
+        "when": "at.a",
+        "text": {
+          "id": "e_text",
+          "text": "End.",
+          "visibility": "gm_only"
+        }
+      }
+    ]
+  }
+}
