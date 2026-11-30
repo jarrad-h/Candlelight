@@ -170,6 +170,24 @@ def create_app(runtime: Runtime | None = None, debug: bool | None = None) -> Fas
             stream(), media_type="text/event-stream", headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"}
         )
 
+    @app.get("/api/sessions/{sid}/log")
+    def turn_log(sid: str) -> list[dict]:
+        """The story so far, for resuming (S3): player lines, narration and player-visible events."""
+        session(sid)
+        out = []
+        for t in rt().harness.store.turns(sid):
+            if t["kind"] == "creation":
+                continue
+            events = player_events([_event(e) for e in t["output"].get("events", [])])
+            out.append(
+                {
+                    "player": t["output"].get("player", ""),
+                    "narration": t["output"].get("narration", ""),
+                    "events": events,
+                }
+            )
+        return out
+
     @app.post("/api/sessions/{sid}/save")
     def save(sid: str, body: SaveRequest) -> dict:
         gs = session(sid)

@@ -1,9 +1,13 @@
 """Fake-model smoke session (D8): ``uv run python -m candlelight.smoke``. Run by tools/check.py.
 
-m1 scope: render the hand-written Salvage Rules test book to PDFs, then estimate, approve and
-run the Codex on the ``salvage_rules`` manifest with the fake backend, in a temporary library.
-Checks: the compiled schema validates, a re-estimate is fully cached and costs nothing, and the
-rules index answers with citations. Exit 0 on success. No live API calls, ever.
+1. Codex (m1): render the hand-written Salvage Rules test book to PDFs, then estimate, approve
+   and run the Codex on the ``salvage_rules`` manifest, in a temporary library. Checks: the
+   schema validates, a re-estimate is fully cached, the rules index answers with citations.
+2. Game (m2): a scripted session of the homebrew scenario through the real harness: create a
+   character, play 10+ turns to an ending, every beat accepted, at most one Small and one Mid
+   call per turn on the critical path, no hidden text in any player view, replay identical.
+
+Exit 0 on success. Fake backend only: no live API calls, ever.
 """
 
 from __future__ import annotations
@@ -83,11 +87,77 @@ def main() -> int:
         stats = client.cost_log.summary()
         print(f"cost log: {stats['calls']} calls, US${stats['cost_usd']:.4f} (fake backend: no real spend)")
 
+    problems += asyncio.run(game_session())
     if problems:
         print("SMOKE FAILED:\n  " + "\n  ".join(problems))
         return 1
     print("smoke OK")
     return 0
+
+
+GAME_SCRIPT = [
+    "",
+    "search the docking ring",
+    "go to the habitation corridor",
+    "go to the medical bay",
+    "talk to the doctor",
+    "look around",
+    "go back to the corridor",
+    "climb the comms room stairs",
+    "read the console logs",
+    "go back down the stairs",
+    "go back to the docking ring",
+    "leave station now",
+]
+
+
+async def game_session() -> list[str]:
+    """m2: the scripted 10-turn session (done criterion), fake backend, temp store."""
+    from candlelight.engine.creation import CreationAction
+    from candlelight.engine.view import player_view
+    from candlelight.harness.turn import PlayerInput, replay
+    from candlelight.runtime import build_runtime
+
+    problems: list[str] = []
+    with tempfile.TemporaryDirectory(prefix="candlelight-smoke-game-") as tmp:
+        rt = build_runtime(var=Path(tmp) / "var", library=Path(tmp) / "library", backend="fake")
+        h = rt.harness
+        gs = h.new_session("derelict_station", seed=2026)
+        h.create(gs, CreationAction(action="name", name="Smoke"))
+        while gs.state.creation is not None:
+            step = gs.world.system.creation[gs.state.creation.step]
+            kind = {"choice": "choose", "roll": "roll"}.get(step.kind, "continue")
+            h.create(gs, CreationAction(action=kind, options=[step.options[0].id] if step.options else []))
+        h.save(gs, "created")
+        world = gs.world
+        hidden = [f.text for f in world.facts.values() if f.visibility == "gm_only"] + [world.graph.gm_overview]
+        for line in GAME_SCRIPT:
+            inp = PlayerInput(kind="start") if not line else PlayerInput(kind="text", text=line)
+            result = await h.take_turn(gs, inp)
+            await h.post_turn(gs, result)
+            critical = [c.agent for c in gs.last.agents if c.agent not in ("scribe",)]
+            dropped = [b for b in result.beats if not b.ok]
+            if dropped:
+                problems.append(f"turn {gs.state.turn} '{line}': beats dropped: {[b.reason for b in dropped]}")
+            if len(critical) > 2:
+                problems.append(f"turn {gs.state.turn}: {len(critical)} calls on the critical path: {critical}")
+            blob = player_view(world, gs.state).model_dump_json()
+            problems += [f"turn {gs.state.turn}: hidden text in the player view" for t in hidden if t in blob]
+        print(
+            f"game: {gs.state.turn} turns, ending={gs.state.ending}, clues={gs.state.clues_found}, "
+            f"ledger={len(gs.state.ledger)} entries"
+        )
+        if gs.state.turn < 10:
+            problems.append(f"game: only {gs.state.turn} turns played")
+        if gs.state.ending is None:
+            problems.append(f"game: no ending reached (at {gs.state.node})")
+        report = await replay(h, gs.id, "created")
+        print(f"replay from 'created': {report.turns} turns, identical={report.identical} {report.divergence}")
+        if not report.identical:
+            problems.append(f"replay diverged: {report.divergence}")
+        stats = rt.cost_log.summary(gs.id)
+        print(f"game cost log: {stats['calls']} calls, US${stats['cost_usd']:.4f} at list prices (fake: no spend)")
+    return problems
 
 
 if __name__ == "__main__":

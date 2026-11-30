@@ -83,6 +83,8 @@ def test_mapped_risky_action_rolls_before_narration(h):
     checks = [e for e in r.events if e.kind == "check"]
     assert checks and checks[0].data["forced"] and checks[0].data["success"]
     assert gs.state.flags["bulkhead_open"] is True  # fake Narrator sets it on success
+    flag_text = next(f.description for f in gs.world.graph.flags if f.id == "bulkhead_open")
+    assert flag_text not in h.store.turns(gs.id)[-1]["output"]["narration"]
     gs.state.forced_rolls = [97]
     r = run(h.take_turn(gs, text("force the medical bay door")))
     assert any(e.kind == "check" and not e.data["success"] for e in r.events)

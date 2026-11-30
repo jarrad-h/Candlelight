@@ -64,6 +64,7 @@ def test_full_session_over_http_never_leaks(client):
         for t in (
             "search the docking ring",
             "go to the habitation corridor",
+            "force the bulkhead open",
             "go to the medical bay",
             "talk to the doctor",
             "look around",

@@ -128,7 +128,7 @@ def fake_narrator(call: ResolvedCall) -> dict | None:
             for f in p.get("flags", []):
                 if f["you_may_set"] and not f["value"] and set(f["id"].split("_")) <= words:
                     beats.append({"type": "set_flag", "flag": f["id"], "value": True})
-                    lines.append(f"({f['description']})")
+                    lines.append("That does it.")  # never quote the flag's GM description
         else:
             lines.append("It doesn't go your way.")
     exits = [x for x in loc.get("exits", []) if x.get("visibility") != "gm_only"]
