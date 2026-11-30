@@ -2,6 +2,7 @@
 
   estimate <manifest>            work out what a run would call and cost; saves a plan (C16)
   run <plan_id> --approve        run exactly that plan; refuses if anything changed
+      [--keep-compile]           reuse the last compiled rules instead of compiling (free)
   status <manifest>              the last run's result
   search <manifest> <words...>   search the rules index, with citations (C8)
 
@@ -60,6 +61,8 @@ def main(argv: list[str] | None = None) -> int:
     p = sub.add_parser("run")
     p.add_argument("plan_id")
     p.add_argument("--approve", action="store_true")
+    p.add_argument("--keep-compile", action="store_true",
+                   help="reuse the last schema's compiled rules (no compile calls); attach current tables and items")
     p = sub.add_parser("status")
     p.add_argument("manifest")
     p = sub.add_parser("search")
@@ -88,7 +91,7 @@ def main(argv: list[str] | None = None) -> int:
         if args.command == "estimate":
             print(format_plan(estimate(ctx, args.manifest)))
             return 0
-        report = asyncio.run(run_plan(ctx, args.plan_id, args.approve))
+        report = asyncio.run(run_plan(ctx, args.plan_id, args.approve, args.keep_compile))
         print(f"Run finished: schema {'valid' if report.schema_valid else 'NOT valid'}, "
               f"spent US${report.spent_usd:.2f}, {report.flags} flags, {len(report.failed)} failed calls.")
         print(f"Review sheet: {paths.library_dir() / 'compiled' / report.manifest / 'review.md'}")

@@ -115,6 +115,11 @@ The rule "skip the core book's equipment pages when a `tables` book exists" is d
 Why: found with the `codex-pages` summary on the first full Mothership compile; Jarrad approved extracting the 7 skipped guide pages and keeping compile cached.
 Rejected: keeping compile keyed on every record (a new table would re-run compile, about US$0.60-1.00).
 
+## 2026-11-30 — `codex run --keep-compile`: attach new tables and items without recompiling (C7, C16)
+A run can reuse the last schema's compiled rules (stats, saves, resolution, mechanics, conditions, skills, creation, action map) and attach the current tables, reference tables and items, with no compile calls. `review.md` lists the rule records the kept compile has not seen; a normal run compiles them.
+Why: the 7 newly extracted equipment pages added rule records, which would re-run all three compile sections (about US$0.60-1.00). The m1 done criterion was already met, and m2 will change compile inputs anyway (corrections file, Narrator guidance), so one paid compile in m2 covers both. Jarrad picked this (option B).
+Rejected: recompiling now (pays twice once m2 changes the inputs).
+
 <!-- Template:
 ## YYYY-MM-DD — <Decision in one line> (IDs)
 <What was decided, in a sentence or two.>

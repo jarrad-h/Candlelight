@@ -53,6 +53,13 @@ def render(manifest: SourceManifest, schema: SystemSchema | None, flags: list[Fl
                   + ", ".join(report.skipped_pages), ""]
     if report.schema_errors:
         lines += ["## Validation errors", ""] + [f"- {e}" for e in report.schema_errors] + [""]
+    if report.compile_kept:
+        lines += ["## Compile kept from the last schema (`--keep-compile`)", "",
+                  "Stats, saves, resolution, mechanics, creation and the action map are from the last compile. "
+                  "Tables, reference tables and items are current. These rule records are not compiled yet "
+                  "(a normal run compiles them):", ""]
+        lines += [f"- {r}" for r in report.uncompiled_rules] or ["- none"]
+        lines.append("")
     if report.repairs:
         lines += ["## Repair passes this run", ""] + [f"- {r}" for r in report.repairs] + [""]
     if report.failed:

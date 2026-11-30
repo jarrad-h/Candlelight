@@ -350,3 +350,35 @@ def test_run_stops_before_unplanned_compile(ctx):
     with pytest.raises(CodexError):
         run(ctx, plan.plan_id)
     assert summary.is_file()  # written even though the run stopped before compile
+
+
+def test_keep_compile_attaches_new_data_without_compiling(ctx):
+    run(ctx, estimate(ctx, "salvage_rules").plan_id)
+    # New extraction for the equipment page: an extra rule and an extra item.
+    path = _fakes(ctx) / "codex_record_extractor.json"
+    data = json.loads(path.read_text())
+    rule = next(r for r in data["rules"] if r["match"] == ["EQUIPMENT"])
+    base = rule["response"]["records"][0]
+    rule["response"]["records"] += [
+        {**base, "id": "lamp_oil", "name": "Lamp oil", "fields": [{"key": "cost", "value": "2"}]},
+        {**base, "kind": "rule", "id": "torch_overheats", "name": "Torch overheats", "fields": []},
+    ]
+    path.write_text(json.dumps(data))
+    ctx.client.backend._rules.clear()
+    for f in (ctx.out_dir("salvage_rules") / "cache" / "extract").glob("*.json"):
+        if "EQUIPMENT" in f.read_text() or "cutting_torch" in f.read_text():
+            f.unlink()
+    calls = len(_compile_calls(ctx))
+    plan = estimate(ctx, "salvage_rules")
+    report = asyncio.run(run_plan(ctx, plan.plan_id, True, keep_compile=True))
+    assert report.schema_valid and report.compile_kept
+    assert len(_compile_calls(ctx)) == calls  # no compile calls
+    assert report.uncompiled_rules == ["salvage_rules_book p.5 rule:torch_overheats"]
+    schema = SystemSchema.model_validate_json((ctx.out_dir("salvage_rules") / "system_schema.json").read_text())
+    assert "lamp_oil" in {i.id for i in schema.items}
+    assert "torch_overheats" in (ctx.out_dir("salvage_rules") / "review.md").read_text()
+
+
+def test_keep_compile_needs_an_earlier_schema(ctx):
+    with pytest.raises(CodexError, match="no earlier schema"):
+        asyncio.run(run_plan(ctx, estimate(ctx, "salvage_rules").plan_id, True, keep_compile=True))

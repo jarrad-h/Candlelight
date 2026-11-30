@@ -791,6 +791,8 @@ class RunReport(BaseModel):
     schema_valid: bool
     schema_errors: list[str]
     repairs: list[str] = []
+    compile_kept: bool = False
+    uncompiled_rules: list[str] = []
 
 
 async def _run_items(ctx: CodexContext, guard: SpendGuard, cache: StepCache, step: str, agent_id: str,
@@ -952,8 +954,46 @@ async def _compile(ctx: CodexContext, guard: SpendGuard, cache: StepCache, manif
                            + (f"; ... {len(errs) - 5} more" if len(errs) > 5 else ""))
 
 
-async def run_plan(ctx: CodexContext, plan_id: str, approve: bool) -> RunReport:
-    """Execute an approved plan. Refuses without approval or if any input changed since the estimate."""
+COMPILE_FIELDS = ("stats", "saves", "resources", "resolutions", "mechanics", "conditions", "skills", "creation",
+                  "action_map", "crunch_default")
+
+
+def _rule_keys(pages: list[PageRecords]) -> set[str]:
+    return {f"{p.book.id} p.{p.page} {r.kind}:{r.id}" for p in pages for r in p.records if r.kind not in DATA_KINDS}
+
+
+def _keep_compile(out: Path, manifest_id: str, manifest: SourceManifest, sources: list[SourceBook], asm: Assembled,
+                  pages: list[PageRecords], presets: set[str]) -> tuple[SystemSchema | None, list[str], list[str]]:
+    """``--keep-compile``: reuse the last schema's compiled parts (no API calls) and attach the current
+    tables, reference tables and items. Returns (schema, errors, rule records not compiled yet)."""
+    prev_path = out / "system_schema.json"
+    if not prev_path.is_file():
+        raise CodexError("--keep-compile: there is no earlier schema to keep; run without it")
+    prev = SystemSchema.model_validate_json(prev_path.read_text(encoding="utf-8"))
+    baseline_path = out / "compiled_records.json"
+    if not baseline_path.is_file():  # first use: the records the last full compile saw
+        old = out / "records.json"
+        old_keys = sorted({f"{p['book']} p.{p['page']} {r['kind']}:{r['id']}"
+                           for p in json.loads(old.read_text(encoding="utf-8")) for r in p["records"]
+                           if r["kind"] not in DATA_KINDS}) if old.is_file() else []
+        baseline_path.write_text(json.dumps(old_keys, indent=1), encoding="utf-8")
+    baseline = set(json.loads(baseline_path.read_text(encoding="utf-8")))
+    uncompiled = sorted(_rule_keys(pages) - baseline)
+    schema = SystemSchema(schema_version=SCHEMA_VERSION, id=manifest_id, name=manifest.name, sources=sources,
+                          tables=asm.tables, reference_tables=asm.reference_tables, items=asm.items,
+                          **{f: getattr(prev, f) for f in COMPILE_FIELDS})
+    errors = check_system_schema(schema, presets)
+    if errors:
+        notes: list[Flag] = []
+        errors = _downgrade_steps(schema, errors, notes)
+        errors = check_system_schema(schema, presets) if notes else errors
+        asm.flags.extend(notes)
+    return schema, errors, uncompiled
+
+
+async def run_plan(ctx: CodexContext, plan_id: str, approve: bool, keep_compile: bool = False) -> RunReport:
+    """Execute an approved plan. Refuses without approval or if any input changed since the estimate.
+    ``keep_compile`` reuses the last schema's compiled parts instead of compiling (no compile calls)."""
     if not approve:
         raise CodexError("not approved: re-run with --approve after reading the estimate")
     plan = load_plan(ctx, plan_id)
@@ -998,13 +1038,21 @@ async def run_plan(ctx: CodexContext, plan_id: str, approve: bool) -> RunReport:
     errors: list[str] = []
     repairs: list[str] = []
     compile_skipped = ""
+    uncompiled: list[str] = []
     if failed:
         compile_skipped = (f"compile skipped: {len(failed)} page call(s) failed; run `codex estimate "
                            f"{plan.manifest}` again to retry them (finished pages stay cached)")
+    elif keep_compile:
+        schema, errors, uncompiled = _keep_compile(out, plan.manifest, manifest, sources, asm, pages,
+                                                   set(ctx.defs.dial_presets))
+        log.info("compile kept from the last schema; %d rule records not compiled yet", len(uncompiled))
     else:
         planned = {s.step for s in plan.steps if s.step.startswith("compile_") and s.pages_to_run}
         schema, errors = await _compile(ctx, guard, cache, manifest, plan.manifest, sources, asm, pages,
                                         session, failed, repairs, planned)
+        if schema is not None and not errors:
+            (out / "compiled_records.json").write_text(json.dumps(sorted(_rule_keys(pages)), indent=1),
+                                                       encoding="utf-8")
 
     # C12: write outputs.
     out.mkdir(parents=True, exist_ok=True)
@@ -1023,6 +1071,7 @@ async def run_plan(ctx: CodexContext, plan_id: str, approve: bool) -> RunReport:
         index_chunks=chunks, skipped_pages=skipped,
         schema_valid=schema is not None and not errors and not failed,
         schema_errors=errors + ([compile_skipped] if compile_skipped else []), repairs=repairs,
+        compile_kept=keep_compile and not failed, uncompiled_rules=uncompiled,
     )
     (out / "run.json").write_text(report.model_dump_json(indent=2), encoding="utf-8")
     (out / "review.md").write_text(review.render(manifest, schema, asm.flags, report), encoding="utf-8")

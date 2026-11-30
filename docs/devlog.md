@@ -7,10 +7,11 @@ One entry per milestone: what was built (by requirement ID), deviations from the
 ## Milestone 1: Codex v0 (2026-11-30, not merged)
 
 ### Stopped at / Next step
-Stopped at: m1 built and GREEN on `m1-codex-v0` in a cloud session with the fake backend; handed over for playtest.
-Next step: on the Windows PC, put the three PDFs in `library/sources/`, run `codex estimate mothership`, approve the plan if the cost looks right, then hand-review `library/compiled/mothership/review.md` (stats, saves, resolution, panic).
+Stopped at: m1 on `m1-codex-v0`, GREEN (148 tests). Mothership compiled live and validated; Jarrad reviewed stats, saves, resolution and panic. Last step: re-run plan `mothership-20261130-075922-e55c` with `--keep-compile` on the Windows PC to attach the 7 equipment pages' items for free, then confirm m1 and merge to `main`.
+Next step: m2 (engine + harness, text only), starting with the git-ignored corrections file (drop the `credits` stat; the `toxic_atmosphere` damage step), then a single paid recompile that also picks up the uncompiled equipment rules listed in `review.md`.
 Open questions carried forward:
-- Percentile dice settled (2026-11-30): 00 counts as zero, d100 reads 0-99 (`zero_based`).
+- Corrections file format and the first paid recompile (m2 start).
+- Rules and stats checking tool (after the MVP); ship and economy rules (after the MVP).
 - Gemini MCP server choice (m6); Google AI Pro credits for API-key usage (before m6).
 - *The Haunting of Ypsilon 14* structure vs solo session length (m3).
 
@@ -21,7 +22,7 @@ Open questions carried forward:
 - **C1-C3, C8, C12, C14-C16:** `python -m candlelight.codex estimate|run|status|search`. Source manifests (`data/sources/mothership.json`, `salvage_rules.json`); local split and FTS5 rules index (all books, Warden's manual included, free); classify (Small, batch) and extract (Mid, batch) with a fingerprinted step cache; compile (Mid) with one repair call on validation failure; tables and items attached by code from extracted records; outputs and `review.md` in `library/compiled/<manifest>/`.
 - **D2:** `debug_commands` (`help`, `reload`, `tier`, `tiers`, `backend`, `cost`, `codex-status`) and a console (`python -m candlelight.debug`).
 - **Prompts:** `prompts/codex/page_classifier.md`, `record_extractor.md`, `schema_compiler.md` (system-agnostic).
-- **Tests:** 114 pytest tests (loader rules with 20 broken fixtures, mods, reload, schema validator, wire round trip and API schema limits, client and tier switching, fake backend, cost arithmetic, live backend batch handling against a stub client, record validation and diff, split, rules index, pipeline approval/staleness/cache/cap/failure/repair, debug commands). Smoke: full Codex run on a hand-written fixture book with the fake backend.
+- **Tests:** 148 pytest tests (loader rules with 20 broken fixtures, mods, reload, schema validator, wire round trip and API schema limits, client and tier switching, fake backend, cost arithmetic, live backend batch handling against a stub client, record validation and diff, split, rules index, pipeline approval/staleness/cache/cap/failure/repair, debug commands). Smoke: full Codex run on a hand-written fixture book with the fake backend.
 
 ### Deviations and why
 - C5's diff code is built and fixture-tested but has no second pass to compare until C4 (m3), as agreed.
@@ -73,6 +74,8 @@ Open questions carried forward:
 - Third live run (reference tables): spent US$1.72; one core repair (resources without max) cascaded into mechanics and creation; ended NOT VALID on one empty `adjust` step in a condition; 25 tables, 24 reference tables, 0 items → Jarrad picked option 1 (free): invalid steps become flagged GM notes, resources may have no max, compile keys use compiler-visible records and earlier-section IDs (legacy keys migrated); keys verified identical to 9d0e228, so the next run is free.
 - No weapons, armour or gear came out as items (only Loadouts and Price tiers tables) → under investigation: new `codex-pages` debug command lists per page how it was classified, whether it was extracted (and why not), and the record kinds and IDs found.
 - Fourth run: schema VALID, US$0.00 (all cached). `codex-pages` showed the Data Tables hold no equipment lists and the guide's equipment pages (p.2, p.10-15) were skipped by the tables-book rule → bug in my assumption: rule removed; compile keyed on rule records only (items/tables/reference tables excluded, older keys migrated); a plan that expected cached compile stops before any unplanned compile call. Keys verified identical to 00e7885 for classify and extract.
+- Fifth run: the 7 equipment pages extracted (cached); the run stopped before compile as designed (the pages added rule records; the plan expected compile cached). Page summary now written before compile. Jarrad picked option B → `--keep-compile` attaches new tables and items without compile calls and lists the uncompiled rule records; the paid recompile moves to the start of m2.
+- Corrections file → m2 (Jarrad).
 - Remaining record notes from Jarrad (no book text here): `credits` stat on p.17 has no ruling behind it (drop); `range_bands_extreme` parsed correctly; `toxic_atmosphere` damage step: Jarrad supplied the rule (damage per round, Body Save for half) → value correction, pending the corrections-file proposal.
 - `pages/*.json` single-line, hard to read → fixed: page and step caches now written indented (existing files rewrite on the next split; deleting `library/compiled/mothership/pages/` is free).
 - Control characters in `rules_index.sqlite` in Notepad++ → not a bug: it is a binary SQLite file; read it with `codex search`.
