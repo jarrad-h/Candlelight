@@ -1,0 +1,246 @@
+"""E5: the game loop's engine side. New game, moving between nodes, hazards, timers, triggers,
+endings and player checks. Every public function takes a state and returns a new one plus the
+events it produced. Pure: no I/O, no model calls.
+"""
+
+from __future__ import annotations
+
+from candlelight.data.module_graph import Effect
+from candlelight.engine.dice import Rng, seed_state
+from candlelight.engine.evaluate import Lookup, evaluate_int, truthy
+from candlelight.engine.mechanics import check, run_mechanic, sheet_lookup
+from candlelight.engine.resolve import CheckResult
+from candlelight.engine.state import Event, GameState, NpcState
+from candlelight.engine.world import World
+
+MAX_TRIGGER_PASSES = 5
+
+
+def module_lookup(world: World, state: GameState) -> Lookup:
+    """Module names for conditions; system names (stats, saves, ...) fall through to the sheet."""
+
+    def lookup(path: tuple[str, ...]) -> float:
+        root = path[0]
+        key = path[1] if len(path) > 1 else ""
+        if root == "flags":
+            v = state.flags.get(key, False)
+            return float(v) if isinstance(v, bool | int) else (1.0 if v else 0.0)
+        if root == "clues":
+            return 1.0 if key in state.clues_found else 0.0
+        if root == "visited":
+            return 1.0 if state.knowledge.get(key) in ("visited", "cleared") else 0.0
+        if root == "at":
+            return 1.0 if state.node == key else 0.0
+        if root == "facts":
+            return 1.0 if key in state.revealed else 0.0
+        if root == "npcs":
+            npc = state.npcs.get(key)
+            return 1.0 if npc and npc.alive and npc.node == state.node else 0.0
+        return 0.0
+
+    return sheet_lookup(world, state.character, extra=lookup)
+
+
+def new_game(world: World, seed: int, dial: str) -> GameState:
+    g = world.graph
+    state = GameState(
+        system=world.system.id,
+        module=g.id,
+        dial=dial,
+        rng_state=seed_state(seed),
+        node=g.start_node,
+        flags={f.id: f.initial for f in g.flags},
+        npcs={n.id: NpcState(node=n.node, attitude=n.start_attitude) for n in g.npcs},
+    )
+    for n in g.nodes:
+        if n.start_knowledge != "unknown":
+            state.knowledge[n.id] = n.start_knowledge
+    state.log("event", f"Session starts: {g.name}.", topic="session")
+    return state
+
+
+def present_npcs(world: World, state: GameState) -> list[str]:
+    return [i for i, n in state.npcs.items() if n.alive and n.node == state.node]
+
+
+def exit_open(world: World, state: GameState, frm: str, to: str) -> tuple[bool, str]:
+    """(usable, reason). Discoverable exits are usable once the destination is at least known."""
+    node = world.nodes[frm]
+    x = next((x for x in node.exits if x.to == to), None)
+    if x is None:
+        return False, f"no exit from {frm} to {to}"
+    if x.visibility == "gm_only":
+        return False, "that way is not open to the player"
+    if x.visibility == "discoverable" and state.knowledge.get(to, "unknown") in ("unknown", "rumoured"):
+        return False, "that way has not been discovered"
+    if x.requires and not truthy(x.requires, module_lookup(world, state)):
+        return False, x.locked_text or "that way is locked"
+    return True, ""
+
+
+def _rng(state: GameState) -> Rng:
+    return Rng(state.rng_state, list(state.forced_rolls))
+
+
+def _store_rng(state: GameState, rng: Rng) -> None:
+    state.rng_state = rng.state
+    state.forced_rolls = list(rng.forced)
+
+
+def _run_hazard(world: World, state: GameState, hazard, events: list[Event]) -> None:
+    lookup = module_lookup(world, state)
+    if hazard.once and hazard.id in state.hazards_fired:
+        return
+    if not truthy(hazard.when, lookup):
+        return
+    rng = _rng(state)
+    inputs = {k: evaluate_int(v, lookup) for k, v in hazard.inputs.items()}
+    sheet, ev = run_mechanic(
+        rng, world, state.character, hazard.mechanic, inputs, extra=lambda p: module_lookup(world, state)(p)
+    )
+    _store_rng(state, rng)
+    state.character = sheet
+    state.hazards_fired.append(hazard.id)
+    if hazard.fact.visibility == "discoverable" and hazard.fact.id not in state.revealed:
+        state.revealed.append(hazard.fact.id)
+    events.append(Event(kind="hazard", text=hazard.fact.text, data={"hazard": hazard.id, "mechanic": hazard.mechanic}))
+    events.extend(ev)
+
+
+def enter_node(world: World, state: GameState, node_id: str) -> tuple[GameState, list[Event]]:
+    """Move there (no exit check: beats validate first), mark it visited, make neighbours known via
+    visible exits, fire on-enter hazards, then triggers and endings."""
+    state = state.model_copy(deep=True)
+    events: list[Event] = []
+    node = world.nodes[node_id]
+    state.node = node_id
+    state.raise_knowledge(node_id, "visited")
+    for x in node.exits:
+        if x.visibility == "known":
+            state.raise_knowledge(x.to, "known")
+    state.pending_check = None
+    state.log("event", f"Entered {node.name}.", refs=[node_id], topic="movement")
+    events.append(Event(kind="move", text=f"You enter {node.name}.", data={"node": node_id}))
+    for h in node.hazards:
+        if h.fires == "on_enter":
+            _run_hazard(world, state, h, events)
+    settle(world, state, events)
+    return state, events
+
+
+def _apply_effect(world: World, state: GameState, e: Effect, events: list[Event]) -> None:
+    match e.op:
+        case "set_flag":
+            state.flags[e.flag] = e.value  # type: ignore[index]
+            events.append(Event(kind="flag", text=f"{e.flag} = {e.value}", data={"flag": e.flag, "value": e.value}))
+        case "reveal":
+            reveal(world, state, e.target or "", events, source="trigger")
+        case "move_npc":
+            npc = state.npcs[e.target or ""]
+            npc.node = e.to
+            state.log(
+                "relocation",
+                f"{world.npcs[e.target or ''].name} moves to {e.to or 'off-stage'}.",
+                refs=[e.target or ""],
+                topic="npc",
+            )
+            events.append(Event(kind="npc", text=f"npc {e.target} -> {e.to}", data={"npc": e.target, "to": e.to}))
+        case "note":
+            state.log("fact", e.text, topic="trigger")
+            events.append(Event(kind="note", text=e.text))
+
+
+def reveal(world: World, state: GameState, target: str, events: list[Event], source: str = "beat") -> None:
+    """Reveal a fact or clue (no validation here: callers check visibility and location)."""
+    clue = world.clues.get(target) or world.clue_by_fact.get(target)
+    fact = clue.fact if clue else world.facts[target]
+    if fact.id not in state.revealed:
+        state.revealed.append(fact.id)
+        state.log("reveal", fact.text, refs=[fact.id], topic=source)
+        events.append(Event(kind="reveal", text=fact.text, data={"fact": fact.id, "clue": clue.id if clue else None}))
+    if clue and clue.id not in state.clues_found:
+        state.clues_found.append(clue.id)
+
+
+def settle(world: World, state: GameState, events: list[Event]) -> None:
+    """Run triggers until nothing changes (bounded), then check endings. Mutates ``state``."""
+    fired_now: set[str] = set()  # a repeatable trigger fires at most once per settle
+    for _ in range(MAX_TRIGGER_PASSES):
+        fired = False
+        for t in world.graph.triggers:
+            if t.id in fired_now or (t.once and t.id in state.triggers_fired):
+                continue
+            if truthy(t.when, module_lookup(world, state)):
+                fired_now.add(t.id)
+                fired = True
+                if t.id not in state.triggers_fired:
+                    state.triggers_fired.append(t.id)
+                for e in t.effects:
+                    _apply_effect(world, state, e, events)
+                events.append(Event(kind="trigger", text=t.id, data={"trigger": t.id}))
+        if not fired:
+            break
+    if state.ending is None:
+        for end in world.graph.endings:
+            if truthy(end.when, module_lookup(world, state)):
+                state.ending = end.id
+                reveal(world, state, end.text.id, events, source="ending")
+                state.choices = []
+                state.pending_check = None
+                events.append(Event(kind="ending", text=end.name, data={"ending": end.id}))
+                break
+
+
+def end_turn(world: World, state: GameState) -> tuple[GameState, list[Event]]:
+    """Advance the turn counter and tick timers, then settle."""
+    state = state.model_copy(deep=True)
+    events: list[Event] = []
+    state.turn += 1
+    for n in world.graph.nodes:
+        for t in n.timers:
+            if not (t.anywhere or state.node == n.id):
+                continue
+            if state.flags.get(t.sets_flag) is True:
+                continue
+            if not truthy(t.when, module_lookup(world, state)):
+                continue
+            state.timers[t.id] = state.timers.get(t.id, 0) + 1
+            if state.timers[t.id] >= t.turns:
+                state.flags[t.sets_flag] = True
+                events.append(Event(kind="timer", text=f"{t.name}: time is up", data={"timer": t.id}))
+    settle(world, state, events)
+    return state, events
+
+
+def player_check(
+    world: World,
+    state: GameState,
+    target: str,
+    skill: str | None = None,
+    advantage: int = 0,
+    resolution: str | None = None,
+    reason: str = "",
+) -> tuple[GameState, CheckResult, list[Event]]:
+    """E2: the player's roll. A failure fires the node's on-failed-check hazards."""
+    state = state.model_copy(deep=True)
+    rng = _rng(state)
+    res_id = resolution or world.default_resolution
+    result = check(
+        rng, world, state.character, res_id, target, skill, advantage, extra=lambda p: module_lookup(world, state)(p)
+    )
+    _store_rng(state, rng)
+    label = world.label(target) + (f" + {world.skills[skill].name}" if skill and skill in world.skills else "")
+    events = [
+        Event(
+            kind="check",
+            text=f"{label}: rolled {result.roll} vs {result.target}, {result.outcome}",
+            data={**result.model_dump(), "label": label, "reason": reason},
+        )
+    ]
+    state.pending_check = None
+    if not result.success:
+        for h in world.nodes[state.node].hazards:
+            if h.fires == "on_failed_check":
+                _run_hazard(world, state, h, events)
+    settle(world, state, events)
+    return state, result, events

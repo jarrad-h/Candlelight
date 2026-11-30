@@ -1,0 +1,248 @@
+"""E9: what the player may see, and the GM view for debug (D5). Pure.
+
+``player_view`` is the only shape the player-facing API serialises. It is built from scratch,
+field by field, from visible content only: ``gm_only`` facts, unknown nodes, unrevealed
+discoverable facts, NPC motives and voices, GM notes, timers, flags, the ledger and the RNG
+never appear in it. The secrets test (``test_secrets.py``) walks every fact to enforce this.
+"""
+
+from __future__ import annotations
+
+from pydantic import BaseModel, Field
+
+from candlelight.data.module_graph import Fact
+from candlelight.engine.creation import current_step
+from candlelight.engine.game import exit_open, present_npcs
+from candlelight.engine.mechanics import resource_max
+from candlelight.engine.state import Choice, GameState
+from candlelight.engine.world import World
+
+
+class VisibleFact(BaseModel):
+    id: str
+    text: str
+
+
+class VisibleExit(BaseModel):
+    to: str
+    name: str
+    open: bool
+    locked_text: str = ""
+
+
+class VisibleNpc(BaseModel):
+    id: str
+    name: str
+    description: str
+    attitude: str
+    facts: list[VisibleFact] = Field(default_factory=list)
+
+
+class VisibleNode(BaseModel):
+    id: str
+    name: str
+    description: str
+    details: list[VisibleFact]
+    exits: list[VisibleExit]
+    npcs: list[VisibleNpc]
+
+
+class MapNode(BaseModel):
+    id: str
+    name: str
+    knowledge: str
+
+
+class SheetValue(BaseModel):
+    id: str
+    name: str
+    value: int
+    max: int | None = None
+
+
+class SheetView(BaseModel):
+    name: str
+    stats: list[SheetValue]
+    saves: list[SheetValue]
+    resources: list[SheetValue]
+    skills: list[str]
+    conditions: list[VisibleFact]
+    items: list[str]
+    fields: dict[str, str]
+
+
+class CreationOptionView(BaseModel):
+    id: str
+    name: str
+    description: str
+
+
+class CreationView(BaseModel):
+    step: int
+    total: int
+    id: str
+    name: str
+    kind: str
+    text: str
+    dice: str | None
+    choose: int
+    options: list[CreationOptionView]
+    log: list[str]
+
+
+class PendingCheckView(BaseModel):
+    label: str
+    reason: str
+
+
+class EndingView(BaseModel):
+    id: str
+    name: str
+    text: str
+
+
+class PlayerView(BaseModel):
+    module: str
+    module_name: str
+    overview: str
+    turn: int
+    dial: str
+    sheet: SheetView
+    creation: CreationView | None
+    node: VisibleNode | None
+    map: list[MapNode]
+    clues: list[VisibleFact]
+    choices: list[Choice]
+    pending_check: PendingCheckView | None
+    ending: EndingView | None
+
+
+def _visible(fact: Fact, state: GameState) -> bool:
+    if fact.visibility == "known":
+        return True
+    if fact.visibility == "discoverable":
+        return fact.id in state.revealed
+    return False
+
+
+def _sheet(world: World, state: GameState) -> SheetView:
+    c = state.character
+
+    def values(defs: dict, store: dict[str, int], with_max: bool = False) -> list[SheetValue]:
+        return [
+            SheetValue(id=i, name=d.name, value=store[i], max=resource_max(world, c, i) if with_max else None)
+            for i, d in defs.items()
+            if i in store
+        ]
+
+    items = []
+    names = {i.id: i.name for i in world.system.items}
+    for stack in c.items:
+        label = names.get(stack.id, stack.id)
+        items.append(f"{label} x{stack.qty}" if stack.qty != 1 else label)
+    return SheetView(
+        name=c.name,
+        stats=values(world.stats, c.stats),
+        saves=values(world.saves, c.saves),
+        resources=values(world.resources, c.resources, with_max=True),
+        skills=[world.skills[s].name for s in c.skills if s in world.skills],
+        conditions=[
+            VisibleFact(id=k, text=f"{world.conditions[k].name}: {world.conditions[k].effect}")
+            for k in c.conditions
+            if k in world.conditions
+        ],
+        items=items,
+        fields=dict(c.fields),
+    )
+
+
+def _creation(world: World, state: GameState) -> CreationView | None:
+    step = current_step(world, state)
+    if step is None or state.creation is None:
+        return None
+    return CreationView(
+        step=state.creation.step + 1,
+        total=len(world.system.creation),
+        id=step.id,
+        name=step.name,
+        kind=step.kind,
+        text=step.text,
+        dice=step.dice or (world.tables[step.table].dice if step.table else None),
+        choose=step.choose,
+        options=[CreationOptionView(id=o.id, name=o.name, description=o.description) for o in step.options],
+        log=list(state.creation.log),
+    )
+
+
+def player_view(world: World, state: GameState) -> PlayerView:
+    g = world.graph
+    node_view = None
+    if state.creation is None:
+        node = world.nodes[state.node]
+        exits = []
+        for x in node.exits:
+            if x.visibility == "gm_only":
+                continue
+            if x.visibility == "discoverable" and state.knowledge.get(x.to, "unknown") in ("unknown", "rumoured"):
+                continue
+            ok, _ = exit_open(world, state, node.id, x.to)
+            exits.append(VisibleExit(to=x.to, name=x.name, open=ok, locked_text="" if ok else x.locked_text))
+        npcs = []
+        for npc_id in present_npcs(world, state):
+            npc = world.npcs[npc_id]
+            npcs.append(
+                VisibleNpc(
+                    id=npc.id,
+                    name=npc.name,
+                    description=npc.description.text if _visible(npc.description, state) else "",
+                    attitude=state.npcs[npc_id].attitude,
+                    facts=[VisibleFact(id=f.id, text=f.text) for f in npc.secrets if _visible(f, state)],
+                )
+            )
+        details = [f for f in node.details if _visible(f, state)]
+        details += [h.fact for h in node.hazards if _visible(h.fact, state)]
+        node_view = VisibleNode(
+            id=node.id,
+            name=node.name,
+            description=node.description.text if _visible(node.description, state) else "",
+            details=[VisibleFact(id=f.id, text=f.text) for f in details],
+            exits=exits,
+            npcs=npcs,
+        )
+    known_map = [
+        MapNode(id=n.id, name=n.name, knowledge=state.knowledge[n.id])
+        for n in g.nodes
+        if state.knowledge.get(n.id, "unknown") != "unknown"
+    ]
+    clues = [VisibleFact(id=c, text=world.clues[c].fact.text) for c in state.clues_found if c in world.clues]
+    ending = None
+    if state.ending:
+        end = next(e for e in g.endings if e.id == state.ending)
+        ending = EndingView(id=end.id, name=end.name, text=end.text.text if _visible(end.text, state) else "")
+    pending = None
+    if state.pending_check:
+        pending = PendingCheckView(label=state.pending_check.target_label, reason=state.pending_check.reason)
+    return PlayerView(
+        module=g.id,
+        module_name=g.name,
+        overview=g.overview,
+        turn=state.turn,
+        dial=state.dial,
+        sheet=_sheet(world, state),
+        creation=_creation(world, state),
+        node=node_view,
+        map=known_map,
+        clues=clues,
+        choices=list(state.choices),
+        pending_check=pending,
+        ending=ending,
+    )
+
+
+def gm_view(world: World, state: GameState) -> dict:
+    """D5 (debug only): the whole graph and the full state, secrets included."""
+    return {
+        "state": state.model_dump(mode="json"),
+        "module": world.graph.model_dump(mode="json"),
+        "present_npcs": present_npcs(world, state),
+    }

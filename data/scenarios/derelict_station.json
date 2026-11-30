@@ -595,7 +595,8 @@
             "id": "life_support",
             "name": "Life support failing",
             "turns": 30,
-            "sets_flag": "air_failing"
+            "sets_flag": "air_failing",
+            "anywhere": true
           }
         ]
       },
@@ -830,7 +831,7 @@
         "text": {
           "id": "ending_lost",
           "text": "You collapse on the cold deck. Kestrel Relay keeps its silence.",
-          "visibility": "gm_only"
+          "visibility": "discoverable"
         }
       },
       {
@@ -840,7 +841,7 @@
         "text": {
           "id": "ending_truth",
           "text": "You undock with the evidence: the ice was the source. The claim, and the warning, are yours to deliver.",
-          "visibility": "gm_only"
+          "visibility": "discoverable"
         }
       },
       {
@@ -850,7 +851,7 @@
         "text": {
           "id": "ending_escaped",
           "text": "You undock and leave the relay behind, never sure what happened aboard.",
-          "visibility": "gm_only"
+          "visibility": "discoverable"
         }
       }
     ]

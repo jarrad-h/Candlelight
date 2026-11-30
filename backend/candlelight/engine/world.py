@@ -39,6 +39,7 @@ class World:
     clues: dict[str, Clue] = field(init=False)
     facts: dict[str, Fact] = field(init=False)
     clue_by_fact: dict[str, Clue] = field(init=False)
+    fact_owner: dict[str, tuple[str, str]] = field(init=False)
 
     def __post_init__(self) -> None:
         s, g = self.system, self.graph
@@ -57,6 +58,18 @@ class World:
         self.clues = {x.id: x for x in g.clues}
         self.facts = all_facts(g)
         self.clue_by_fact = {c.fact.id: c for c in g.clues}
+        owner: dict[str, tuple[str, str]] = {}
+        for n in g.nodes:
+            for f in (n.description, *n.details, *(h.fact for h in n.hazards)):
+                owner[f.id] = ("node", n.id)
+        for npc in g.npcs:
+            for f in (npc.description, npc.motive, npc.voice, *npc.secrets):
+                owner[f.id] = ("npc", npc.id)
+        for c in g.clues:
+            owner[c.fact.id] = ("clue", c.id)
+        for e in g.endings:
+            owner[e.text.id] = ("ending", e.id)
+        self.fact_owner = owner
 
     @property
     def default_resolution(self) -> str:

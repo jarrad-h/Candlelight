@@ -71,12 +71,14 @@ class Hazard(Strict):
 
 
 class Timer(Strict):
-    """Counts turns spent while ``when`` holds (default: always); sets ``sets_flag`` at ``turns``."""
+    """Counts turns spent at its node (or ``anywhere``) while ``when`` holds (default: always);
+    sets ``sets_flag`` when it reaches ``turns``."""
 
     id: Id
     name: str
     turns: int = Field(ge=1)
     sets_flag: Id
+    anywhere: bool = False
     when: str | None = None
     visibility: Visibility = "gm_only"
 
@@ -158,6 +160,8 @@ class Trigger(Strict):
 
 
 class Ending(Strict):
+    """``text`` is revealed by the engine when the ending is reached (make it ``discoverable``)."""
+
     id: Id
     name: str
     when: str
