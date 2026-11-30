@@ -70,6 +70,16 @@ Open questions carried forward:
 
 ### 2026-11-30 — Playtest notes (Jarrad)
 - Live session, first turn: browser "TypeError"; server: Anthropic client "Could not resolve authentication method" → bug: the live backend started without `ANTHROPIC_API_KEY` (no usable `.env` on the second PC, or a BOM / empty variable hiding it). Fixed: `.env` loader tolerates a BOM, CRLF and `export`, fills an empty existing variable; live mode refuses to start without a key and says where to put it; client errors reach the player as a message.
+- Live 30-turn homebrew session (balanced dial), cost US$0.57: Narrator 30 calls US$0.563 (about 5.2k uncached input and 790 output tokens a call; the cached prefix works), Scribe US$0.009, Intent Parser 5 calls, 0 escalations. About US$0.019 a turn; a 3-hour session would be about US$2-3.
+- Cost, no prose impact → done: the Narrator's packet is sent as compact JSON (was indented; the debug `packet` command still shows it readable). Trimming recent turns or ledger entries was not done (risk of a forgetful Narrator). Prompt reorder for more caching → design change (H10, m4).
+- Narration felt good (tone, atmosphere). NPC dialogue a bit "Claude-coded" → tuning: `prompts/game/narrator.md` gains a "How people talk" section (people under pressure, short and specific, no assistant or counsellor phrasing).
+- Off the rails (leaving at once, attacking the doctor) → question answered in chat; NPC harm/death and combat beats → design change.
+- Out-of-game questions to the GM ("would the crowbar give advantage?") → design change.
+- Dice detail → bug against V1 roll results: checks and the roll button now show the numbers ("Grit 45 + Scavenging 10 = 55, with advantage: rolled 67 and 12 with advantage, kept 12, success"; an untrained skill shows +0). New `check_label`, `CheckResult.base/bonus/roll_text`.
+- The doctor's name and attitude showed on entering the med bay before she was seen → bug (E9): NPCs are listed only once noticed (description fact known or revealed); Dr Varga's description is now discoverable, and the Narrator reveals it when she is seen. Hidden from the Intent Parser's scene too. Regression test.
+- "Back to the hallway" line top right → bug (unclear UI): it was the exit list; the location panel now has a room summary (description, found details), "Here" and "Ways out" headings.
+- Found while checking: after a move the choice buttons still offered the old room's exits → bug: exits in the Narrator's packet carry the destination's name, description and exits, and the prompt asks for arrival narration and choices that fit the new place. Regression test.
+- Inventory and equipment panel, a mediscan / heartbeat readout, a map, room summary → map is V7 (m5); room summary done now; inventory/equipment and mediscan → design change.
 
 ## Milestone 1: Codex v0 (2026-11-30, merged 2026-11-30)
 

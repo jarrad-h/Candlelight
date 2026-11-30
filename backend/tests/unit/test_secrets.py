@@ -86,3 +86,21 @@ def test_rejected_reveal_of_gm_only_stays_hidden():
     )
     assert "varga_motive" not in state.revealed
     _assert_clean(world, state)
+
+
+def test_hiding_npc_is_absent_until_revealed():
+    import json
+
+    from candlelight.harness.packet import intent_packet
+
+    world = make_world()
+    state = created(world)
+    state, _, _ = apply_beats(
+        world, state, [{"type": "move_to", "node": "hab_corridor"}, {"type": "move_to", "node": "med_bay"}]
+    )
+    assert player_view(world, state).node.npcs == []
+    assert "Ilse" not in player_view(world, state).model_dump_json()
+    assert json.loads(intent_packet(world, state, "hello"))["scene"]["npcs_here"] == []
+    state, _, out = apply_beats(world, state, [{"type": "reveal", "target": "varga_desc"}])
+    assert out[0].ok and [n.id for n in player_view(world, state).node.npcs] == ["ilse_varga"]
+    _assert_clean(world, state)

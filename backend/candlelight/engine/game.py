@@ -8,7 +8,7 @@ from __future__ import annotations
 from candlelight.data.module_graph import Effect
 from candlelight.engine.dice import Rng, seed_state
 from candlelight.engine.evaluate import Lookup, evaluate_int, truthy
-from candlelight.engine.mechanics import check, run_mechanic, sheet_lookup
+from candlelight.engine.mechanics import check, check_label, run_mechanic, sheet_lookup
 from candlelight.engine.resolve import CheckResult
 from candlelight.engine.state import Event, GameState, NpcState
 from candlelight.engine.world import World
@@ -61,6 +61,17 @@ def new_game(world: World, seed: int, dial: str) -> GameState:
 
 def present_npcs(world: World, state: GameState) -> list[str]:
     return [i for i, n in state.npcs.items() if n.alive and n.node == state.node]
+
+
+def noticed_npcs(world: World, state: GameState) -> list[str]:
+    """Present NPCs the character is aware of: their description fact is known or revealed (E9).
+    A hiding NPC has a discoverable description until a reveal beat introduces them."""
+    out = []
+    for n in present_npcs(world, state):
+        d = world.npcs[n].description
+        if d.visibility == "known" or (d.visibility == "discoverable" and d.id in state.revealed):
+            out.append(n)
+    return out
 
 
 def exit_known(state: GameState, x) -> bool:
@@ -261,11 +272,11 @@ def player_check(
         rng, world, state.character, res_id, target, skill, advantage, extra=lambda p: module_lookup(world, state)(p)
     )
     _store_rng(state, rng)
-    label = world.label(target) + (f" + {world.skills[skill].name}" if skill and skill in world.skills else "")
+    label = check_label(world, state.character, res_id, target, skill, advantage)
     events = [
         Event(
             kind="check",
-            text=f"{label}: rolled {result.roll} vs {result.target}, {result.outcome}",
+            text=f"{label}: {result.roll_text()}, {result.outcome}",
             data={**result.model_dump(), "label": label, "reason": reason},
         )
     ]

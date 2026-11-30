@@ -25,6 +25,17 @@ class CheckResult(BaseModel):
     critical: bool
     advantage: int = 0
     forced: bool = False
+    base: int | None = None  # the stat/save value before the skill bonus (player checks)
+    bonus: int = 0
+
+    def roll_text(self) -> str:
+        """'rolled 12', or with advantage 'rolled 67 and 12 with advantage, kept 12'."""
+        if self.forced:
+            return f"rolled {self.roll} (forced)"
+        if len(self.rolls) > 1:
+            mode = "advantage" if self.advantage > 0 else "disadvantage"
+            return f"rolled {' and '.join(str(r) for r in self.rolls)} with {mode}, kept {self.roll}"
+        return f"rolled {self.roll}"
 
     @property
     def outcome(self) -> str:

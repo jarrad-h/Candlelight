@@ -705,7 +705,7 @@
         "description": {
           "id": "varga_desc",
           "text": "A gaunt woman in a stained medical coat, holding a scalpel like she means it.",
-          "visibility": "known"
+          "visibility": "discoverable"
         },
         "motive": {
           "id": "varga_motive",

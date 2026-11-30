@@ -290,3 +290,13 @@ def test_intent_scene_hides_undiscovered_exits(h):
     world = World(gs.world.system, ModuleGraph.model_validate(raw))
     scene = json.loads(intent_packet(world, gs.state, "crawl"))["scene"]
     assert [x["to"] for x in scene["exits"]] == ["hab_corridor"]
+
+
+def test_choices_after_a_move_fit_the_new_place(h):
+    gs = h.new_session("derelict_station", seed=3)
+    create_character(h, gs)
+    run(h.take_turn(gs, PlayerInput(kind="start")))
+    run(h.take_turn(gs, text("go to the habitation corridor")))
+    run(h.take_turn(gs, text("go to the medical bay")))
+    labels = [c.label for c in gs.state.choices]
+    assert gs.state.node == "med_bay" and labels == ["Search the area", "Go to Back to the corridor"], labels

@@ -15,6 +15,7 @@ from typing import Annotated, Literal
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, ValidationError
 
 from candlelight.engine.game import enter_node, exit_open, present_npcs, reveal, settle
+from candlelight.engine.mechanics import check_label
 from candlelight.engine.state import Choice, Event, GameState, PendingCheck
 from candlelight.engine.world import World
 
@@ -227,7 +228,9 @@ def apply_beats(
                 state.pending_check = PendingCheck(
                     resolution=world.default_resolution,
                     target=b.target,
-                    target_label=world.label(b.target) + (f" + {world.skills[b.skill].name}" if b.skill else ""),
+                    target_label=check_label(
+                        world, state.character, world.default_resolution, b.target, b.skill or None, b.advantage
+                    ),
                     skill=b.skill or None,
                     advantage=b.advantage,
                     reason=b.reason,

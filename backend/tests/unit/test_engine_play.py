@@ -130,7 +130,8 @@ def test_request_check_adds_roll_choice_and_ruling_is_precedent(world):
         ],
     )
     assert [o.ok for o in out] == [True, True, True, False]
-    assert state.choices[0].kind == "roll" and state.choices[0].label == "Roll Wits + Rigging"
+    wits = state.character.stats["wits"]
+    assert state.choices[0].kind == "roll" and state.choices[0].label == f"Roll Wits {wits} + Rigging 0 (untrained)"
     assert state.ledger[-1].kind == "precedent" and state.ledger[-1].topic == "docking fees"
 
 
@@ -193,3 +194,15 @@ def test_dial_policy():
     assert resolve_dial("balanced", "crunchy", "story", {"balanced", "crunchy", "story"}) == "story"
     assert resolve_dial("balanced", "crunchy", None, {"balanced", "crunchy"}) == "crunchy"
     assert resolve_dial("balanced", None, "nope", {"balanced"}) == "balanced"
+
+
+def test_check_text_shows_bonus_target_and_both_advantage_rolls(world):
+    from candlelight.engine.game import player_check
+
+    state = created(world)  # salvager: Scavenging +10
+    grit = state.character.stats["grit"]
+    state, result, events = player_check(world, state, "stats.grit", skill="scavenging", advantage=1)
+    text = events[0].text
+    assert text.startswith(f"Grit {grit} + Scavenging 10 = {grit + 10}, with advantage: rolled ")
+    assert " and " in text and f"kept {result.roll}" in text and len(result.rolls) == 2
+    assert result.base == grit and result.bonus == 10

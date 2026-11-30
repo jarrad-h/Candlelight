@@ -216,7 +216,13 @@ def force_roll(ctx: DebugContext, session: str, *values: str) -> str:
 
 @command("packet", "packet <session>", "the last scene packet sent to the Narrator (D4)")
 def last_packet(ctx: DebugContext, session: str) -> str:
-    return _gs(ctx, session).last.packet or "No turn yet in this run."
+    packet = _gs(ctx, session).last.packet
+    if not packet:
+        return "No turn yet in this run."
+    try:  # sent compact to save tokens; shown readable here
+        return json.dumps(json.loads(packet), ensure_ascii=False, indent=1)
+    except json.JSONDecodeError:
+        return packet
 
 
 @command("prompt", "prompt <session>", "the Narrator's full system prompt (cached prefix) for the last turn (D4)")

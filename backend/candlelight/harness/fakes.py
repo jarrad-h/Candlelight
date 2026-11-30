@@ -100,7 +100,8 @@ def fake_narrator(call: ResolvedCall) -> dict | None:
     else:
         lines.append(f"[fake] You try: {text_in}." + (f" ({mech})" if mech else ""))
         if not failed:
-            hidden = [c for c in p.get("clues_here", []) if not c["found"]]
+            unnoticed = [n["description"] for n in p.get("npcs_here", []) if not n.get("noticed")]
+            hidden = unnoticed + [c for c in p.get("clues_here", []) if not c["found"]]
             hidden_details = [
                 d for d in loc.get("details", []) if d.get("visibility") == "discoverable" and not d.get("revealed")
             ]
@@ -132,7 +133,12 @@ def fake_narrator(call: ResolvedCall) -> dict | None:
         else:
             lines.append("It doesn't go your way.")
     exits = [x for x in loc.get("exits", []) if x.get("discovered")]  # never name an undiscovered way
-    choices = ["Search the area"] + [f"Go to {x['name']}" for x in exits][:3]
+    moved = next((b["node"] for b in beats if b["type"] == "move_to"), None)
+    if moved:  # choices for the place being entered, from the exit's destination
+        dest = next(x["destination"] for x in loc.get("exits", []) if x["to"] == moved)
+        choices = ["Search the area"] + [f"Go to {name}" for name in dest["exits"]][:3]
+    else:
+        choices = ["Search the area"] + [f"Go to {x['name']}" for x in exits][:3]
     beats.append({"type": "offer_choices", "choices": choices})
     return {"text": " ".join(lines), "beats": beats}
 

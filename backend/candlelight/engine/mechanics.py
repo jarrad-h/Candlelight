@@ -98,7 +98,35 @@ def check(
     character has adds its bonus as ``input.bonus``."""
     lookup = sheet_lookup(world, sheet, extra=extra)
     bonus = world.skills[skill].bonus if skill and skill in sheet.skills and skill in world.skills else 0
-    return resolve_check(rng, world.resolutions[resolution], evaluate_int(target, lookup), bonus, advantage, lookup)
+    base = evaluate_int(target, lookup)
+    result = resolve_check(rng, world.resolutions[resolution], base, bonus, advantage, lookup)
+    return result.model_copy(update={"base": base, "bonus": bonus})
+
+
+def check_label(
+    world: World, sheet: CharacterSheet, resolution: str, target: str, skill: str | None = None, advantage: int = 0
+) -> str:
+    """What the player is rolling against, with the numbers: 'Wits 33 + Rigging 10 = 43, with
+    advantage'. An untrained skill is named with +0."""
+    lookup = sheet_lookup(world, sheet)
+    base = evaluate_int(target, lookup)
+    text = f"{world.label(target)} {base}"
+    bonus = 0
+    if skill and skill in world.skills:
+        trained = skill in sheet.skills
+        bonus = world.skills[skill].bonus if trained else 0
+        text += f" + {world.skills[skill].name} {bonus}" + ("" if trained else " (untrained)")
+    res = world.resolutions[resolution]
+
+    def names(path: tuple[str, ...]) -> float:
+        return {("input", "target"): base, ("input", "bonus"): bonus}.get(path, lookup(path))
+
+    final = evaluate_int(res.target, names)
+    if final != base:
+        text += f" = {final}"
+    if advantage:
+        text += ", with advantage" if advantage > 0 else ", with disadvantage"
+    return text
 
 
 def run_steps(
@@ -143,7 +171,7 @@ def run_steps(
                 events.append(
                     Event(
                         kind="check",
-                        text=f"{res.name} vs {result.target}: {result.roll}, {result.outcome}",
+                        text=f"{res.name} vs {result.target}: {result.roll_text()}, {result.outcome}",
                         data=result.model_dump(),
                     )
                 )

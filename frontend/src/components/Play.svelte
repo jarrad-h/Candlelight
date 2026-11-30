@@ -121,9 +121,17 @@
     {#if view.node}
       <section class="panel">
         <h3>{view.node.name}</h3>
-        {#if view.node.npcs.length}
-          <p>{#each view.node.npcs as n, i (n.id)}{i ? ', ' : ''}<strong>{n.name}</strong> <span class="muted">({n.attitude})</span>{/each}</p>
+        {#if view.node.description}<p class="room">{view.node.description}</p>{/if}
+        {#if view.node.details.length}
+          <ul class="details">{#each view.node.details as d (d.id)}<li>{d.text}</li>{/each}</ul>
         {/if}
+        {#if view.node.npcs.length}
+          <h4>Here</h4>
+          <ul>
+            {#each view.node.npcs as n (n.id)}<li><strong>{n.name}</strong> <span class="muted">({n.attitude})</span></li>{/each}
+          </ul>
+        {/if}
+        <h4>Ways out</h4>
         <ul class="exits">
           {#each view.node.exits as x (x.to)}<li class:locked={!x.open}>{x.name}{!x.open && x.locked_text ? ` — ${x.locked_text}` : ''}</li>{/each}
         </ul>
@@ -165,6 +173,9 @@
   form input { flex: 1; }
   .side { display: flex; flex-direction: column; gap: 0.75rem; }
   .exits { padding-left: 1.2rem; margin: 0; }
+  .room { margin: 0 0 0.5rem; font-size: 0.9rem; }
+  .details { font-size: 0.85rem; color: var(--muted); margin-bottom: 0.5rem; }
+  h4 { margin: 0.5rem 0 0.2rem; font-size: 0.8rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; }
   .locked { color: var(--muted); }
   .ending h2 { color: var(--accent); }
   ul { padding-left: 1.2rem; margin: 0; }

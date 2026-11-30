@@ -15,7 +15,7 @@ import re
 from dataclasses import dataclass
 
 from candlelight.data.module_graph import Fact
-from candlelight.engine.game import exit_known, exit_open, present_npcs
+from candlelight.engine.game import exit_known, exit_open, noticed_npcs, present_npcs
 from candlelight.engine.mechanics import resource_max
 from candlelight.engine.state import Event, GameState, LedgerEntry
 from candlelight.engine.world import World
@@ -109,7 +109,7 @@ def intent_packet(world: World, state: GameState, text: str) -> str:
             for x in node.exits
             if exit_known(state, x)  # E9: the small model's clarifying question reaches the player
         ],
-        "npcs_here": [{"id": n, "name": world.npcs[n].name} for n in present_npcs(world, state)],
+        "npcs_here": [{"id": n, "name": world.npcs[n].name} for n in noticed_npcs(world, state)],
         "items": [i.id for i in state.character.items],
         "intents": [a.intent for a in world.system.action_map],
     }
@@ -166,6 +166,12 @@ def scene_packet(
                 "discovered": exit_known(state, x),
                 "open": exit_open(world, state, node.id, x.to)[0],
                 "locked_text": x.locked_text,
+                # So a move can be narrated as an arrival, with choices that fit the new place.
+                "destination": {
+                    "name": world.nodes[x.to].name,
+                    "description": world.nodes[x.to].description.text,
+                    "exits": [y.name for y in world.nodes[x.to].exits if exit_known(state, y)],
+                },
             }
             for x in node.exits
         ],
@@ -177,6 +183,7 @@ def scene_packet(
         "gm_notes": node.gm_notes,
     }
     npcs = []
+    noticed = set(noticed_npcs(world, state))
     for n in here:
         npc = world.npcs[n]
         npcs.append(
@@ -184,7 +191,8 @@ def scene_packet(
                 "id": npc.id,
                 "name": npc.name,
                 "attitude": state.npcs[n].attitude,
-                "description": npc.description.text,
+                "description": _fact(npc.description, state),
+                "noticed": n in noticed,
                 "motive": npc.motive.text,
                 "voice": npc.voice.text,
                 "secrets": [_fact(f, state) for f in npc.secrets],
@@ -227,7 +235,7 @@ def scene_packet(
     dropped: list[str] = []
 
     def size() -> int:
-        return estimate_text_tokens(json.dumps(packet, ensure_ascii=False, indent=1), chars_per_token)
+        return estimate_text_tokens(json.dumps(packet, ensure_ascii=False, separators=(",", ":")), chars_per_token)
 
     # Cut lowest priority first: older ledger facts, then precedents, then older recent turns.
     while size() > budget_tokens and packet["ledger"]:
@@ -237,7 +245,7 @@ def scene_packet(
     while size() > budget_tokens and len(packet["recent_turns"]) > 1:
         packet["recent_turns"].pop(0)
         dropped.append("recent turn")
-    text = json.dumps(packet, ensure_ascii=False, indent=1)
+    text = json.dumps(packet, ensure_ascii=False, separators=(",", ":"))
     return Packet(text=text, tokens=size(), dropped=dropped, ranked_by_lorekeeper=bool(keep_seqs))
 
 
