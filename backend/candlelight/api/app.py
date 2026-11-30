@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -30,6 +31,9 @@ from candlelight.harness.turn import GameSession, HarnessError, PlayerInput, Tur
 from candlelight.llm.client import backend_name
 from candlelight.runtime import Runtime, build_runtime, debug_enabled
 from candlelight.store.sessions import StoreError
+
+log = logging.getLogger("candlelight.api")
+PLAY_KINDS = ("start", "text", "choice", "roll", "clarify")
 
 
 class NewSession(BaseModel):
@@ -53,6 +57,11 @@ def create_app(runtime: Runtime | None = None, debug: bool | None = None) -> Fas
     state: dict[str, Any] = {"rt": runtime}
     locks: dict[str, asyncio.Lock] = {}
     background: set[asyncio.Task] = set()  # keeps post-turn work alive after the stream closes
+
+    def _finished(task: asyncio.Task) -> None:
+        background.discard(task)
+        if not task.cancelled() and task.exception() is not None:
+            log.error("turn task failed", exc_info=task.exception())
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
@@ -131,7 +140,7 @@ def create_app(runtime: Runtime | None = None, debug: bool | None = None) -> Fas
 
     @app.post("/api/sessions/{sid}/turn")
     async def turn(sid: str, body: PlayerInput) -> StreamingResponse:
-        gs = session(sid)
+        session(sid)  # 404 before the stream starts
         harness = rt().harness
         queue: asyncio.Queue[tuple[str, dict] | None] = asyncio.Queue()
 
@@ -145,6 +154,7 @@ def create_app(runtime: Runtime | None = None, debug: bool | None = None) -> Fas
 
         async def work() -> None:
             async with lock(sid):
+                gs = session(sid)  # under the lock: a load that ran first is seen here
                 try:
                     result: TurnResult = await harness.take_turn(gs, body, emit)
                 except HarnessError as e:
@@ -156,12 +166,15 @@ def create_app(runtime: Runtime | None = None, debug: bool | None = None) -> Fas
                     await queue.put(None)
                     raise
                 await queue.put(None)  # the player has the turn; the Scribe runs after
-                await harness.post_turn(gs, result)
+                try:
+                    await harness.post_turn(gs, result)
+                except Exception:
+                    log.exception("post-turn agents failed for session %s", sid)
 
         async def stream() -> AsyncIterator[str]:
             task = asyncio.create_task(work())
             background.add(task)
-            task.add_done_callback(background.discard)
+            task.add_done_callback(_finished)
             while (item := await queue.get()) is not None:
                 kind, data = item
                 yield f"event: {kind}\ndata: {json.dumps(data, ensure_ascii=False)}\n\n"
@@ -176,7 +189,7 @@ def create_app(runtime: Runtime | None = None, debug: bool | None = None) -> Fas
         session(sid)
         out = []
         for t in rt().harness.store.turns(sid):
-            if t["kind"] == "creation":
+            if t["kind"] not in PLAY_KINDS:
                 continue
             events = player_events([_event(e) for e in t["output"].get("events", [])])
             out.append(
@@ -238,6 +251,8 @@ def create_app(runtime: Runtime | None = None, debug: bool | None = None) -> Fas
 
         @app.get("/{path:path}")
         def spa(path: str, request: Request) -> FileResponse:
+            if path == "api" or path.startswith("api/"):
+                raise HTTPException(404, "not found")
             target = (dist / path).resolve()
             if path and target.is_file() and dist.resolve() in target.parents:
                 return FileResponse(target)

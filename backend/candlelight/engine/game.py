@@ -63,6 +63,14 @@ def present_npcs(world: World, state: GameState) -> list[str]:
     return [i for i, n in state.npcs.items() if n.alive and n.node == state.node]
 
 
+def exit_known(state: GameState, x) -> bool:
+    """Whether the player knows this way exists: known exits always; discoverable ones once the
+    destination is at least known; gm_only never (E9)."""
+    if x.visibility == "known":
+        return True
+    return x.visibility == "discoverable" and state.knowledge.get(x.to, "unknown") not in ("unknown", "rumoured")
+
+
 def exit_open(world: World, state: GameState, frm: str, to: str) -> tuple[bool, str]:
     """(usable, reason). Discoverable exits are usable once the destination is at least known."""
     node = world.nodes[frm]
@@ -160,6 +168,9 @@ def reveal(world: World, state: GameState, target: str, events: list[Event], sou
     """Reveal a fact or clue (no validation here: callers check visibility and location)."""
     clue = world.clues.get(target) or world.clue_by_fact.get(target)
     fact = clue.fact if clue else world.facts[target]
+    if fact.visibility == "gm_only":  # E9 second guard: the module check rejects this ahead of play
+        events.append(Event(kind="error", text=f"refused to reveal gm_only fact {fact.id}", data={"gm": True}))
+        return
     if fact.id not in state.revealed:
         state.revealed.append(fact.id)
         state.log("reveal", fact.text, refs=[fact.id], topic=source)

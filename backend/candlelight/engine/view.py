@@ -12,7 +12,7 @@ from pydantic import BaseModel, Field
 
 from candlelight.data.module_graph import Fact
 from candlelight.engine.creation import current_step
-from candlelight.engine.game import exit_open, present_npcs
+from candlelight.engine.game import exit_known, exit_open, present_npcs
 from candlelight.engine.mechanics import resource_max
 from candlelight.engine.state import Choice, Event, GameState
 from candlelight.engine.world import World
@@ -181,9 +181,7 @@ def player_view(world: World, state: GameState) -> PlayerView:
         node = world.nodes[state.node]
         exits = []
         for x in node.exits:
-            if x.visibility == "gm_only":
-                continue
-            if x.visibility == "discoverable" and state.knowledge.get(x.to, "unknown") in ("unknown", "rumoured"):
+            if not exit_known(state, x):
                 continue
             ok, _ = exit_open(world, state, node.id, x.to)
             exits.append(VisibleExit(to=x.to, name=x.name, open=ok, locked_text="" if ok else x.locked_text))

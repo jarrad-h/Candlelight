@@ -55,7 +55,7 @@
         "text": {
           "id": "e_text",
           "text": "End.",
-          "visibility": "gm_only"
+          "visibility": "discoverable"
         }
       }
     ]

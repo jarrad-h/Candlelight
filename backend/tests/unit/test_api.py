@@ -24,6 +24,7 @@ def sse(body: str) -> list[tuple[str, dict]]:
 def client(tmp_path):
     rt = build_runtime(var=tmp_path / "var", library=tmp_path / "library", backend="fake")
     with TestClient(create_app(rt, debug=False)) as c:
+        c.rt = rt  # type: ignore[attr-defined]
         yield c
 
 
@@ -88,8 +89,14 @@ def test_full_session_over_http_never_leaks(client):
     r = client.post(f"/api/sessions/{sid}/turn", json={"kind": "text", "text": "look"})
     assert sse(r.text)[-1][0] == "error"
     bodies.append(client.get(f"/api/sessions/{sid}").text)
+    log = client.get(f"/api/sessions/{sid}/log")
+    assert log.status_code == 200 and len(log.json()) == len(inputs)  # the refused turn after the ending is not logged
+    bodies.append(log.text)
     blob = "\n".join(bodies)
-    for text in hidden_texts():
+    revealed = set(client.rt.harness.get(sid).state.revealed)
+    world = make_world()
+    unrevealed = [f.text for fid, f in world.facts.items() if f.visibility == "discoverable" and fid not in revealed]
+    for text in hidden_texts() + unrevealed:
         assert text not in blob, f"leaked: {text[:60]}"
     for key in ('"rng_state"', '"ledger"', '"flags"', '"gm"', '"beats"', '"motive"'):
         assert key not in blob
@@ -108,6 +115,7 @@ def test_saves_and_resume(client):
 
 def test_debug_routes_absent_without_debug(client):
     assert client.post("/api/debug/command", json={"command": "help"}).status_code in (404, 405)
+    assert client.get("/api/debug/commands").status_code == 404
 
 
 def test_debug_routes_with_debug(tmp_path):

@@ -227,3 +227,63 @@ def test_creation_flavour_and_resume_from_auto_save(h, tmp_path):
     h.open.clear()
     again = h.get(gs.id)  # S3: resume from the latest auto save
     assert again.state == gs.state and again.state.node == "hab_corridor"
+
+
+def test_load_abandons_the_later_line_and_replay_follows_the_active_one(h):
+    gs = h.new_session("derelict_station", seed=8)
+    create_character(h, gs)
+    run(h.take_turn(gs, PlayerInput(kind="start")))
+    h.save(gs, "dock")
+    run(h.take_turn(gs, text("go to the habitation corridor")))
+    run(h.take_turn(gs, text("go to the medical bay")))
+    gs = h.load(gs.id, "dock")
+    assert gs.state.node == "docking_ring"
+    recent = h._recent(gs.id, 10)
+    assert not any("medical" in r["player"] or "corridor" in r["player"] for r in recent)
+    run(h.take_turn(gs, text("search the docking ring")))
+    h.save(gs, "searched")
+    run(h.take_turn(gs, text("go to the habitation corridor")))
+    report = run(replay(h, gs.id, "dock"))
+    assert report.identical and report.turns == 2, report
+    assert run(replay(h, gs.id, "searched")).identical
+
+
+def test_replay_reapplies_debug_edits_and_skips_failed_turns(h):
+    from candlelight.debug.commands import DebugContext, run_command
+
+    gs = h.new_session("derelict_station", seed=9)
+    create_character(h, gs)
+    h.save(gs, "made")
+    run(h.take_turn(gs, PlayerInput(kind="start")))
+    ctx = DebugContext(h.data, h.client.cost_log, h.library, h)
+    run_command(ctx, "force-roll", gs.id, "97")
+    run_command(ctx, "jump", gs.id, "hab_corridor")
+    real_stream = h.client.stream
+
+    async def broken(*a, **k):
+        raise RuntimeError("stream dropped")
+
+    h.client.stream = broken  # the Intent Parser answers, then the Narrator call fails
+    with pytest.raises(RuntimeError):
+        run(h.take_turn(gs, text("force the bulkhead open")))
+    h.client.stream = real_stream
+    gs = h.get(gs.id)
+    run(h.take_turn(gs, text("force the bulkhead open")))
+    report = run(replay(h, gs.id, "made"))
+    assert report.identical, report
+    with pytest.raises(HarnessError, match="named save"):
+        run(replay(h, gs.id, "auto"))
+
+
+def test_intent_scene_hides_undiscovered_exits(h):
+    from candlelight.data.module_graph import ModuleGraph
+    from candlelight.engine.world import World
+    from candlelight.harness.packet import intent_packet
+
+    gs = h.new_session("derelict_station", seed=3)
+    create_character(h, gs)
+    raw = gs.world.graph.model_dump()
+    raw["nodes"][0]["exits"].append({"to": "reactor_deck", "name": "Crawlspace", "visibility": "discoverable"})
+    world = World(gs.world.system, ModuleGraph.model_validate(raw))
+    scene = json.loads(intent_packet(world, gs.state, "crawl"))["scene"]
+    assert [x["to"] for x in scene["exits"]] == ["hab_corridor"]

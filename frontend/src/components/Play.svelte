@@ -6,9 +6,8 @@
   import Sheet from './Sheet.svelte';
 
   // V1: streamed narration, choice buttons plus free text, roll results, character sheet.
-  let { sessionId, view, started, onchange, onstarted }: {
-    sessionId: string; view: PlayerView; started: boolean;
-    onchange: (v: PlayerView) => void; onstarted: () => void;
+  let { sessionId, view, onchange }: {
+    sessionId: string; view: PlayerView; onchange: (v: PlayerView) => void;
   } = $props();
 
   let log = $state<LogEntry[]>([]);
@@ -70,8 +69,7 @@
     } catch {
       /* no history */
     }
-    if (!started && view.turn === 0) {
-      onstarted();
+    if (view.turn === 0 && !log.length) {  // the opening scene, also after a reload before it ran
       await send({ kind: 'start' }, '');
     }
     scroll();

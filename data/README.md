@@ -38,6 +38,10 @@ Fields marked **required** have no default. Tables are filled in by the mileston
 | `lorekeeper_min_candidates` | When the packet is over budget and at least this many ledger entries compete, the Lorekeeper ranks them (H6) | `8` |
 | `scribe_max_facts` | Most new ledger facts the Scribe adds per turn (H8) | `5` |
 | `creation_guide` | Ask the Creation Guide for a flavour line per creation step (N9) | `true` |
+| `player_input_max_chars` | Longest free-text action the player may send (H4) | `500` |
+| `scribe_max_journal` | Most journal entries the Scribe adds per turn (H8) | `3` |
+| `scribe_max_entities` | Most entity notes the Scribe adds per turn (H8) | `5` |
+| `packet_precedents` | Most precedents in a Narrator packet, matching ones first (N5) | `5` |
 | `rules_index_hits` | Rules-index passages given to the Rules Clerk, when the system has an index (H5) | `3` |
 
 ## `tiers/` — model tier mapping (H1)
@@ -146,7 +150,7 @@ Hand-written in `data/scenarios/` (m2) and written by the module Codex to `libra
 - **NPCs:** `node` (start location), `description`, `motive`, `voice` and `secrets` facts, optional `stats` (`values` by stat/save ID, `health`, `fields`), `start_attitude` (one of `attitudes`, default `hostile, wary, neutral, friendly, allied`).
 - **Clues:** a discoverable `fact`, `points_to` a conclusion, found at a `node` and/or from an `npc`, `how` for the Narrator. **Conclusions:** `text`, default `gm_only`.
 - **Flags:** `description`, `narrator_sets` (whether a `set_flag` beat may set it; default `true`), `initial` (default `false`).
-- **Triggers:** `when` expression, `effects` (`set_flag`, `reveal`, `move_npc`, `note`), `once` (default `true`). **Endings:** `when` expression and a `text` fact (make it `discoverable`: the engine reveals it when the ending is reached); the first ending whose condition holds, in file order, ends the session.
+- **Triggers:** `when` expression, `effects` (`set_flag`, `reveal` (a discoverable fact or a clue; `gm_only` is rejected), `move_npc`, `note`), `once` (default `true`). **Endings:** `when` expression and a `text` fact (must not be `gm_only`: the engine reveals it when the ending is reached); the first ending whose condition holds, in file order, ends the session.
 - **Expressions** (`when`, `requires`, inputs): the system expression language with module names `flags.<id>`, `clues.<id>`, `visited.<node>`, `at.<node>`, `facts.<id>`, `npcs.<id>` (1 while alive and here) plus `stats`, `saves`, `resources`, `conditions`, `skills`.
 - `crunch_override` (optional) replaces the system's crunch default for this module (E7).
 

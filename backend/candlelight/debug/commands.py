@@ -176,9 +176,10 @@ def _gs(ctx: DebugContext, session: str) -> GameSession:
         raise DebugCommandError(str(e)) from e
 
 
-def _persist(ctx: DebugContext, gs: GameSession) -> None:
+def _persist(ctx: DebugContext, gs: GameSession, command: str) -> None:
+    """Debug edits are logged as turns, so a replay re-applies them (S2)."""
     assert ctx.harness is not None
-    ctx.harness.autosave(gs)
+    ctx.harness.log_debug(gs, command)
 
 
 @command("sessions", "sessions", "list play sessions, newest first")
@@ -196,7 +197,7 @@ def set_seed(ctx: DebugContext, session: str, n: str) -> str:
         gs.state.rng_state = seed_state(int(n))
     except ValueError as e:
         raise DebugCommandError("the seed is a whole number") from e
-    _persist(ctx, gs)
+    _persist(ctx, gs, f"seed {n}")
     return f"Seed set to {int(n)}."
 
 
@@ -209,7 +210,7 @@ def force_roll(ctx: DebugContext, session: str, *values: str) -> str:
         gs.state.forced_rolls += [int(v) for v in values]
     except ValueError as e:
         raise DebugCommandError("roll values are whole numbers") from e
-    _persist(ctx, gs)
+    _persist(ctx, gs, "force-roll " + " ".join(values))
     return f"Next rolls: {gs.state.forced_rolls}"
 
 
@@ -261,7 +262,7 @@ def jump(ctx: DebugContext, session: str, node: str) -> str:
     if gs.state.creation is not None:
         raise DebugCommandError("finish character creation first")
     gs.state, events = enter_node(gs.world, gs.state, node)
-    _persist(ctx, gs)
+    _persist(ctx, gs, f"jump {node}")
     return f"Now at {node}." + "".join(f"\n  {e.kind}: {e.text}" for e in events)
 
 
@@ -280,7 +281,7 @@ def flag(ctx: DebugContext, session: str, name: str, value: str = "true") -> str
     gs.state.flags[name] = parsed
     events: list = []
     settle(gs.world, gs.state, events)
-    _persist(ctx, gs)
+    _persist(ctx, gs, f"flag {name} {value}")
     return f"{name} = {parsed!r}" + "".join(f"\n  {e.kind}: {e.text}" for e in events)
 
 
@@ -313,13 +314,22 @@ def saves(ctx: DebugContext, session: str) -> str:
     return "\n".join(f"{s.name:<24} turn {s.turn}" for s in ctx.harness.store.saves(session)) or "No saves."
 
 
-@command("replay", "replay <session> [save]", "re-run turns from a save with the logged responses (S2)")
-async def replay_cmd(ctx: DebugContext, session: str, save_name: str = AUTO) -> str:
+@command(
+    "replay",
+    "replay <session> [save]",
+    "re-run turns since a named save (default: the newest) with the logged responses (S2)",
+)
+async def replay_cmd(ctx: DebugContext, session: str, save_name: str | None = None) -> str:
     _gs(ctx, session)
     assert ctx.harness is not None
+    if save_name is None:
+        named = [s for s in ctx.harness.store.saves(session) if s.name != AUTO]
+        if not named:
+            raise DebugCommandError("no named save to replay from; make one with `save <session> <name>`")
+        save_name = named[0].name
     try:
         r = await replay(ctx.harness, session, save_name)
-    except StoreError as e:
+    except (StoreError, HarnessError) as e:
         raise DebugCommandError(str(e)) from e
     if r.identical:
         return f"Replayed {r.turns} turns from '{save_name}': identical."

@@ -15,7 +15,7 @@ import re
 from dataclasses import dataclass
 
 from candlelight.data.module_graph import Fact
-from candlelight.engine.game import exit_open, present_npcs
+from candlelight.engine.game import exit_known, exit_open, present_npcs
 from candlelight.engine.mechanics import resource_max
 from candlelight.engine.state import Event, GameState, LedgerEntry
 from candlelight.engine.world import World
@@ -107,7 +107,7 @@ def intent_packet(world: World, state: GameState, text: str) -> str:
         "exits": [
             {"to": x.to, "name": x.name, "destination": world.nodes[x.to].name}
             for x in node.exits
-            if x.visibility != "gm_only"
+            if exit_known(state, x)  # E9: the small model's clarifying question reaches the player
         ],
         "npcs_here": [{"id": n, "name": world.npcs[n].name} for n in present_npcs(world, state)],
         "items": [i.id for i in state.character.items],
@@ -145,6 +145,7 @@ def scene_packet(
     budget_tokens: int,
     chars_per_token: float,
     max_ledger: int,
+    max_precedents: int = 5,
     keep_seqs: list[int] | None = None,
 ) -> Packet:
     """The Narrator's per-turn content (H6). ``keep_seqs`` (from the Lorekeeper) orders which
@@ -162,6 +163,7 @@ def scene_packet(
                 "to": x.to,
                 "name": x.name,
                 "visibility": x.visibility,
+                "discovered": exit_known(state, x),
                 "open": exit_open(world, state, node.id, x.to)[0],
                 "locked_text": x.locked_text,
             }
@@ -213,7 +215,7 @@ def scene_packet(
         "pending_check": state.pending_check.model_dump() if state.pending_check else None,
         "ending": state.ending,
     }
-    precedents = relevant_precedents(state, words)
+    precedents = relevant_precedents(state, words, max_precedents)
     facts = [e for e in reversed(state.ledger) if e.kind not in ("precedent", "ruling")][:max_ledger]
     if keep_seqs:
         rank = {s: i for i, s in enumerate(keep_seqs)}
@@ -225,7 +227,7 @@ def scene_packet(
     dropped: list[str] = []
 
     def size() -> int:
-        return estimate_text_tokens(json.dumps(packet, ensure_ascii=False), chars_per_token)
+        return estimate_text_tokens(json.dumps(packet, ensure_ascii=False, indent=1), chars_per_token)
 
     # Cut lowest priority first: older ledger facts, then precedents, then older recent turns.
     while size() > budget_tokens and packet["ledger"]:

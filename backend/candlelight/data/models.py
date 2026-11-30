@@ -44,6 +44,10 @@ class GameSettings(BaseModel):
     lorekeeper_min_candidates: int = Field(8, ge=1, description="Lorekeeper ranks only from this many candidates (H6)")
     scribe_max_facts: int = Field(5, ge=0, description="Most new ledger facts the Scribe may add per turn (H8)")
     creation_guide: bool = Field(True, description="Ask the Creation Guide for flavour per step (N9)")
+    player_input_max_chars: int = Field(500, ge=20, description="Longest free-text action accepted (H4)")
+    scribe_max_journal: int = Field(3, ge=0, description="Most journal entries the Scribe adds per turn (H8)")
+    scribe_max_entities: int = Field(5, ge=0, description="Most entity notes the Scribe adds per turn (H8)")
+    packet_precedents: int = Field(5, ge=0, description="Most precedents in a Narrator packet (N5)")
     rules_index_hits: int = Field(3, ge=0, description="Rules-index passages given to the Rules Clerk (H5)")
 
     @model_validator(mode="after")

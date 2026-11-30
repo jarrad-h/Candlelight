@@ -181,3 +181,20 @@ def test_graph_errors_name_the_problem(world):
         "start_attitude 'giddy'",
     ):
         assert expected in text, (expected, text)
+
+
+def test_gm_only_reveals_and_ending_texts_are_rejected(world):
+    raw = json.loads(json.dumps(RAW["module"]))
+    raw["triggers"][0]["effects"].append({"op": "reveal", "target": "varga_motive"})
+    raw["endings"][0]["text"]["visibility"] = "gm_only"
+    text = "\n".join(check_module_graph(ModuleGraph.model_validate(raw), world.system))
+    assert "can't reveal gm_only fact 'varga_motive'" in text and "endings.lost: text is gm_only" in text
+
+
+def test_reveal_refuses_gm_only_as_second_guard(world):
+    from candlelight.engine.game import new_game, reveal
+
+    state = new_game(world, 1, "balanced")
+    events = []
+    reveal(world, state, "varga_motive", events, source="trigger")
+    assert "varga_motive" not in state.revealed and events[0].data["gm"] is True

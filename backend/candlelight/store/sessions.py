@@ -2,8 +2,10 @@
 
 - ``sessions``: one row per play session (scenario, seed, dial, title).
 - ``saves``: named snapshots of the whole engine state (RNG state included); the ``auto`` save
-  is rewritten after every turn (S3), named saves are kept. Each save records how many model
-  responses existed when it was taken, so a replay knows where to start.
+  is rewritten after every turn (S3), named saves are kept. Each save records its lineage: the
+  turn-log and response-log rows that led to it. Loading a save marks exactly those rows active,
+  so turns played after it on an abandoned line drop out of the Narrator's recent turns, the
+  resumed story and replays (they stay in the file, inactive).
 - ``turns``: the player input and everything the turn produced (events, beats, narration).
 - ``responses``: every model response in the session, in order, keyed by agent and request
   hash, so ``replay`` serves exactly the same responses (S2).
@@ -38,6 +40,7 @@ CREATE TABLE IF NOT EXISTS saves (
     turn_seq INTEGER NOT NULL,
     created REAL NOT NULL,
     state TEXT NOT NULL,
+    lineage TEXT NOT NULL DEFAULT '{}',
     UNIQUE(session, name)
 );
 CREATE TABLE IF NOT EXISTS turns (
@@ -48,6 +51,7 @@ CREATE TABLE IF NOT EXISTS turns (
     input TEXT NOT NULL,
     output TEXT NOT NULL,
     created REAL NOT NULL,
+    active INTEGER NOT NULL DEFAULT 1,
     PRIMARY KEY (session, seq)
 );
 CREATE TABLE IF NOT EXISTS responses (
@@ -57,11 +61,17 @@ CREATE TABLE IF NOT EXISTS responses (
     request_hash TEXT NOT NULL,
     response TEXT NOT NULL,
     created REAL NOT NULL,
+    active INTEGER NOT NULL DEFAULT 1,
     PRIMARY KEY (session, seq)
 );
 """
 
 AUTO = "auto"
+MIGRATIONS = (
+    ("saves", "lineage", "TEXT NOT NULL DEFAULT '{}'"),
+    ("turns", "active", "INTEGER NOT NULL DEFAULT 1"),
+    ("responses", "active", "INTEGER NOT NULL DEFAULT 1"),
+)
 
 
 @dataclass(frozen=True)
@@ -95,6 +105,10 @@ class SessionStore:
         path.parent.mkdir(parents=True, exist_ok=True)
         with self._db() as db:
             db.executescript(SCHEMA)
+            for table, column, decl in MIGRATIONS:  # databases made before the column existed
+                cols = {r["name"] for r in db.execute(f"PRAGMA table_info({table})")}
+                if column not in cols:
+                    db.execute(f"ALTER TABLE {table} ADD COLUMN {column} {decl}")
 
     @contextmanager
     def _db(self) -> Iterator[sqlite3.Connection]:
@@ -139,18 +153,56 @@ class SessionStore:
         if not name or len(name) > 60:
             raise StoreError("a save name needs 1-60 characters")
         now = time.time()
-        rseq = self.response_count(session_id)
-        tseq = self.turn_count(session_id)
         with self._db() as db:
+            tseqs = [
+                r[0]
+                for r in db.execute(
+                    "SELECT seq FROM turns WHERE session = ? AND active = 1 ORDER BY seq", (session_id,)
+                )
+            ]
+            rseqs = [
+                r[0]
+                for r in db.execute(
+                    "SELECT seq FROM responses WHERE session = ? AND active = 1 ORDER BY seq", (session_id,)
+                )
+            ]
+            lineage = json.dumps({"turns": tseqs, "responses": rseqs})
+            rseq, tseq = (rseqs[-1] if rseqs else 0), (tseqs[-1] if tseqs else 0)
             db.execute(
-                "INSERT INTO saves (session, name, turn, response_seq, turn_seq, created, state) "
-                "VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT(session, name) DO UPDATE SET "
+                "INSERT INTO saves (session, name, turn, response_seq, turn_seq, created, state, lineage) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(session, name) DO UPDATE SET "
                 "turn = excluded.turn, response_seq = excluded.response_seq, turn_seq = excluded.turn_seq, "
-                "created = excluded.created, state = excluded.state",
-                (session_id, name, turn, rseq, tseq, now, state_json),
+                "created = excluded.created, state = excluded.state, lineage = excluded.lineage",
+                (session_id, name, turn, rseq, tseq, now, state_json, lineage),
             )
-        self.touch(session_id)
+            db.execute("UPDATE sessions SET updated = ? WHERE id = ?", (now, session_id))
         return SaveInfo(session_id, name, turn, rseq, tseq, now)
+
+    def lineage(self, session_id: str, name: str) -> tuple[set[int], set[int]]:
+        """(turn seqs, response seqs) that led to a save."""
+        with self._db() as db:
+            row = db.execute("SELECT lineage FROM saves WHERE session = ? AND name = ?", (session_id, name)).fetchone()
+        if row is None:
+            raise StoreError(f"no save '{name}' in session '{session_id}'")
+        data = json.loads(row["lineage"] or "{}")
+        return set(data.get("turns", [])), set(data.get("responses", []))
+
+    def activate_lineage(self, session_id: str, name: str) -> None:
+        """Loading a save: only the rows that led to it are active from now on."""
+        turns, responses = self.lineage(session_id, name)
+        with self._db() as db:
+            for table, keep in (("turns", turns), ("responses", responses)):
+                db.execute(f"UPDATE {table} SET active = 0 WHERE session = ?", (session_id,))
+                db.executemany(
+                    f"UPDATE {table} SET active = 1 WHERE session = ? AND seq = ?", [(session_id, k) for k in keep]
+                )
+
+    def deactivate_responses(self, session_id: str, seqs: list[int]) -> None:
+        """Responses of a turn that failed part-way: kept in the file, left out of replays."""
+        with self._db() as db:
+            db.executemany(
+                "UPDATE responses SET active = 0 WHERE session = ? AND seq = ?", [(session_id, k) for k in seqs]
+            )
 
     def load(self, session_id: str, name: str = AUTO) -> tuple[SaveInfo, str]:
         with self._db() as db:
@@ -160,6 +212,7 @@ class SessionStore:
         d = dict(row)
         state = d.pop("state")
         d.pop("id")
+        d.pop("lineage", None)
         return SaveInfo(**d), state
 
     def saves(self, session_id: str) -> list[SaveInfo]:
@@ -175,43 +228,58 @@ class SessionStore:
 
     def turn_count(self, session_id: str) -> int:
         with self._db() as db:
-            (n,) = db.execute("SELECT COUNT(*) FROM turns WHERE session = ?", (session_id,)).fetchone()
+            (n,) = db.execute("SELECT COUNT(*) FROM turns WHERE session = ? AND active = 1", (session_id,)).fetchone()
         return int(n)
 
     def log_turn(self, session_id: str, turn: int, kind: str, input_data: dict, output: dict) -> int:
         with self._db() as db:
             (n,) = db.execute("SELECT COALESCE(MAX(seq), 0) FROM turns WHERE session = ?", (session_id,)).fetchone()
             db.execute(
-                "INSERT INTO turns VALUES (?, ?, ?, ?, ?, ?, ?)",
+                "INSERT INTO turns (session, seq, turn, kind, input, output, created) VALUES (?, ?, ?, ?, ?, ?, ?)",
                 (session_id, n + 1, turn, kind, json.dumps(input_data), json.dumps(output), time.time()),
             )
         return n + 1
 
-    def turns(self, session_id: str, after_seq: int = 0) -> list[dict]:
+    def turns(self, session_id: str, after_seq: int = 0, last: int | None = None) -> list[dict]:
+        """Active turns (the current line of play), oldest first; ``last`` = only the newest n."""
         with self._db() as db:
-            rows = db.execute(
-                "SELECT * FROM turns WHERE session = ? AND seq > ? ORDER BY seq", (session_id, after_seq)
-            ).fetchall()
+            if last is not None:
+                rows = db.execute(
+                    "SELECT * FROM (SELECT * FROM turns WHERE session = ? AND seq > ? AND active = 1 "
+                    "ORDER BY seq DESC LIMIT ?) ORDER BY seq",
+                    (session_id, after_seq, last),
+                ).fetchall()
+            else:
+                rows = db.execute(
+                    "SELECT * FROM turns WHERE session = ? AND seq > ? AND active = 1 ORDER BY seq",
+                    (session_id, after_seq),
+                ).fetchall()
         return [{**dict(r), "input": json.loads(r["input"]), "output": json.loads(r["output"])} for r in rows]
 
     # --- model-response log (S1, S2) ---
 
     def response_count(self, session_id: str) -> int:
         with self._db() as db:
-            (n,) = db.execute("SELECT COUNT(*) FROM responses WHERE session = ?", (session_id,)).fetchone()
+            (n,) = db.execute(
+                "SELECT COUNT(*) FROM responses WHERE session = ? AND active = 1", (session_id,)
+            ).fetchone()
         return int(n)
 
-    def log_response(self, session_id: str, agent: str, request_hash: str, response: dict) -> None:
+    def log_response(self, session_id: str, agent: str, request_hash: str, response: dict) -> int:
         with self._db() as db:
             (n,) = db.execute("SELECT COALESCE(MAX(seq), 0) FROM responses WHERE session = ?", (session_id,)).fetchone()
             db.execute(
-                "INSERT INTO responses VALUES (?, ?, ?, ?, ?, ?)",
+                "INSERT INTO responses (session, seq, agent, request_hash, response, created) "
+                "VALUES (?, ?, ?, ?, ?, ?)",
                 (session_id, n + 1, agent, request_hash, json.dumps(response), time.time()),
             )
+        return n + 1
 
-    def responses(self, session_id: str, after_seq: int = 0) -> list[dict]:
+    def responses(self, session_id: str, after_seq: int = 0, exclude: set[int] | None = None) -> list[dict]:
+        """Active responses, oldest first, leaving out ``exclude`` (a save's lineage)."""
         with self._db() as db:
             rows = db.execute(
-                "SELECT * FROM responses WHERE session = ? AND seq > ? ORDER BY seq", (session_id, after_seq)
+                "SELECT * FROM responses WHERE session = ? AND seq > ? AND active = 1 ORDER BY seq",
+                (session_id, after_seq),
             ).fetchall()
-        return [{**dict(r), "response": json.loads(r["response"])} for r in rows]
+        return [{**dict(r), "response": json.loads(r["response"])} for r in rows if r["seq"] not in (exclude or ())]

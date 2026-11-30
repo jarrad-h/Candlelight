@@ -141,7 +141,7 @@ class ModelClient:
                 escalated=call.request.escalated,
                 cost_usd=cost,
                 ok=error is None,
-                note=error or "",
+                note=error or str(call.request.meta.get("cost_note", "")),
             )
         )
         return ModelResult(

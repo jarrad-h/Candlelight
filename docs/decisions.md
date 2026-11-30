@@ -125,6 +125,11 @@ Jarrad accepted all eleven proposed defaults for m2 (listed under milestone 2 in
 Why: one paid Codex run covers both the corrections' companion recompile and guidance; streaming prose with structured beats keeps latency low while the engine keeps authority; free fake play keeps iteration cheap.
 Rejected: corrections applied as input to the compiler (lost or re-paid on every recompile); a structured `{prose, beats}` JSON Narrator output (cannot stream prose cleanly); skipping the Warden's manual for m2 (the Narrator would run on a generic persona only); counting fake costs towards the cap (smoke runs would trip it).
 
+## 2026-11-30 — Saves carry their lineage; loading a save abandons the later line of play (S1-S3)
+Each save records which turn-log and model-response rows led to it. Loading a named save marks exactly those rows active; turns played after it on the old line stay in the file but drop out of the Narrator's recent turns, the resumed story and replays. Replays start from a named save, compare state after every row, and re-apply debug edits, which are logged as turns. A turn that fails part-way sets its logged responses aside.
+Why: found in the m2 code review: after a load, the Narrator was told about turns that never happened and replays diverged.
+Rejected: cutting the turn log on load (loses the abandoned line for debugging); a "load marker" row (breaks when loading a save taken on an abandoned line).
+
 <!-- Template:
 ## YYYY-MM-DD — <Decision in one line> (IDs)
 <What was decided, in a sentence or two.>

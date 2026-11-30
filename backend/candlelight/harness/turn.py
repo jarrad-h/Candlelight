@@ -47,7 +47,7 @@ from candlelight.store.cost_log import CostLog
 from candlelight.store.sessions import AUTO, SessionStore
 
 Emit = Callable[[str, dict], Awaitable[None]]
-MAX_INPUT_CHARS = 500
+SAVE_VERSION = 1  # GameState.version this build reads; bump with a migration when the shape changes
 
 
 async def _no_emit(kind: str, data: dict) -> None:
@@ -159,12 +159,27 @@ class Harness:
     def load(self, sid: str, save: str = AUTO) -> GameSession:
         info = self.store.session(sid)
         saved, raw = self.store.load(sid, save)
-        gs = self._session(sid, info.scenario, GameState.model_validate_json(raw))
+        state = GameState.model_validate_json(raw)
+        if state.version != SAVE_VERSION:
+            raise HarnessError(f"save '{save}' is format {state.version}; this build reads {SAVE_VERSION}")
+        gs = self._session(sid, info.scenario, state)
         if save == AUTO:
             self._saved_at[sid] = saved.created
-        else:
-            self.autosave(gs)  # loading a named save makes it the current state
+        else:  # loading a named save makes it the current state and its line of play the active one
+            self.store.activate_lineage(sid, save)
+            self.autosave(gs)
         return gs
+
+    def log_debug(self, gs: GameSession, command: str) -> None:
+        """A debug edit to the state (D3, D6), logged as a turn so a replay re-applies it (S2)."""
+        self.store.log_turn(
+            gs.id,
+            gs.state.turn,
+            "debug",
+            {"command": command},
+            {"state": gs.state.model_dump(mode="json"), "state_hash": state_hash(gs.state)},
+        )
+        self.autosave(gs)
 
     def save(self, gs: GameSession, name: str) -> None:
         self.store.save(gs.id, name, gs.state.turn, gs.state.model_dump_json())
@@ -221,6 +236,17 @@ class Harness:
     # --- the turn (H3) ---
 
     async def take_turn(self, gs: GameSession, inp: PlayerInput, emit: Emit = _no_emit) -> TurnResult:
+        """One turn. If it fails part-way, the responses it already logged are set aside so a
+        replay doesn't trip over them (S2)."""
+        before = self.store.response_count(gs.id)
+        try:
+            return await self._take_turn(gs, inp, emit)
+        except BaseException:
+            fresh = [r["seq"] for r in self.store.responses(gs.id)][before:]
+            self.store.deactivate_responses(gs.id, fresh)
+            raise
+
+    async def _take_turn(self, gs: GameSession, inp: PlayerInput, emit: Emit) -> TurnResult:
         world, defs = gs.world, self.defs
         game = defs.game
         if gs.state.creation is not None:
@@ -254,8 +280,8 @@ class Harness:
             text = inp.text.strip()
             if not text:
                 raise HarnessError("say what you do")
-            if len(text) > MAX_INPUT_CHARS:
-                raise HarnessError(f"keep it under {MAX_INPUT_CHARS} characters")
+            if len(text) > game.player_input_max_chars:
+                raise HarnessError(f"keep it under {game.player_input_max_chars} characters")
         if inp.kind in ("text", "choice"):
             state.choices = []
             state.pending_check = None
@@ -297,6 +323,7 @@ class Harness:
                 budget_tokens=budget,
                 chars_per_token=game.estimate_chars_per_token,
                 max_ledger=game.packet_ledger_facts,
+                max_precedents=game.packet_precedents,
             )
             packet = scene_packet(world, state, **kwargs)
             candidates = over_budget_candidates(state, game.packet_ledger_facts)
@@ -314,6 +341,7 @@ class Harness:
                 custom_id=f"nr-{turn}",
                 system_extra=gs.prefix,
                 tier=None if tier == agent.tier else tier,
+                meta={"cost_note": f"N4 step-up: narrator at {tier}"} if tier != agent.tier else {},
             )
             res = await caller.stream(req, on_text)
         except SpendCapError as e:
@@ -467,21 +495,27 @@ class Harness:
             res = await caller.call(ModelRequest("scribe", (Part(text=content),), custom_id=f"sc-{gs.state.turn}"))
         except SpendCapError:
             return 0
-        if not isinstance(res.parsed, ScribeOutput):
-            return 0
         state = gs.state.model_copy(deep=True)
         added = 0
-        for fact in res.parsed.facts[: self.defs.game.scribe_max_facts]:
+        if isinstance(res.parsed, ScribeOutput):
+            added = self._apply_scribe(state, res.parsed)
+        gs.state = state
+        # Logged as its own row, so a replay runs the Scribe exactly where it ran (S2).
+        self.store.log_turn(gs.id, state.turn, "scribe", {}, {"state_hash": state_hash(state), "facts": added})
+        self.autosave(gs)
+        gs.last.agents += caller.calls
+        return added
+
+    def _apply_scribe(self, state: GameState, out: ScribeOutput) -> int:
+        added = 0
+        for fact in out.facts[: self.defs.game.scribe_max_facts]:
             if fact.strip():
                 state.log("fact", fact.strip()[:300], topic="scribe")
                 added += 1
-        for j in res.parsed.journal[:3]:
+        for j in out.journal[: self.defs.game.scribe_max_journal]:
             state.journal.append(JournalEntry(turn=state.turn, title=j.title[:80], text=j.text[:500]))
-        for note in res.parsed.entities[:5]:
+        for note in out.entities[: self.defs.game.scribe_max_entities]:
             state.log("fact", f"{note.entity}: {note.note}"[:300], refs=[note.entity], topic="scribe")
-        gs.state = state
-        self.autosave(gs)
-        gs.last.agents += caller.calls
         return added
 
     # --- logs ---
@@ -489,7 +523,9 @@ class Harness:
     def _recent(self, sid: str, n: int) -> list[dict]:
         if n <= 0:
             return []
-        played = [t for t in self.store.turns(sid) if t["kind"] in ("text", "choice", "roll", "start", "clarify")]
+        played = [
+            t for t in self.store.turns(sid, last=n * 3) if t["kind"] in ("text", "choice", "roll", "start", "clarify")
+        ]
         return [
             {"player": t["output"].get("player", ""), "narration": t["output"].get("narration", "")}
             for t in played[-n:]
@@ -534,57 +570,56 @@ class ReplayReport(BaseModel):
     divergence: str = ""
 
 
-async def replay(harness: Harness, sid: str, save: str = AUTO) -> ReplayReport:
-    """Re-run every turn logged after ``save`` with the session's logged model responses, in a
-    scratch store, and compare each turn's resulting state with the log."""
-    info, raw = harness.store.load(sid, save)
+async def replay(harness: Harness, sid: str, save: str) -> ReplayReport:
+    """S2: re-run every turn of the current line played after the named ``save``, with the logged
+    model responses, in a scratch store. Each turn's state must match the hash logged for it, and
+    the end state must match the auto save. Debug edits are re-applied from their logged state."""
+    if save == AUTO:
+        raise HarnessError("replay needs a named save to start from (the auto save is the latest state)")
+    _, raw = harness.store.load(sid, save)
+    turn_line, response_line = harness.store.lineage(sid, save)
     session = harness.store.session(sid)
-    turns = harness.store.turns(sid, after_seq=info.turn_seq)
-    responses = harness.store.responses(sid, after_seq=info.response_seq)
+    active = harness.store.turns(sid)
+    turns = [t for t in active if t["seq"] not in turn_line]
+    responses = harness.store.responses(sid, exclude=response_line)
     with tempfile.TemporaryDirectory(prefix="candlelight-replay-") as tmp:
         scratch = SessionStore(Path(tmp) / "replay.db")
         scratch.create_session(sid, session.scenario, session.title, session.seed, session.dial)
-        for t in harness.store.turns(sid)[: info.turn_seq]:
-            scratch.log_turn(sid, t["turn"], t["kind"], t["input"], t["output"])
+        for t in active:
+            if t["seq"] in turn_line:
+                scratch.log_turn(sid, t["turn"], t["kind"], t["input"], t["output"])
         client = ModelClient(lambda: harness.defs, SessionLogBackend(responses), CostLog(Path(tmp) / "cost.db"))
         h = Harness(harness.data, client, scratch, harness.library)
         gs = h._session(sid, session.scenario, GameState.model_validate_json(raw))
         count = 0
+
+        def diverged(why: str) -> ReplayReport:
+            return ReplayReport(session=sid, save=save, turns=count, identical=False, divergence=why)
+
+        last_result: TurnResult | None = None
         try:
             for t in turns:
-                if t["kind"] == "creation":
+                result = None
+                if t["kind"] == "scribe":
+                    if last_result is None:
+                        return diverged(f"turn log {t['seq']}: Scribe row without a turn before it")
+                    await h.post_turn(gs, last_result)
+                elif t["kind"] == "creation":
                     h.create(gs, CreationAction.model_validate(t["input"]))
+                elif t["kind"] == "debug":
+                    gs.state = GameState.model_validate(t["output"]["state"])
+                    h.log_debug(gs, t["input"].get("command", "debug"))
                 else:
-                    inp = PlayerInput.model_validate(t["input"])
-                    result = await h.take_turn(gs, inp)
-                    if t["kind"] != "clarify":
-                        await h.post_turn(gs, result)
-                count += 1
-                if state_hash(gs.state) != t["output"].get("state_hash") and t["kind"] == "creation":
-                    return ReplayReport(
-                        session=sid,
-                        save=save,
-                        turns=count,
-                        identical=False,
-                        divergence=f"turn log {t['seq']} ({t['kind']}): state differs",
-                    )
-                logged = t["output"].get("narration")
-                if logged is not None and t["kind"] != "creation" and logged != result.narration:
-                    return ReplayReport(
-                        session=sid,
-                        save=save,
-                        turns=count,
-                        identical=False,
-                        divergence=f"turn log {t['seq']}: narration differs",
-                    )
+                    result = await h.take_turn(gs, PlayerInput.model_validate(t["input"]))
+                count += t["kind"] != "scribe"
+                if state_hash(gs.state) != t["output"].get("state_hash"):
+                    return diverged(f"turn log {t['seq']} ({t['kind']}): state differs")
+                if result is not None and t["output"].get("narration") != result.narration:
+                    return diverged(f"turn log {t['seq']}: narration differs")
+                if result is not None:
+                    last_result = result
         except Exception as e:  # noqa: BLE001 - a replay reports any failure as a divergence
-            return ReplayReport(
-                session=sid,
-                save=save,
-                turns=count,
-                identical=False,
-                divergence=f"turn log entry {count + 1}: {type(e).__name__}: {e}",
-            )
+            return diverged(f"turn log entry {count + 1}: {type(e).__name__}: {e}")
         _, final_raw = harness.store.load(sid, AUTO)
         same = state_hash(gs.state) == state_hash(GameState.model_validate_json(final_raw))
         return ReplayReport(

@@ -97,7 +97,7 @@ def main() -> int:
 
 GAME_SCRIPT = [
     "",
-    "search the docking ring",
+    "#choice:Search the area",
     "go to the habitation corridor",
     "go to the medical bay",
     "talk to the doctor",
@@ -132,7 +132,12 @@ async def game_session() -> list[str]:
         world = gs.world
         hidden = [f.text for f in world.facts.values() if f.visibility == "gm_only"] + [world.graph.gm_overview]
         for line in GAME_SCRIPT:
-            inp = PlayerInput(kind="start") if not line else PlayerInput(kind="text", text=line)
+            if line.startswith("#choice:"):  # a choice button: skips the Intent Parser (H4)
+                label = line.split(":", 1)[1]
+                choice = next(c for c in gs.state.choices if c.label == label)
+                inp = PlayerInput(kind="choice", choice=choice.id)
+            else:
+                inp = PlayerInput(kind="start") if not line else PlayerInput(kind="text", text=line)
             result = await h.take_turn(gs, inp)
             await h.post_turn(gs, result)
             critical = [c.agent for c in gs.last.agents if c.agent not in ("scribe",)]

@@ -7,7 +7,7 @@ One entry per milestone: what was built (by requirement ID), deviations from the
 ## Milestone 2: Engine + harness, text only (2026-11-30, in playtest)
 
 ### Stopped at / Next step
-Stopped at: m2 built on `m2-engine-harness` (GREEN: 224 pytest tests, 6 vitest tests, smoke plays 12 turns to an ending and replays identically); code review done; waiting for Jarrad's playtest. Nothing merged.
+Stopped at: m2 built on `m2-engine-harness` (GREEN: 230 pytest tests, 6 vitest tests, smoke plays 12 turns to an ending and replays identically); code review done; waiting for Jarrad's playtest. Nothing merged.
 Next step: Jarrad's playtest on the Windows PC: first the free fake-backend playthrough, then one live homebrew session (about US$0.50-1.50), then the corrections file and the single paid Mothership recompile (estimate first). Merge to `main` after he confirms.
 Open questions carried forward:
 - First live Narrator run: prose quality, beat discipline, latency (nothing live has run yet).
@@ -43,7 +43,12 @@ Open questions carried forward:
 - New dependencies: `fastapi`, `uvicorn`, `httpx` (dev); frontend `svelte` 5, `vite` 8, `typescript` 6 (svelte-check doesn't take TypeScript 7 without extra setup), `svelte-check`, `vitest`. The lockfile was made on Node 22 in the cloud (the project pins Node 24); `npm ci` on the PC should accept it.
 
 ### Review (code-reviewer) fixes
-- (filled in after the review)
+- Fix first, fixed: loading a save left the abandoned turns in the Narrator's recent turns, the resumed story and replays → each save records its lineage (turn and response rows); loading marks exactly those rows active (decision 2026-11-30).
+- Fix first, fixed: replay defaulted to the auto save (replayed nothing) and only compared state for creation → replay needs a named save (the debug command picks the newest), compares the state hash after every row, runs the Scribe where it ran (now its own row), re-applies debug edits (now logged as turns), and a turn that fails part-way sets its logged responses aside.
+- Fix first, fixed: secret paths → the module check rejects trigger reveals of `gm_only` facts and `gm_only` ending texts (broken fixture), `reveal()` refuses `gm_only` as a second guard, the Intent Parser's scene (whose clarifying question reaches the player) and the fake Narrator's choices leave out undiscovered exits; the API test now checks `/log` and unrevealed discoverable text too.
+- Later, done now: the turn route takes the session under the lock; post-turn failures are logged; unknown `/api/*` paths are 404 (not the SPA page); a save-format version check on load; N4 step-ups carry a cost-log note; packet size estimated on the text as sent; input length, Scribe and precedent limits moved to `game.json`; the opening scene also starts after a reload before it ran; the smoke session clicks a choice button.
+- Later, not done: blocking SQLite on the event loop (fine for one local player; move to a thread or one connection before multiplayer or slow disks); cost reads scan the session's rows per call; the packet never cuts location or NPCs and the budget can go negative with a very long `guidance.md`; a live stream that fails part-way logs zero usage; no `AbortController` on a turn stream; no unit tests for packet cut order and Rules Clerk routing; the smoke session doesn't touch the Clerk, the Lorekeeper, `request_check` or SSE.
+- Design questions raised (for Jarrad): H7 escalation can add Mid calls to the critical path (Intent Parser or Clerk stepping up), against "at most one Small plus one Mid"; every clarifying question escalates first because `intent_clarify_below` 0.4 < `min_confidence` 0.5; guidance is looked up by system ID, so the homebrew scenario never uses the Mothership guidance.
 
 ### What to look at (playtest)
 - See the checklist in the handover message.

@@ -131,7 +131,7 @@ def fake_narrator(call: ResolvedCall) -> dict | None:
                     lines.append("That does it.")  # never quote the flag's GM description
         else:
             lines.append("It doesn't go your way.")
-    exits = [x for x in loc.get("exits", []) if x.get("visibility") != "gm_only"]
+    exits = [x for x in loc.get("exits", []) if x.get("discovered")]  # never name an undiscovered way
     choices = ["Search the area"] + [f"Go to {x['name']}" for x in exits][:3]
     beats.append({"type": "offer_choices", "choices": choices})
     return {"text": " ".join(lines), "beats": beats}

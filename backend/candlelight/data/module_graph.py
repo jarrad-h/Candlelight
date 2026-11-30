@@ -240,6 +240,7 @@ def check_module_graph(graph: ModuleGraph, system: SystemSchema, dial_presets: s
         fact_ids += [npc.description.id, npc.motive.id, npc.voice.id, *(f.id for f in npc.secrets)]
     fact_ids += [c.fact.id for c in graph.clues] + [e.text.id for e in graph.endings]
     facts = unique("facts", fact_ids)
+    fact_vis = {f.id: f.visibility for f in all_facts(graph).values()}
     sys_ids = {k: {e.id for e in getattr(system, k)} for k in SYSTEM_ROOTS}
     mechanics = {m.id: m for m in system.mechanics}
     ids = {"flags": flags, "clues": clues, "visited": nodes, "at": nodes, "facts": facts, "npcs": npcs}
@@ -318,8 +319,11 @@ def check_module_graph(graph: ModuleGraph, system: SystemSchema, dial_presets: s
             where = f"{at}.effects[{i}]"
             if e.op == "set_flag" and e.flag not in flags:
                 err(f"{where}: unknown flag '{e.flag}'")
-            if e.op == "reveal" and e.target not in facts and e.target not in clues:
-                err(f"{where}: unknown fact or clue '{e.target}'")
+            if e.op == "reveal":
+                if e.target not in facts and e.target not in clues:
+                    err(f"{where}: unknown fact or clue '{e.target}'")
+                elif e.target in facts and fact_vis[e.target] == "gm_only":
+                    err(f"{where}: can't reveal gm_only fact '{e.target}' (make it discoverable)")
             if e.op == "move_npc":
                 if e.target not in npcs:
                     err(f"{where}: unknown npc '{e.target}'")
@@ -327,4 +331,6 @@ def check_module_graph(graph: ModuleGraph, system: SystemSchema, dial_presets: s
                     err(f"{where}: unknown node '{e.to}'")
     for e in graph.endings:
         expr(f"endings.{e.id}.when", e.when)
+        if e.text.visibility == "gm_only":
+            err(f"endings.{e.id}: text is gm_only but is shown when the ending is reached (make it discoverable)")
     return errors

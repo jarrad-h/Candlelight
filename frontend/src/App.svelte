@@ -12,7 +12,6 @@
   let view = $state<PlayerView | null>(null);
   let error = $state('');
   let showDebug = $state(false);
-  let started = $state(false);
 
   function fromHash(): string | null {
     const m = location.hash.match(/^#\/s\/([a-f0-9]+)$/);
@@ -24,7 +23,6 @@
       const r = await api.session(id);
       sessionId = r.session;
       view = r.view;
-      started = r.view.turn > 0 || r.view.creation === null;
       if (location.hash !== `#/s/${id}`) location.hash = `#/s/${id}`;
     } catch (e) {
       error = (e as Error).message;
@@ -71,7 +69,7 @@
     {:else if view.creation}
       <Creation {sessionId} {view} onchange={(v) => (view = v)} />
     {:else}
-      <Play {sessionId} {view} {started} onchange={(v) => (view = v)} onstarted={() => (started = true)} />
+      <Play {sessionId} {view} onchange={(v) => (view = v)} />
     {/if}
   </main>
   {#if showDebug && config?.debug}
