@@ -440,24 +440,41 @@ def section_request(ctx: CodexContext, section: str, fp: str, base: str, earlier
                         custom_id=f"c{section[:2]}-{fp[:16]}-{attempt}")
 
 
+@dataclass
+class CompileInputs:
+    """What the compiler would see, known once every page is classified (estimates use it)."""
+
+    base: str
+    pages: list[PageRecords]
+    asm: Assembled
+    sources: list[SourceBook]
+    manifest_id: str
+
+
 def compile_estimates(ctx: CodexContext, cache: StepCache, manifest: SourceManifest,
-                      known: tuple[str, list[PageRecords]] | None, extract_out_tokens: int) -> list[StepEstimate]:
-    """One estimate per compile section. ``known`` is (base prompt, records digest) when every page
-    is extracted, so cached sections can be recognised; otherwise all sections are assumed to run."""
+                      known: CompileInputs | None, extract_out_tokens: int) -> list[StepEstimate]:
+    """One estimate per compile section. With ``known`` inputs, cached sections are recognised, and
+    when all are cached the merged schema is validated too: sections that would need a repair are
+    planned (with their cost), so a run never needs a call its plan left out."""
     cpt = ctx.defs.game.estimate_chars_per_token
-    base = known[0] if known else "x" * int(extract_out_tokens * cpt)
+    base = known.base if known else "x" * int(extract_out_tokens * cpt)
     earlier: dict[str, dict] = {}
     missed = known is None
     out = []
     written: list[str] = []
-    for name, _ in COMPILE_SECTIONS:
+    for name, section_model in COMPILE_SECTIONS:
         agent_id = COMPILE_AGENTS[name]
         agent = ctx.defs.agents[agent_id]
         written_before, written = list(written), [*written, name]
         model = ctx.defs.tiers[agent.tier].model
         cached = None
         if not missed:
-            cached = get_section(cache, f"compile_{name}", section_keys(ctx, manifest, known[1], name, earlier))
+            cached = get_section(cache, f"compile_{name}", section_keys(ctx, manifest, known.pages, name, earlier))
+            if cached is not None:
+                try:
+                    section_model.model_validate(cached)
+                except ValidationError:
+                    cached = None
         if cached is not None:
             earlier[name] = cached
             out.append(StepEstimate(book="(all)", step=f"compile_{name}", agent=agent_id, model=model, batch=False,
@@ -475,6 +492,23 @@ def compile_estimates(ctx: CodexContext, cache: StepCache, manifest: SourceManif
                                 batch=agent.batch, pages_to_run=1, pages_cached=0, input_tokens=tin,
                                 output_tokens=tout, cost_usd=round(cost, 4)))
     repairs = ctx.defs.game.codex_compile_repairs
+    if known is not None and not missed:  # everything cached: would the merged schema need a repair?
+        merged = {k: v for section in earlier.values() for k, v in section.items()}
+        schema, errors = _build_schema(merged, known.manifest_id, manifest, known.sources, known.asm,
+                                       set(ctx.defs.dial_presets), [])
+        if errors and repairs:
+            needs = {section_of(e) for e in errors}
+            for est, (name, _) in zip(out, COMPILE_SECTIONS, strict=True):
+                if name not in needs:
+                    continue
+                previous = json.dumps(earlier[name])
+                req = ModelRequest(agent_id=est.agent, parts=(Part(text="x" * (len(previous) * 2)),),
+                                   system_extra=known.base, custom_id="estimate")
+                tin, tout, cost = _estimate_call(ctx, est.agent, req)
+                est.pages_to_run, est.pages_cached = 1, 0
+                est.input_tokens, est.output_tokens, est.cost_usd = tin, tout, round(cost, 4)
+                est.note = f"repair: the cached output fails validation ({len(errors)} errors)"
+            return out
     if repairs and any(e.pages_to_run for e in out):
         out[-1].note = (f"up to {repairs} repair pass(es) more if validation fails (only the sections with errors); "
                         "counted against the cap")
@@ -515,7 +549,7 @@ def estimate(ctx: CodexContext, manifest_id: str) -> Plan:
         migrate_compile_keys(ctx, cache, manifest, pages)
         sources = [SourceBook(id=bp.book.id, title=bp.book.title, role=bp.book.role) for bp in books]
         asm = assemble(pages, sources, ctx.defs.game.codex_flag_below_confidence)
-        known = (compile_prompt(manifest, sources, asm), pages)
+        known = CompileInputs(compile_prompt(manifest, sources, asm), pages, asm, sources, manifest_id)
     extract_out = sum(s.output_tokens for s in steps if s.step == "extract")
     extract_out += sum(estimate_text_tokens(json.dumps(i.cached), ctx.defs.game.estimate_chars_per_token)
                        for i in extract_known if i.cached is not None)
@@ -583,8 +617,8 @@ def parse_cost(text: str) -> tuple[int | None, bool]:
     Trailing words (``500kcr each``) keep the number but mark it inexact, so the text is kept too.
     Anything else (dice, ranges) is not a number: (None, False)."""
     m = _COST_RE.match(text or "")
-    if not m:
-        return None, False
+    if not m or re.match(r"^(?:[-\u2013\u2014]|to\b|or\b)\s*\d", m.group(3), re.IGNORECASE):
+        return None, False  # no number, or a range / alternatives ("2-5kcr", "2 or 3kcr")
     value = float(m.group(1).replace(",", "")) * _COST_SCALE[(m.group(2) or "").lower()]
     return round(value), not m.group(3)
 
@@ -844,6 +878,7 @@ def _downgrade_steps(schema: SystemSchema, errors: list[str], notes: list[Flag])
             step_list, source, record, kind = owner.effects, creation.source, f"{creation.id}.{owner.id}", "creation"
         index = int(m["i"])
         if (record, index) in seen or index >= len(step_list):
+            remaining.append(error)
             continue
         seen.add((record, index))
         step = step_list[index]
@@ -869,12 +904,24 @@ def _build_schema(compiled: dict, manifest_id: str, manifest: SourceManifest, so
     except ValidationError as e:
         return None, _pydantic_lines(e)
     errors = check_system_schema(schema, presets)
-    if notes is not None and errors:
-        downgraded: list[Flag] = []
-        errors = _downgrade_steps(schema, errors, downgraded)
-        errors = check_system_schema(schema, presets) if downgraded else errors
-        notes.extend(downgraded)
+    if notes is not None:
+        errors = _downgrade_until_stable(schema, errors, presets, notes)
     return schema, errors
+
+
+def _downgrade_until_stable(schema: SystemSchema, errors: list[str], presets: set[str], notes: list[Flag]) -> list[str]:
+    """Downgrade, re-check, repeat: a downgraded step that stored a result can break later
+    references, which are then downgraded too (bounded)."""
+    for _ in range(10):
+        if not errors:
+            break
+        downgraded: list[Flag] = []
+        remaining = _downgrade_steps(schema, errors, downgraded)
+        if not downgraded:
+            return remaining
+        notes.extend(downgraded)
+        errors = check_system_schema(schema, presets)
+    return errors
 
 
 async def _compile(ctx: CodexContext, guard: SpendGuard, cache: StepCache, manifest: SourceManifest,
@@ -907,7 +954,7 @@ async def _compile(ctx: CodexContext, guard: SpendGuard, cache: StepCache, manif
                         continue
                     except ValidationError:
                         pass
-            if planned is not None and not planned:  # the plan expected compile fully cached
+            if planned is not None and step not in planned and attempt == 0:  # repair passes are in the plan note
                 raise CodexError(
                     f"{step} needs a new call that this plan did not include (the new pages added records the "
                     "compiler reads, or validation needs a repair). Nothing was spent on it and extraction is "
@@ -939,9 +986,8 @@ async def _compile(ctx: CodexContext, guard: SpendGuard, cache: StepCache, manif
         merged = {k: v for out in outputs.values() for k, v in out.items()}
         notes: list[Flag] = []
         schema, errors = _build_schema(merged, manifest_id, manifest, sources, asm, presets, notes)
-        if schema is not None and not errors:
-            asm.flags.extend(notes)
         if (schema is not None and not errors) or passes_left <= 0:
+            asm.flags.extend(notes)
             return schema, errors
         passes_left -= 1
         attempt += 1
@@ -982,12 +1028,9 @@ def _keep_compile(out: Path, manifest_id: str, manifest: SourceManifest, sources
     schema = SystemSchema(schema_version=SCHEMA_VERSION, id=manifest_id, name=manifest.name, sources=sources,
                           tables=asm.tables, reference_tables=asm.reference_tables, items=asm.items,
                           **{f: getattr(prev, f) for f in COMPILE_FIELDS})
-    errors = check_system_schema(schema, presets)
-    if errors:
-        notes: list[Flag] = []
-        errors = _downgrade_steps(schema, errors, notes)
-        errors = check_system_schema(schema, presets) if notes else errors
-        asm.flags.extend(notes)
+    notes: list[Flag] = []
+    errors = _downgrade_until_stable(schema, check_system_schema(schema, presets), presets, notes)
+    asm.flags.extend(notes)
     return schema, errors, uncompiled
 
 

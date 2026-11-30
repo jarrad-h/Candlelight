@@ -7,7 +7,7 @@ One entry per milestone: what was built (by requirement ID), deviations from the
 ## Milestone 1: Codex v0 (2026-11-30, not merged)
 
 ### Stopped at / Next step
-Stopped at: m1 on `m1-codex-v0`, GREEN (148 tests). Mothership compiled live and validated; Jarrad reviewed stats, saves, resolution and panic. Last step: re-run plan `mothership-20261130-075922-e55c` with `--keep-compile` on the Windows PC to attach the 7 equipment pages' items for free, then confirm m1 and merge to `main`.
+Stopped at: m1 on `m1-codex-v0`, GREEN (156 tests). Mothership compiled live and validated; Jarrad reviewed stats, saves, resolution and panic. Last step: re-run plan `mothership-20261130-075922-e55c` with `--keep-compile` on the Windows PC to attach the 7 equipment pages' items for free, then confirm m1 and merge to `main`.
 Next step: m2 (engine + harness, text only), starting with the git-ignored corrections file (drop the `credits` stat; the `toxic_atmosphere` damage step), then a single paid recompile that also picks up the uncompiled equipment rules listed in `review.md`.
 Open questions carried forward:
 - Corrections file format and the first paid recompile (m2 start).
@@ -22,7 +22,7 @@ Open questions carried forward:
 - **C1-C3, C8, C12, C14-C16:** `python -m candlelight.codex estimate|run|status|search`. Source manifests (`data/sources/mothership.json`, `salvage_rules.json`); local split and FTS5 rules index (all books, Warden's manual included, free); classify (Small, batch) and extract (Mid, batch) with a fingerprinted step cache; compile (Mid) with one repair call on validation failure; tables and items attached by code from extracted records; outputs and `review.md` in `library/compiled/<manifest>/`.
 - **D2:** `debug_commands` (`help`, `reload`, `tier`, `tiers`, `backend`, `cost`, `codex-status`) and a console (`python -m candlelight.debug`).
 - **Prompts:** `prompts/codex/page_classifier.md`, `record_extractor.md`, `schema_compiler.md` (system-agnostic).
-- **Tests:** 148 pytest tests (loader rules with 20 broken fixtures, mods, reload, schema validator, wire round trip and API schema limits, client and tier switching, fake backend, cost arithmetic, live backend batch handling against a stub client, record validation and diff, split, rules index, pipeline approval/staleness/cache/cap/failure/repair, debug commands). Smoke: full Codex run on a hand-written fixture book with the fake backend.
+- **Tests:** 156 pytest tests (loader rules with 20 broken fixtures, mods, reload, schema validator, wire round trip and API schema limits, client and tier switching, fake backend, cost arithmetic, live backend batch handling against a stub client, record validation and diff, split, rules index, pipeline approval/staleness/cache/cap/failure/repair, debug commands). Smoke: full Codex run on a hand-written fixture book with the fake backend.
 
 ### Deviations and why
 - C5's diff code is built and fixture-tested but has no second pass to compare until C4 (m3), as agreed.
@@ -37,6 +37,8 @@ Open questions carried forward:
 - Fix first: output schemas were over the structured-output limits (48 optional, 29 union properties on compile; limit 24 and 16) and would have 400'd; now zero and zero, with a test.
 - Fix first: batches are resumable. The batch ID is saved under `library/batches/` until results are collected, so a timeout or Ctrl-C resumes the paid batch instead of resubmitting; a timed-out batch is cancelled and its finished results kept and logged.
 - Later, done now: fingerprints hash the output schema as sent and the PDF for image pages, and ignore budgets/escalation/batching; compile fingerprint includes the schema version; non-plain item costs (`1.5kcr`) kept as text and flagged; skipped blank/art pages listed in the plan and review; `vars.<x>.<field>` checked against the step type; duplicate action-map intents flagged; absolute prompt paths rejected; a live call on a non-Anthropic tier is refused; batch error details readable; cost summary split by backend; repair instruction moved to `prompts/codex/schema_compiler_repair.md`.
+- Second review (changes since cafd6fc), fix first, all fixed: an invalid cached compile deadlocked (estimate said cached, run needed a repair) → estimates now validate the merged cached schema and plan the repair with its cost; the plan guard now checks each compile section (repair passes stay allowed, as the plan note says); `parse_cost` read ranges and alternatives (`2-5kcr`, `2 or 3kcr`) as one wrong number → now not a number, flagged. Later items done: downgrade notes kept when the schema stays invalid; downgrade repeats until stable and never drops an unmapped error; broken loader fixture for `task_prompt`.
+- Left for later (second review): `--keep-compile` baseline seeding when no valid compile ran last; a renamed or dropped table only shows as a downgraded step (add table IDs to the compile key); spend guard checks typical rather than maximum output for compile; newer schemas read by older code fail without a version hint (note for m2).
 - Left for later: batch chunking (one batch per step; fine under the 256 MB limit for these books), the spend guard uses typical output sizes so one batch can overshoot the cap a little, minor type-hint and connection-closing clean-ups.
 
 ### What to look at (playtest)

@@ -214,6 +214,8 @@ def test_non_plain_item_cost_is_kept_as_text_and_flagged():
     ("40", (40, True)), ("1,200cr", (1200, True)), ("24kcr", (24000, True)), ("1.5kcr", (1500, True)),
     ("100k credits", (100000, True)), ("2mcr", (2000000, True)), ("500kcr each", (500000, False)),
     ("2d10x10", (None, False)), ("varies", (None, False)), ("", (None, False)),
+    ("2-5kcr", (None, False)), ("1,000-2,000cr", (None, False)), ("100\u2013200 cr", (None, False)),
+    ("2 or 3kcr", (None, False)), ("5 to 10kcr", (None, False)),
 ])
 def test_parse_cost(text, expected):
     from candlelight.codex.pipeline import parse_cost
@@ -382,3 +384,36 @@ def test_keep_compile_attaches_new_data_without_compiling(ctx):
 def test_keep_compile_needs_an_earlier_schema(ctx):
     with pytest.raises(CodexError, match="no earlier schema"):
         asyncio.run(run_plan(ctx, estimate(ctx, "salvage_rules").plan_id, True, keep_compile=True))
+
+
+def test_invalid_cached_compile_is_planned_as_a_repair_not_a_deadlock(ctx):
+    path = _fakes(ctx) / "codex_compile_core.json"
+    data = json.loads(path.read_text())
+    good = data["default"]
+    data["default"] = {**good, "crunch_default": "Balanced"}  # not repairable by downgrading
+    path.write_text(json.dumps(data))
+    ctx.client.backend._rules.clear()
+    assert not run(ctx, estimate(ctx, "salvage_rules").plan_id).schema_valid  # repairs used up
+
+    data["rules"] = [{"match": ["failed validation"], "response": good}]
+    path.write_text(json.dumps(data))
+    ctx.client.backend._rules.clear()
+    plan = estimate(ctx, "salvage_rules")
+    core = next(s for s in plan.steps if s.step == "compile_core")
+    assert core.pages_to_run == 1 and core.cost_usd > 0 and "repair" in core.note
+    assert run(ctx, plan.plan_id).schema_valid  # planned repair runs; no "estimate again" loop
+
+
+def test_plan_guard_checks_each_section(ctx):
+    run(ctx, estimate(ctx, "salvage_rules").plan_id)
+    cache = ctx.out_dir("salvage_rules") / "cache"
+    for f in (cache / "compile_creation").glob("*.json"):
+        f.unlink()
+    plan = estimate(ctx, "salvage_rules")  # plans creation only
+    assert [s.step for s in plan.steps if s.step.startswith("compile_") and s.pages_to_run] == ["compile_creation"]
+    for f in (cache / "compile_core").glob("*.json"):
+        f.unlink()  # core goes missing after the estimate
+    calls = len(_compile_calls(ctx))
+    with pytest.raises(CodexError, match="compile_core needs a new call"):
+        run(ctx, plan.plan_id)
+    assert len(_compile_calls(ctx)) == calls
