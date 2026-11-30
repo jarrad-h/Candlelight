@@ -988,6 +988,10 @@ async def run_plan(ctx: CodexContext, plan_id: str, approve: bool) -> RunReport:
     pages, _ = collect_records(extract)
     asm = assemble(pages, sources, game.codex_flag_below_confidence)
 
+    # Written before compile, so a run that stops there still shows what each page produced.
+    out.mkdir(parents=True, exist_ok=True)
+    (out / "page_summary.json").write_text(json.dumps(
+        page_summary(books, classify, extract, skipped, has_tables), indent=1), encoding="utf-8")
     # C7: compile, with repair calls if the output fails validation. Skipped while any page
     # failed: compiling a partial book would cost a Mid call and give a misleading schema.
     schema: SystemSchema | None = None
@@ -1009,8 +1013,6 @@ async def run_plan(ctx: CodexContext, plan_id: str, approve: bool) -> RunReport:
     (out / "records.json").write_text(json.dumps(
         [{"book": p.book.id, "page": p.page, "records": [r.model_dump() for r in p.records]} for p in pages],
         ensure_ascii=False, indent=1), encoding="utf-8")
-    (out / "page_summary.json").write_text(json.dumps(
-        page_summary(books, classify, extract, skipped, has_tables), indent=1), encoding="utf-8")
     (out / "flags.json").write_text(json.dumps([f.model_dump() for f in asm.flags], indent=1), encoding="utf-8")
     report = RunReport(
         plan_id=plan_id, manifest=plan.manifest, finished_at=datetime.now(UTC).isoformat(timespec="seconds"),

@@ -345,3 +345,8 @@ def test_run_stops_before_unplanned_compile(ctx):
     with pytest.raises(CodexError, match="did not include"):
         run(ctx, plan.plan_id)
     assert len(_compile_calls(ctx)) == calls
+    summary = ctx.out_dir("salvage_rules") / "page_summary.json"
+    summary.unlink()
+    with pytest.raises(CodexError):
+        run(ctx, plan.plan_id)
+    assert summary.is_file()  # written even though the run stopped before compile
