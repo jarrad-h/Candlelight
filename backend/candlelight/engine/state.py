@@ -55,6 +55,14 @@ class LedgerEntry(Model):
     topic: str = ""
 
 
+class JournalEntry(Model):
+    """H8: a journal line written by the Scribe (shown to the player from m5, V6)."""
+
+    turn: int
+    title: str
+    text: str
+
+
 class Choice(Model):
     """A button offered to the player. ``roll`` choices resolve the pending check."""
 
@@ -102,6 +110,7 @@ class GameState(Model):
     choices: list[Choice] = Field(default_factory=list)
     pending_check: PendingCheck | None = None
     ledger: list[LedgerEntry] = Field(default_factory=list)
+    journal: list[JournalEntry] = Field(default_factory=list)
     ending: str | None = None
 
     def raise_knowledge(self, node: str, level: Knowledge) -> None:

@@ -31,6 +31,14 @@ Fields marked **required** have no default. Tables are filled in by the mileston
 | `batch_poll_seconds` | How often a Batch API job is polled (K5) | `30` |
 | `batch_timeout_seconds` | A batch still running after this is cancelled | `86400` |
 | `fake_responses_dir` | Canned responses for the fake backend (D8), relative to the repo root | `backend/tests/fixtures/fake_responses` |
+| `narrator_warn_tier` | Tier the Narrator drops to once a session's live spend reaches `spend_warn_usd`: Top step-ups stop (K2, N4). Use the cheapest tier any dial preset uses | `"mid"` |
+| `intent_clarify_below` | When the Intent Parser's confidence is below this and it has a question, the player is asked instead of narrating (H4) | `0.4` |
+| `packet_recent_turns` | Recent turns (player line + narration) in the Narrator's packet (H6) | `4` |
+| `packet_ledger_facts` | Most ledger entries considered for a packet; cut by priority when over the Narrator's input budget (H6) | `30` |
+| `lorekeeper_min_candidates` | When the packet is over budget and at least this many ledger entries compete, the Lorekeeper ranks them (H6) | `8` |
+| `scribe_max_facts` | Most new ledger facts the Scribe adds per turn (H8) | `5` |
+| `creation_guide` | Ask the Creation Guide for a flavour line per creation step (N9) | `true` |
+| `rules_index_hits` | Rules-index passages given to the Rules Clerk, when the system has an index (H5) | `3` |
 
 ## `tiers/` — model tier mapping (H1)
 
@@ -52,14 +60,15 @@ Tier IDs used by agents: `small`, `mid`, `top` (`image` arrives in m6). Prices a
 | --- | --- | --- |
 | `tier` | Tier ID from `tiers/` | **required** |
 | `prompt` | System prompt file under `prompts/` (the cached stable prefix, H10) | **required** |
-| `input_budget_tokens` | Hard input budget (K3, enforced from m4) | **required** |
+| `input_budget_tokens` | Input budget; the Narrator's packet is cut to fit it (H6); hard enforcement before every call is K3 (m4) | **required** |
 | `output_budget_tokens` | `max_tokens` sent with each call; thinking counts towards it | **required** |
 | `estimate_output_tokens` | Typical output size, used by cost estimates; not above `output_budget_tokens` | **required** |
-| `output_schema` | Structured-output schema ID registered in code (`page_classification`, `page_extraction`, `system_compile_core`, `system_compile_mechanics`, `system_compile_creation`, `narrator_guidance`) | **required** |
+| `output_schema` | Structured-output schema ID registered in code (`page_classification`, `page_extraction`, `system_compile_core`, `system_compile_mechanics`, `system_compile_creation`, `narrator_guidance`, and for game agents `intent`, `ruling`, `lore_ranking`, `scribe`, `flavour`, `narration`) | **required** |
 | `task_prompt` | Prompt file under `prompts/` sent first in the user content, after the cached prefix, so several agents can share one cached system prompt (H10) | `null` |
+| `tools` | Tool set ID (`beats`): the agent streams prose and proposes beats as tool calls instead of a structured output (N1, N2) | `null` |
 | `effort` | `low`, `medium`, `high`, `xhigh` or `max`; omitted = the model's default | `null` |
 | `batch` | Send through the Batch API (K5) | `false` |
-| `escalation.to_tier` | Tier to retry at on low confidence or repeated schema failures (H7, used from m2) | `null` |
+| `escalation.to_tier` | Tier to retry at, once, after `max_schema_failures` failed outputs or a `confidence` below `min_confidence`; logged as escalated (H7) | `null` |
 | `escalation.min_confidence` | Below this, escalate (H7) | `0.0` |
 | `escalation.max_schema_failures` | Schema failures before escalating (H7) | `2` |
 
@@ -140,3 +149,7 @@ Hand-written in `data/scenarios/` (m2) and written by the module Codex to `libra
 - **Triggers:** `when` expression, `effects` (`set_flag`, `reveal`, `move_npc`, `note`), `once` (default `true`). **Endings:** `when` expression and a `text` fact (make it `discoverable`: the engine reveals it when the ending is reached); the first ending whose condition holds, in file order, ends the session.
 - **Expressions** (`when`, `requires`, inputs): the system expression language with module names `flags.<id>`, `clues.<id>`, `visited.<node>`, `at.<node>`, `facts.<id>`, `npcs.<id>` (1 while alive and here) plus `stats`, `saves`, `resources`, `conditions`, `skills`.
 - `crunch_override` (optional) replaces the system's crunch default for this module (E7).
+
+## Game agents (m2)
+
+`narrator` (mid; `story` dial steps up to top), `intent_parser`, `rules_clerk`, `lorekeeper`, `scribe`, `creation_guide` (small). Prompts in `prompts/game/`. The Narrator's cached prefix is its prompt plus the rules summary, any `guidance.md` from the Codex, and the module overview without secrets (H10); the per-turn packet (JSON) comes last.

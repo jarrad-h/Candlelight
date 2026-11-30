@@ -53,7 +53,7 @@ def test_player_view_never_leaks_through_a_playthrough():
         [
             {"type": "move_to", "node": "hab_corridor"},
             {"type": "move_to", "node": "docking_ring"},
-            {"type": "set_flag", "flag": "left_station"},
+            {"type": "set_flag", "flag": "leave_station"},
         ],
     ]
     for beats in script:

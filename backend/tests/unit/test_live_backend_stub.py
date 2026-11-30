@@ -136,3 +136,39 @@ def test_timed_out_batch_is_cancelled_and_finished_results_kept(tmp_path, client
 def test_refusal_and_truncation_are_errors(stop):
     resp = parse_message("c", message(stop=stop), 0.1)
     assert resp.text is None and resp.error == f"stopped: {stop}" and resp.usage.input_tokens == 100
+
+
+def test_narrator_tool_calls_become_beats_and_params_carry_tools():
+    import json
+
+    from candlelight.llm.backends import build_params
+    from candlelight.llm.client import make_client
+    from conftest import REPO
+
+    store = DataStore(REPO / "data", REPO / "mods", REPO / "prompts", REPO)
+    client = make_client(
+        lambda: store.current, REPO, Path("/nonexistent"), Path("/tmp/cl-cost-stub.db"), backend="fake"
+    )
+    call = client.resolve(ModelRequest("narrator", (Part(text="{}"),), custom_id="nr-1"))
+    params = build_params(call)
+    names = [t["name"] for t in params["tools"]]
+    assert names == ["reveal", "move_to", "npc_mood", "set_flag", "offer_choices", "request_check", "ruling"]
+    assert "output_config" not in params and params["tools"][-1]["cache_control"]["type"] == "ephemeral"
+    assert all("type" not in t["input_schema"].get("properties", {}) for t in params["tools"])
+    usage = NS(input_tokens=10, output_tokens=5, cache_read_input_tokens=0, cache_creation_input_tokens=0)
+    msg = NS(
+        usage=usage,
+        stop_reason="tool_use",
+        model="m",
+        content=[
+            NS(type="text", text="You step in. "),
+            NS(type="text", text="Cold."),
+            NS(type="tool_use", name="move_to", input={"node": "hab_corridor"}),
+            NS(type="tool_use", name="offer_choices", input={"choices": ["A", "B"]}),
+        ],
+    )
+    resp = parse_message("nr-1", msg, 0.1, tools=True)
+    assert json.loads(resp.text) == {
+        "text": "You step in. Cold.",
+        "beats": [{"type": "move_to", "node": "hab_corridor"}, {"type": "offer_choices", "choices": ["A", "B"]}],
+    }

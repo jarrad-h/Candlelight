@@ -212,6 +212,21 @@ def end_turn(world: World, state: GameState) -> tuple[GameState, list[Event]]:
     return state, events
 
 
+def run_mechanic_on_state(
+    world: World, state: GameState, mechanic: str, inputs: dict[str, float] | None = None
+) -> tuple[GameState, list[Event]]:
+    """E3: run a mechanic on the character (with module names available), then settle."""
+    state = state.model_copy(deep=True)
+    rng = _rng(state)
+    sheet, events = run_mechanic(
+        rng, world, state.character, mechanic, inputs, extra=lambda p: module_lookup(world, state)(p)
+    )
+    _store_rng(state, rng)
+    state.character = sheet
+    settle(world, state, events)
+    return state, events
+
+
 def player_check(
     world: World,
     state: GameState,

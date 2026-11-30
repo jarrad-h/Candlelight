@@ -515,8 +515,8 @@
         "narrator_sets": false
       },
       {
-        "id": "left_station",
-        "description": "The character has undocked and left the station."
+        "id": "leave_station",
+        "description": "The character undocks and leaves the station."
       },
       {
         "id": "pattern_seen",
@@ -552,7 +552,7 @@
             "name": "Inner hatch to the habitation corridor"
           }
         ],
-        "gm_notes": "Safe space. The player can leave from here at any time (set left_station when they undock)."
+        "gm_notes": "Safe space. The player can leave from here at any time (set leave_station when they undock)."
       },
       {
         "id": "hab_corridor",
@@ -837,7 +837,7 @@
       {
         "id": "escaped_with_truth",
         "name": "Escaped with the truth",
-        "when": "flags.left_station and flags.pattern_seen",
+        "when": "flags.leave_station and flags.pattern_seen",
         "text": {
           "id": "ending_truth",
           "text": "You undock with the evidence: the ice was the source. The claim, and the warning, are yours to deliver.",
@@ -847,7 +847,7 @@
       {
         "id": "escaped",
         "name": "Escaped",
-        "when": "flags.left_station",
+        "when": "flags.leave_station",
         "text": {
           "id": "ending_escaped",
           "text": "You undock and leave the relay behind, never sure what happened aboard.",

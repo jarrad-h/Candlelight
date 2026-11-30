@@ -5,7 +5,9 @@ tests, smoke runs or ``tools/check.py`` (``CANDLELIGHT_MODEL_BACKEND`` defaults 
   recording ``<agent>/<request_hash>.json`` or a rules file ``<agent>.json``:
   ``{"rules": [{"match": ["text", ...], "response": {...}}], "default": {...}}``. A rule matches
   when every string appears in the user content; string values ``"{{meta.<key>}}"`` are
-  replaced by the request's meta value (e.g. the page number).
+  replaced by the request's meta value (e.g. the page number). Agents with no matching rule
+  fall back to a code handler when one is registered (the rule-driven fake Narrator and
+  Intent Parser, D8), then to ``default``.
 - ``recorded``: exact recordings only, from git-ignored ``library/recordings/`` (S2 replay).
 - ``live``: Anthropic Messages API; Batch API when the agent says ``batch`` (K5). Every live
   response is also written to ``library/recordings/`` so it can be replayed for free.
@@ -16,9 +18,11 @@ from __future__ import annotations
 import asyncio
 import base64
 import hashlib
+import inspect
 import json
 import logging
 import time
+from collections.abc import Awaitable, Callable
 from pathlib import Path
 from typing import Any, Protocol
 
@@ -28,10 +32,45 @@ from candlelight.llm.types import RawResponse, ResolvedCall, Usage
 log = logging.getLogger("candlelight.llm")
 
 
+TextSink = Callable[[str], Awaitable[None] | None]
+FakeHandler = Callable[[ResolvedCall], dict | None]
+CHUNK_CHARS = 48
+
+
 class Backend(Protocol):
     name: str
 
     async def run(self, calls: list[ResolvedCall], batch: bool) -> list[RawResponse]: ...
+
+    async def stream(self, call: ResolvedCall, on_text: TextSink) -> RawResponse: ...
+
+
+async def _sink(on_text: TextSink, text: str) -> None:
+    result = on_text(text)
+    if inspect.isawaitable(result):
+        await result
+
+
+async def replay_stream(resp: RawResponse, on_text: TextSink) -> RawResponse:
+    """For non-live backends: feed the prose of a finished response to ``on_text`` in chunks."""
+    if resp.text is None:
+        return resp
+    try:
+        prose = json.loads(resp.text).get("text", "")
+    except (json.JSONDecodeError, AttributeError):
+        prose = ""
+    words = prose.split(" ")
+    chunk = ""
+    for w in words:
+        piece = (" " if chunk else "") + w
+        if len(chunk) + len(piece) > CHUNK_CHARS and chunk:
+            await _sink(on_text, chunk + " ")
+            chunk = w
+        else:
+            chunk += piece
+    if chunk:
+        await _sink(on_text, chunk)
+    return resp
 
 
 def _user_text(call: ResolvedCall) -> str:
@@ -67,10 +106,13 @@ def _read_recording(path: Path, call: ResolvedCall) -> RawResponse:
 class FakeBackend:
     name = "fake"
 
-    def __init__(self, responses_dir: Path, chars_per_token: float = 4.0):
+    def __init__(
+        self, responses_dir: Path, chars_per_token: float = 4.0, handlers: dict[str, FakeHandler] | None = None
+    ):
         self.dir = responses_dir
         self.chars_per_token = chars_per_token
         self._rules: dict[str, dict] = {}
+        self.handlers = dict(handlers or {})
 
     def _rules_for(self, agent_id: str) -> dict:
         if agent_id not in self._rules:
@@ -90,6 +132,8 @@ class FakeBackend:
             if all(m in text for m in rule["match"]):
                 response = rule["response"]
                 break
+        if response is None and agent_id in self.handlers:
+            response = self.handlers[agent_id](call)
         if response is None:
             response = rules.get("default")
         if response is None:
@@ -110,12 +154,19 @@ class FakeBackend:
     async def run(self, calls: list[ResolvedCall], batch: bool) -> list[RawResponse]:
         return [self.respond(c) for c in calls]
 
+    async def stream(self, call: ResolvedCall, on_text: TextSink) -> RawResponse:
+        return await replay_stream(self.respond(call), on_text)
+
 
 class RecordedBackend:
     name = "recorded"
 
     def __init__(self, recordings_dir: Path):
         self.dir = recordings_dir
+
+    async def stream(self, call: ResolvedCall, on_text: TextSink) -> RawResponse:
+        (resp,) = await self.run([call], batch=False)
+        return await replay_stream(resp, on_text)
 
     async def run(self, calls: list[ResolvedCall], batch: bool) -> list[RawResponse]:
         out = []
@@ -147,19 +198,29 @@ def build_params(call: ResolvedCall) -> dict[str, Any]:
     for p in call.request.parts:
         if p.text:
             content.append({"type": "text", "text": p.text})
-    output_config: dict[str, Any] = {"format": {"type": "json_schema", "schema": call.json_schema}}
+    output_config: dict[str, Any] = {}
+    if call.tools is None:
+        output_config["format"] = {"type": "json_schema", "schema": call.json_schema}
     if call.agent.effort:
         output_config["effort"] = call.agent.effort
-    return {
+    params: dict[str, Any] = {
         "model": call.tier.model,
         "max_tokens": call.agent.output_budget_tokens,
         "system": [{"type": "text", "text": call.system_text, "cache_control": {"type": "ephemeral"}}],
         "messages": [{"role": "user", "content": content}],
-        "output_config": output_config,
     }
+    if output_config:
+        params["output_config"] = output_config
+    if call.tools is not None:
+        # Tool definitions sit ahead of the system prompt in the cache order, so they are cached too.
+        tools = [dict(t) for t in call.tools]
+        tools[-1] = {**tools[-1], "cache_control": {"type": "ephemeral"}}
+        params["tools"] = tools
+        params["tool_choice"] = {"type": "auto"}
+    return params
 
 
-def parse_message(custom_id: str, message: Any, latency_s: float) -> RawResponse:
+def parse_message(custom_id: str, message: Any, latency_s: float, tools: bool = False) -> RawResponse:
     u = message.usage
     usage = Usage(
         input_tokens=u.input_tokens or 0,
@@ -169,6 +230,10 @@ def parse_message(custom_id: str, message: Any, latency_s: float) -> RawResponse
     )
     if message.stop_reason in ("refusal", "max_tokens"):
         return RawResponse(custom_id, None, usage, message.model, latency_s, error=f"stopped: {message.stop_reason}")
+    if tools:  # N2: prose plus beats proposed as tool calls, in the NarrationOutput shape
+        prose = "".join(b.text for b in message.content if b.type == "text")
+        beats = [{"type": b.name, **(b.input or {})} for b in message.content if b.type == "tool_use"]
+        return RawResponse(custom_id, json.dumps({"text": prose, "beats": beats}), usage, message.model, latency_s)
     text = next((b.text for b in message.content if b.type == "text"), None)
     if text is None:
         return RawResponse(custom_id, None, usage, message.model, latency_s, error="no text block")
@@ -252,7 +317,39 @@ class AnthropicBackend:
                 time.monotonic() - start,
                 error=f"connection: {e}",
             )
-        return parse_message(call.request.custom_id, message, time.monotonic() - start)
+        return parse_message(call.request.custom_id, message, time.monotonic() - start, call.tools is not None)
+
+    async def stream(self, call: ResolvedCall, on_text: TextSink) -> RawResponse:
+        """N1: forward text deltas as they arrive; tool calls come with the final message."""
+        import anthropic
+
+        start = time.monotonic()
+        try:
+            async with self.client.messages.stream(**build_params(call)) as stream:
+                async for delta in stream.text_stream:
+                    await _sink(on_text, delta)
+                message = await stream.get_final_message()
+        except anthropic.APIStatusError as e:
+            return RawResponse(
+                call.request.custom_id,
+                None,
+                Usage(),
+                call.tier.model,
+                time.monotonic() - start,
+                error=f"API {e.status_code}: {e.message}",
+            )
+        except anthropic.APIConnectionError as e:
+            return RawResponse(
+                call.request.custom_id,
+                None,
+                Usage(),
+                call.tier.model,
+                time.monotonic() - start,
+                error=f"connection: {e}",
+            )
+        resp = parse_message(call.request.custom_id, message, time.monotonic() - start, call.tools is not None)
+        self._record(call, resp)
+        return resp
 
     def _pending_path(self, calls: list[ResolvedCall]) -> Path:
         """Where a submitted batch's ID is kept until its results are collected. Keyed by the

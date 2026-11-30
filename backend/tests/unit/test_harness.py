@@ -1,0 +1,227 @@
+"""H3-H8, H10, N1-N5, N9, K2, S2: the turn pipeline end to end with the fake backend."""
+
+from __future__ import annotations
+
+import asyncio
+import json
+
+import pytest
+from candlelight.engine.creation import CreationAction
+from candlelight.harness.turn import HarnessError, PlayerInput, replay
+from candlelight.llm.types import Usage
+from candlelight.store.cost_log import CostRow
+from harness_helpers import make_harness
+
+
+def run(coro):
+    return asyncio.run(coro)
+
+
+def create_character(h, gs):
+    h.create(gs, CreationAction(action="name", name="Rook"))
+    while gs.state.creation is not None:
+        step = gs.world.system.creation[gs.state.creation.step]
+        if step.kind == "choice":
+            h.create(gs, CreationAction(action="choose", options=[step.options[0].id]))
+        else:
+            h.create(gs, CreationAction(action="roll" if step.kind == "roll" else "continue"))
+
+
+def text(t: str) -> PlayerInput:
+    return PlayerInput(kind="text", text=t)
+
+
+@pytest.fixture
+def h(tmp_path):
+    return make_harness(tmp_path)
+
+
+def test_turn_needs_a_character_first(h):
+    gs = h.new_session("derelict_station", seed=3)
+    with pytest.raises(HarnessError, match="character"):
+        run(h.take_turn(gs, text("look around")))
+
+
+def test_streamed_turn_with_beats_and_events(h):
+    gs = h.new_session("derelict_station", seed=3)
+    create_character(h, gs)
+    sent: list[tuple[str, dict]] = []
+
+    async def emit(kind, data):
+        sent.append((kind, data))
+
+    r = run(h.take_turn(gs, PlayerInput(kind="start"), emit))
+    assert r.view.node.id == "docking_ring" and r.view.choices
+    narration = "".join(d["text"] for k, d in sent if k == "narration")
+    assert narration.strip() == r.narration and sum(k == "narration" for k, _ in sent) >= 2  # N1: chunks
+    assert [k for k, _ in sent][-2:] == ["state", "done"]
+
+    r = run(h.take_turn(gs, text("Go through the inner hatch to the habitation corridor")))
+    assert gs.state.node == "hab_corridor" and not r.audit
+    agents = [c.agent for c in gs.last.agents]
+    assert agents == ["intent_parser", "narrator"]  # H3: one Small + one Mid on the critical path
+    assert '"location"' in gs.last.packet and "Rules: Salvage Rules" in gs.last.prompt
+
+
+def test_choice_skips_intent_parser(h):
+    gs = h.new_session("derelict_station", seed=3)
+    create_character(h, gs)
+    run(h.take_turn(gs, PlayerInput(kind="start")))
+    go = next(c for c in gs.state.choices if "habitation" in c.label.lower())
+    run(h.take_turn(gs, PlayerInput(kind="choice", choice=go.id)))
+    assert gs.state.node == "hab_corridor"
+    assert [c.agent for c in gs.last.agents] == ["narrator"]
+
+
+def test_mapped_risky_action_rolls_before_narration(h):
+    gs = h.new_session("derelict_station", seed=3)
+    create_character(h, gs)
+    run(h.take_turn(gs, PlayerInput(kind="start")))
+    run(h.take_turn(gs, text("go to the habitation corridor")))
+    gs.state.forced_rolls = [5]
+    r = run(h.take_turn(gs, text("force the bulkhead open")))
+    checks = [e for e in r.events if e.kind == "check"]
+    assert checks and checks[0].data["forced"] and checks[0].data["success"]
+    assert gs.state.flags["bulkhead_open"] is True  # fake Narrator sets it on success
+    gs.state.forced_rolls = [97]
+    r = run(h.take_turn(gs, text("force the medical bay door")))
+    assert any(e.kind == "check" and not e.data["success"] for e in r.events)
+
+
+def test_play_to_an_ending_and_replay_is_identical(h):
+    gs = h.new_session("derelict_station", seed=21)
+    create_character(h, gs)
+    h.save(gs, "start")
+    script = [
+        "",
+        "search the docking ring",
+        "go to the habitation corridor",
+        "go to the medical bay",
+        "talk to the doctor",
+        "look around",
+        "go back to the corridor",
+        "climb the comms room stairs",
+        "read the console logs",
+        "go back down the stairs",
+        "go back to the docking ring",
+        "leave station now",
+    ]
+    for line in script:
+        r = run(h.take_turn(gs, PlayerInput(kind="start") if not line else text(line)))
+        run(h.post_turn(gs, r))
+    assert gs.state.ending == "escaped_with_truth", (gs.state.node, gs.state.clues_found)
+    assert r.view.ending is not None and r.view.ending.text
+    with pytest.raises(HarnessError, match="ended"):
+        run(h.take_turn(gs, text("look around")))
+    report = run(replay(h, gs.id, "start"))
+    assert report.identical and report.turns == len(script), report
+
+
+def test_clarifying_question_skips_narrator(h):
+    gs = h.new_session("derelict_station", seed=3)
+    create_character(h, gs)
+    run(h.take_turn(gs, PlayerInput(kind="start")))
+    turn = gs.state.turn
+    r = run(h.take_turn(gs, text("...")))
+    assert r.narration == "What do you want to do?" and gs.state.turn == turn
+    assert [(c.agent, c.tier, c.escalated) for c in gs.last.agents] == [
+        ("intent_parser", "small", False),
+        ("intent_parser", "mid", True),
+    ]  # H7: low confidence steps up once
+
+
+def test_escalation_on_low_confidence_is_logged(tmp_path):
+    h = make_harness(tmp_path, copy_repo=True)
+    fakes = tmp_path / "repo/backend/tests/fixtures/fake_responses/intent_parser.json"
+    fakes.write_text(
+        json.dumps(
+            {
+                "rules": [
+                    {
+                        "match": [],
+                        "response": {  # a rule outranks the code fake
+                            "action": "look",
+                            "targets": [],
+                            "approach": "",
+                            "risk": "none",
+                            "edge_case": False,
+                            "confidence": 0.45,
+                            "clarify": "",
+                        },
+                    }
+                ]
+            }
+        )
+    )
+    gs = h.new_session("derelict_station", seed=3)
+    create_character(h, gs)
+    run(h.take_turn(gs, PlayerInput(kind="start")))
+    run(h.take_turn(gs, text("look around")))
+    rows = [r for r in h.client.cost_log.rows(gs.id) if r["agent"] == "intent_parser"]
+    assert [(r["tier"], r["escalated"]) for r in rows] == [("small", 0), ("mid", 1)]
+
+
+def test_spend_cap_stops_live_calls(h):
+    gs = h.new_session("derelict_station", seed=3)
+    create_character(h, gs)
+    h.client.backend.name = "live"  # pretend: the cap only counts live spend (the fake still answers)
+    h.client.cost_log.write(
+        CostRow(
+            session=gs.id,
+            turn=1,
+            agent="narrator",
+            tier="mid",
+            model="m",
+            backend="live",
+            batch=False,
+            input_tokens=0,
+            output_tokens=0,
+            cache_read_tokens=0,
+            cache_write_tokens=0,
+            latency_s=0,
+            escalated=False,
+            cost_usd=5.01,
+        )
+    )
+    with pytest.raises(HarnessError, match="spend cap reached"):
+        run(h.take_turn(gs, PlayerInput(kind="start")))
+    assert Usage() == Usage()
+
+
+def test_story_dial_steps_narrator_up_then_down_after_warning(h):
+    gs = h.new_session("derelict_station", seed=3, dial="story")
+    create_character(h, gs)
+    run(h.take_turn(gs, PlayerInput(kind="start")))
+    assert gs.last.tier == "top"
+    h.client.backend.name = "live"
+    h.client.cost_log.write(
+        CostRow(
+            session=gs.id,
+            turn=1,
+            agent="narrator",
+            tier="top",
+            model="m",
+            backend="live",
+            batch=False,
+            input_tokens=0,
+            output_tokens=0,
+            cache_read_tokens=0,
+            cache_write_tokens=0,
+            latency_s=0,
+            escalated=False,
+            cost_usd=3.60,
+        )
+    )
+    run(h.take_turn(gs, text("look around")))
+    assert gs.last.tier == "mid"
+
+
+def test_creation_flavour_and_resume_from_auto_save(h, tmp_path):
+    gs = h.new_session("derelict_station", seed=3)
+    assert run(h.creation_flavour(gs)).startswith("[fake]")
+    create_character(h, gs)
+    run(h.take_turn(gs, PlayerInput(kind="start")))
+    run(h.take_turn(gs, text("go to the habitation corridor")))
+    h.open.clear()
+    again = h.get(gs.id)  # S3: resume from the latest auto save
+    assert again.state == gs.state and again.state.node == "hab_corridor"

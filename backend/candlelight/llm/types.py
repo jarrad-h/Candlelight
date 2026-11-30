@@ -31,6 +31,8 @@ class ModelRequest:
     custom_id: str
     system_extra: str = ""
     meta: dict[str, Any] = field(default_factory=dict, hash=False, compare=False)
+    tier: str | None = None  # overrides the agent's tier (H7 escalation, N4 step-up)
+    escalated: bool = False  # logged on the cost row (H7)
 
 
 @dataclass(frozen=True)
@@ -53,6 +55,7 @@ class ResolvedCall:
     output_model: type[BaseModel]
     json_schema: dict[str, Any]
     request_hash: str
+    tools: list[dict[str, Any]] | None = None  # tool definitions instead of a structured output (N2)
 
 
 @dataclass(frozen=True)
@@ -78,6 +81,9 @@ class ModelResult:
     parsed: BaseModel | None
     error: str | None = None
     raw_text: str | None = None  # the model's output as received, for repair prompts
+    request_hash: str = ""
+    latency_s: float = 0.0
+    escalated: bool = False
 
 
 def request_hash(agent_id: str, system_text: str, parts: tuple[Part, ...], schema: dict[str, Any]) -> str:

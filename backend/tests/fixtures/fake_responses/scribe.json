@@ -1,0 +1,8 @@
+{
+  "_comment": "Fake Scribe (D8): records nothing new.",
+  "default": {
+    "facts": [],
+    "journal": [],
+    "entities": []
+  }
+}

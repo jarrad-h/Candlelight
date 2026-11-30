@@ -7,10 +7,10 @@ import copy
 import json
 
 import pytest
-from candlelight.codex.records import OUTPUT_SCHEMAS
 from candlelight.codex.wire import CompileOutput, schema_to_wire, wire_to_fields
 from candlelight.data.system_schema import SystemSchema, check_system_schema
 from candlelight.llm.client import output_json_schema
+from candlelight.llm.schemas import OUTPUT_SCHEMAS
 from conftest import REPO
 
 
@@ -38,7 +38,7 @@ def _complexity(schema: dict) -> tuple[int, int]:
     return optional, unions
 
 
-@pytest.mark.parametrize("name", sorted(OUTPUT_SCHEMAS))
+@pytest.mark.parametrize("name", sorted(n for n in OUTPUT_SCHEMAS if n != "narration"))  # narration: tool calls
 def test_output_schema_within_api_limits(name):
     schema = output_json_schema(OUTPUT_SCHEMAS[name])
     optional, unions = _complexity(schema)

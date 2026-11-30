@@ -158,7 +158,7 @@ def test_failed_check_fires_hazard_and_ending_on_down(world):
 def test_endings_in_order_and_timer(world):
     state = created(world)
     state.clues_found = ["medical_log", "final_transmission"]
-    state, _, _ = apply_beats(world, state, [{"type": "set_flag", "flag": "left_station"}])
+    state, _, _ = apply_beats(world, state, [{"type": "set_flag", "flag": "leave_station"}])
     assert state.ending == "escaped_with_truth"
     state = created(world)
     for _ in range(29):

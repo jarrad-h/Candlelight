@@ -1,0 +1,8 @@
+{
+  "tier": "small",
+  "prompt": "game/lorekeeper.md",
+  "input_budget_tokens": 8000,
+  "output_budget_tokens": 400,
+  "estimate_output_tokens": 100,
+  "output_schema": "lore_ranking"
+}
