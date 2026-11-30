@@ -131,7 +131,7 @@ class StepCache:
     def put(self, step: str, fp: str, data: dict) -> None:
         p = self.path(step, fp)
         p.parent.mkdir(parents=True, exist_ok=True)
-        p.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+        p.write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
 
 
 # --- pages and work items -------------------------------------------------------------------
@@ -186,7 +186,7 @@ def load_books(ctx: CodexContext, manifest_id: str, missing_ok: bool = False) ->
             pages = split_pdf(path, book.id)
             cache_file.parent.mkdir(parents=True, exist_ok=True)
             cache_file.write_text(json.dumps({"file_hash": fhash, "pages": [p.__dict__ for p in pages]},
-                                             ensure_ascii=False), encoding="utf-8")
+                                             ensure_ascii=False, indent=1), encoding="utf-8")
         out.append(BookPages(book, path, fhash, pages))
     if missing and not missing_ok:
         raise CodexError("missing source PDFs (put your own copies in library/sources/):\n  " + "\n  ".join(missing))

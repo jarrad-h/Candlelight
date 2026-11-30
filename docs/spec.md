@@ -29,7 +29,7 @@ One system, one module, one player, text-first; visuals only after the text loop
 | Players | Solo | Multiplayer |
 | Combat | Theatre of mind, engine-resolved rolls | Tactical / grid mode |
 | Characters | Guided creation following the compiled creation procedure | Importing existing sheets |
-| Ingestion | Codex pipeline with double extraction and spoiler-safe review | Fully unattended ingestion of arbitrary books |
+| Ingestion | Codex pipeline with double extraction and spoiler-safe review | Fully unattended ingestion of arbitrary books; a rules and stats checking tool for verifying a newly compiled system or module against its books (requested 2026-11-30) |
 | Narration | Narrator (Mid, Top step-up), small-model agents, ledger, precedents | Voice/TTS |
 | Presentation | Plain chat UI (m2), then visual-novel stage, journal, SVG map (m5) | Animations beyond the dice moment; mobile layout |
 | Art | Pre-generated library and composited scenes (m6) | Live generation as the normal path |
@@ -226,3 +226,4 @@ Settled before milestone 1 (reasons in `docs/decisions.md`):
 - Confirm Google AI Pro Cloud credits apply to Gemini API-key usage before m6 (some users report needing prepaid credits first).
 - Map *The Haunting of Ypsilon 14*'s structure into the module graph and check it fits a solo MVP session length (m3).
 - Spend cap of US$5 is a starting guess; revisit with m4 telemetry.
+- After the MVP: design a rules and stats checking tool, so verifying a new system or module against its books is quick (hand review of `review.md` is slow for large books).
