@@ -68,6 +68,9 @@ Open questions carried forward:
 
 ---
 
+### 2026-11-30 — Playtest notes (Jarrad)
+- Live session, first turn: browser "TypeError"; server: Anthropic client "Could not resolve authentication method" → bug: the live backend started without `ANTHROPIC_API_KEY` (no usable `.env` on the second PC, or a BOM / empty variable hiding it). Fixed: `.env` loader tolerates a BOM, CRLF and `export`, fills an empty existing variable; live mode refuses to start without a key and says where to put it; client errors reach the player as a message.
+
 ## Milestone 1: Codex v0 (2026-11-30, merged 2026-11-30)
 
 ### Stopped at / Next step

@@ -226,15 +226,23 @@ def backend_name() -> str:
 
 
 def load_env_file(path: Path) -> None:
-    """Minimal ``.env`` support (KEY=VALUE lines); existing environment variables win."""
+    """Minimal ``.env`` support (KEY=VALUE lines, optional ``export``). A non-empty environment
+    variable wins; an empty one is filled from the file. Tolerates a UTF-8 byte-order mark (Windows
+    editors add one) and CRLF line endings."""
     if not path.is_file():
         return
-    for line in path.read_text(encoding="utf-8").splitlines():
-        line = line.strip()
+    for line in path.read_text(encoding="utf-8-sig").splitlines():
+        line = line.strip().lstrip("\ufeff")
         if not line or line.startswith("#") or "=" not in line:
             continue
         key, _, value = line.partition("=")
-        os.environ.setdefault(key.strip(), value.strip().strip('"').strip("'"))
+        key = key.strip().removeprefix("export ").strip()
+        value = value.strip().strip('"').strip("'")
+        if key and not os.environ.get(key):
+            os.environ[key] = value
+
+
+API_KEY_ENV = "ANTHROPIC_API_KEY"
 
 
 def make_backend(name: str, defs: Definitions, root: Path, library: Path, handlers: dict | None = None) -> Backend:
@@ -244,6 +252,11 @@ def make_backend(name: str, defs: Definitions, root: Path, library: Path, handle
     if name == "recorded":
         return RecordedBackend(library / "recordings")
     load_env_file(root / ".env")
+    if not os.environ.get(API_KEY_ENV, "").strip():
+        raise ModelClientError(
+            f"live backend: {API_KEY_ENV} is not set. Put a line {API_KEY_ENV}=sk-ant-... in {root / '.env'} "
+            f"(or set the environment variable), or use CANDLELIGHT_MODEL_BACKEND=fake."
+        )
     return AnthropicBackend(
         library / "recordings", library / "batches", game.batch_poll_seconds, game.batch_timeout_seconds
     )

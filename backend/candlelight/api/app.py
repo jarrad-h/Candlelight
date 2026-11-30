@@ -28,7 +28,7 @@ from candlelight.debug.commands import DebugCommandError, DebugContext, run_comm
 from candlelight.engine.creation import CreationAction
 from candlelight.engine.view import player_events
 from candlelight.harness.turn import GameSession, HarnessError, PlayerInput, TurnResult
-from candlelight.llm.client import backend_name
+from candlelight.llm.client import ModelClientError, backend_name
 from candlelight.runtime import Runtime, build_runtime, debug_enabled
 from candlelight.store.sessions import StoreError
 
@@ -66,7 +66,11 @@ def create_app(runtime: Runtime | None = None, debug: bool | None = None) -> Fas
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         if state["rt"] is None:
-            state["rt"] = build_runtime()
+            try:
+                state["rt"] = build_runtime()
+            except ModelClientError as e:  # e.g. live backend without an API key: say so and stop
+                log.critical("%s", e)
+                raise SystemExit(1) from e
         yield
 
     app = FastAPI(title="Candlelight", lifespan=lifespan)
@@ -157,7 +161,7 @@ def create_app(runtime: Runtime | None = None, debug: bool | None = None) -> Fas
                 gs = session(sid)  # under the lock: a load that ran first is seen here
                 try:
                     result: TurnResult = await harness.take_turn(gs, body, emit)
-                except HarnessError as e:
+                except (HarnessError, ModelClientError) as e:
                     await queue.put(("error", {"message": str(e)}))
                     await queue.put(None)
                     return

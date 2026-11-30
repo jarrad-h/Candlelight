@@ -149,3 +149,31 @@ def test_backend_defaults_to_fake(monkeypatch):
     monkeypatch.setenv("CANDLELIGHT_MODEL_BACKEND", "nonsense")
     with pytest.raises(ModelClientError):
         backend_name()
+
+
+def test_env_file_with_bom_crlf_and_empty_existing_var(tmp_path, monkeypatch):
+    from candlelight.llm.client import load_env_file
+
+    env = tmp_path / ".env"
+    env.write_bytes("﻿ANTHROPIC_API_KEY=sk-test-1\r\nexport OTHER_KEY='x'\r\n".encode())
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "")
+    monkeypatch.delenv("OTHER_KEY", raising=False)
+    load_env_file(env)
+    import os
+
+    assert os.environ["ANTHROPIC_API_KEY"] == "sk-test-1" and os.environ["OTHER_KEY"] == "x"
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "already-set")
+    load_env_file(env)
+    assert os.environ["ANTHROPIC_API_KEY"] == "already-set"
+
+
+def test_live_backend_without_key_is_a_clear_error(tmp_path, monkeypatch):
+    import pytest
+    from candlelight.data.loader import DataStore
+    from candlelight.llm.client import ModelClientError, make_backend
+    from conftest import REPO
+
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "")
+    store = DataStore(REPO / "data", REPO / "mods", REPO / "prompts", REPO)
+    with pytest.raises(ModelClientError, match="ANTHROPIC_API_KEY is not set"):
+        make_backend("live", store.current, tmp_path, tmp_path / "library")
