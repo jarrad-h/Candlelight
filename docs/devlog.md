@@ -4,6 +4,65 @@ One entry per milestone: what was built (by requirement ID), deviations from the
 
 ---
 
+## Milestone 2: Engine + harness, text only (2026-11-30, in playtest)
+
+### Stopped at / Next step
+Stopped at: m2 built on `m2-engine-harness` (GREEN: 224 pytest tests, 6 vitest tests, smoke plays 12 turns to an ending and replays identically); code review done; waiting for Jarrad's playtest. Nothing merged.
+Next step: Jarrad's playtest on the Windows PC: first the free fake-backend playthrough, then one live homebrew session (about US$0.50-1.50), then the corrections file and the single paid Mothership recompile (estimate first). Merge to `main` after he confirms.
+Open questions carried forward:
+- First live Narrator run: prose quality, beat discipline, latency (nothing live has run yet).
+- Corrections file contents for Mothership (`credits`, `toxic_atmosphere`), written by Jarrad on the PC.
+- Rules and stats checking tool, ship/economy rules (after the MVP); Gemini MCP choice (m6); Ypsilon 14 structure vs session length (m3).
+
+### Built
+- **C7 corrections (m1 carry-over):** `library/compiled/<manifest>/corrections.json` with `remove` / `replace` / `merge` by ID path, applied by code after every compile and by `codex correct <manifest>` (free); the schema as compiled is kept in `system_schema.compiled.json`; applied corrections and failures in `review.md`.
+- **Narrator guidance:** Codex `guidance` step (`codex_guidance`, Mid, batch) distils the `gm_guide` book into paraphrased guidance (`guidance.md` in `library/`), in the plan and estimate, cached, read into the Narrator's prefix. A guidance failure never invalidates the schema.
+- **Module graph format v1 (C9 shape):** `data/module_graph.py`: facts with `known` / `discoverable` / `gm_only`, nodes, exits (with `requires`), hazards (system mechanics, on enter or on failed check), timers, NPCs (motive, voice, secrets, stats, attitude), clues to conclusions, flags, triggers, endings; validated against the system. The homebrew scenario now has *The Silent Relay*: 5 nodes, 2 NPCs, a 3-clue chain, 3 endings (original content).
+- **E1:** splitmix64 dice RNG whose state is one integer in the game state; forced rolls queue (D3).
+- **E2:** resolution from the schema: roll-under/over (with or without equal), advantage/disadvantage (best/worst by outcome), auto success/failure, doubles and natural criticals, skill bonus as `input.bonus`.
+- **E3:** mechanics runner for every step op, clamped to stat ranges and resource `low`..`max`, table-row and condition effects, bounded depth.
+- **E4:** creation runner (roll, table roll, choice with effects and skills, derived, text) then resource start values and entry into the start node.
+- **E5, E8:** `GameState` (node, knowledge states, revealed facts, clues, flags, NPC states, hazards, timers, triggers, choices, pending check, append-only ledger, journal, ending); triggers settle in bounded passes; endings in file order.
+- **E6:** seven beats as pydantic models (also the Narrator's tool schemas), validated against the state after each earlier beat; invalid ones dropped, logged, and the turn flagged (`audit`).
+- **E7:** dial presets gained `roll_at_risk`, `rules_clerk`, `narrator_tier`, `narrative_weight`; system default → module override → player choice.
+- **E9:** `player_view` built field by field from visible content; `player_events` filters GM events (triggers, flags, timers, rejected beats, rulings, gm-only hazards). Secrets tests walk every fact through a scripted playthrough, and the API test checks every HTTP and SSE body.
+- **H3-H8, H10, N1-N5, N9:** `harness/turn.py` pipeline; six game agents in data with prompts in `prompts/game/`; Intent Parser with clarifying questions; action map → engine roll before narration; Rules Clerk only when the dial says (with rules-index passages when the system has an index); packet builder cutting ledger, then precedents, then older turns to the Narrator's budget, Lorekeeper ranking when many compete; Narrator streams prose and proposes beats as tool calls; Scribe after the turn (ledger facts, journal); Creation Guide flavour per step, non-blocking. H7 escalation: schema failures retry, then one step up; low confidence one step up; logged as escalated.
+- **K2:** session spend cap on live spend only; from the warning the Narrator drops to `narrator_warn_tier`; at the cap live calls stop with a message.
+- **S1-S3:** SQLite sessions, named and `auto` saves (after every turn), turn log and per-session model-response log; `replay` re-runs a save's later turns against the logged responses in a scratch store and reports identical or the first divergence.
+- **Model client:** tier override per request, `escalated` on cost rows, `stream()` with text deltas, tool definitions from the beat models (cached), tool calls parsed into `{text, beats}`; fake backend streams in chunks and takes code handlers (the rule-driven fake Intent Parser and Narrator, D8).
+- **API:** FastAPI with SSE turns (`narration`, `event`, `state`, `done`, `error`), creation, flavour, saves, resume log, per-session lock; serves `frontend/dist` when built. **D1:** debug routes only with `CANDLELIGHT_DEBUG=1`.
+- **D2-D6:** debug commands `sessions`, `seed`, `force-roll`, `packet`, `prompt`, `beats`, `agent-output`, `gm-view`, `jump`, `flag`, `save`, `load`, `saves`, `replay`, `ledger`, `journal`, shared by the console, the debug panel and tests; a running server picks up console edits from the auto save.
+- **V1, V2:** Svelte 5 (runes) + Vite + TypeScript: home (new or resume), creation wizard, chat with streamed narration, roll and event lines, choice buttons and free text, location, clues and sheet panels, save box, ending panel, debug panel.
+- **Tests:** engine core and play, secrets, session store, harness end to end (play to an ending, replay identical, escalation, spend cap, dial step-down, clarify, choices skip the parser), API leak test, debug commands, corrections, guidance, live-backend stub for tool calls, 4 new broken loader fixtures; vitest for the SSE parser and chat log. Smoke: the Codex run plus a scripted 12-turn game.
+
+### Deviations and why
+- `move_to` is a beat, not an engine move on intent: the Narrator decides whether the move happens (a risky move gets a `request_check`). The engine still validates exits and locks.
+- Endings' texts are `discoverable` facts the engine reveals when the ending is reached (so `gm_only` stays never-shown); timers got an `anywhere` field (life support counts on every turn).
+- Clarifying questions don't advance the turn counter and skip the Narrator.
+- Spend-cap tests fake a live backend by renaming the fake backend; no live call is made.
+- New dependencies: `fastapi`, `uvicorn`, `httpx` (dev); frontend `svelte` 5, `vite` 8, `typescript` 6 (svelte-check doesn't take TypeScript 7 without extra setup), `svelte-check`, `vitest`. The lockfile was made on Node 22 in the cloud (the project pins Node 24); `npm ci` on the PC should accept it.
+
+### Review (code-reviewer) fixes
+- (filled in after the review)
+
+### What to look at (playtest)
+- See the checklist in the handover message.
+
+### Known gaps and questions
+- No live model call has run in m2: Narrator prompt quality, beat discipline and streaming against the real API are untested.
+- The player journal UI is m5 (V6); journal entries show in the debug panel only.
+- Compiled modules from `library/` arrive with m3; m2 plays `data/scenarios/` only.
+
+### Key tuning values
+- Agents: narrator mid (story preset: top), budget 24000 in / 2000 out; intent parser, rules clerk small, escalate to mid below confidence 0.5 or after 2 schema failures; lorekeeper, scribe, creation guide small.
+- Dial presets: crunchy roll at low risk, Clerk on unmapped and edge cases; balanced roll at medium, Clerk on unmapped; story roll at high only, no Clerk, Narrator at top.
+- `game.json`: warn tier mid, clarify below 0.4, 4 recent turns, 30 ledger entries, Lorekeeper from 8 candidates, Scribe 5 facts per turn, Creation Guide on, 3 rules-index hits.
+
+### Cost (from the cost log)
+- No live calls (fake backend only). Smoke game: 12 turns, 35 calls, US$0.06 at list prices on estimated tokens (no real spend). Expected live: about US$0.015 per turn on Mid, US$0.03 on Top.
+
+---
+
 ## Milestone 1: Codex v0 (2026-11-30, merged 2026-11-30)
 
 ### Stopped at / Next step
