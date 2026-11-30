@@ -35,6 +35,7 @@ class VisibleNpc(BaseModel):
     name: str
     description: str
     attitude: str
+    status: str = "ok"  # ok, hurt, down, dead (E10)
     facts: list[VisibleFact] = Field(default_factory=list)
 
 
@@ -136,10 +137,15 @@ def _sheet(world: World, state: GameState) -> SheetView:
         ]
 
     items = []
-    names = {i.id: i.name for i in world.system.items}
-    for stack in c.items:
-        label = names.get(stack.id, stack.id)
-        items.append(f"{label} x{stack.qty}" if stack.qty != 1 else label)
+    defs = {i.id: i for i in world.system.items}
+    for stack in c.items:  # V9 (plain list): name, count and the item's stats
+        item = defs.get(stack.id)
+        label = item.name if item else stack.id
+        if stack.qty != 1:
+            label += f" x{stack.qty}"
+        if item and item.fields:
+            label += " (" + ", ".join(f"{f.key} {f.value}" for f in item.fields) + ")"
+        items.append(label)
     return SheetView(
         name=c.name,
         stats=values(world.stats, c.stats),
@@ -194,6 +200,7 @@ def player_view(world: World, state: GameState) -> PlayerView:
                     name=npc.name,
                     description=npc.description.text if _visible(npc.description, state) else "",
                     attitude=state.npcs[npc_id].attitude,
+                    status=state.npcs[npc_id].status,
                     facts=[VisibleFact(id=f.id, text=f.text) for f in npc.secrets if _visible(f, state)],
                 )
             )

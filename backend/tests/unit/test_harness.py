@@ -151,6 +151,7 @@ def test_escalation_on_low_confidence_is_logged(tmp_path):
                             "risk": "none",
                             "edge_case": False,
                             "confidence": 0.45,
+                            "meta": False,
                             "clarify": "",
                         },
                     }
@@ -300,3 +301,19 @@ def test_choices_after_a_move_fit_the_new_place(h):
     run(h.take_turn(gs, text("go to the medical bay")))
     labels = [c.label for c in gs.state.choices]
     assert gs.state.node == "med_bay" and labels == ["Search the area", "Go to Back to the corridor"], labels
+
+
+def test_out_of_game_question_changes_nothing(h):
+    gs = h.new_session("derelict_station", seed=3)
+    create_character(h, gs)
+    run(h.take_turn(gs, PlayerInput(kind="start")))
+    before = gs.state.model_copy(deep=True)
+    r = run(h.take_turn(gs, text("Would using my crowbar give me advantage?")))
+    assert r.meta and r.narration.startswith("GM:")
+    assert gs.state.turn == before.turn and gs.state.choices == before.choices and gs.state.node == before.node
+    assert [b.ok for b in r.beats] == [False] and "out-of-game" in r.beats[0].reason
+    assert run(h.post_turn(gs, r)) == 0  # no Scribe for a question
+    assert h._recent(gs.id, 1)[0]["player"].startswith("Would using")
+    report_save = h.save(gs, "after_question")
+    run(h.take_turn(gs, text("go to the habitation corridor")))
+    assert run(replay(h, gs.id, "after_question")).identical and report_save is None

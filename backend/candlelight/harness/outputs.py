@@ -32,6 +32,7 @@ class IntentOutput(Out):
     edge_case: bool = Field(description="True if the rules may not obviously cover this")
     confidence: float
     clarify: str = Field(description="A short question to ask the player if the intent is ambiguous, else empty")
+    meta: bool = Field(description="True for an out-of-character question to the GM, not an action")
 
 
 class Citation(Out):

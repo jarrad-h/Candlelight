@@ -15,7 +15,7 @@ import re
 from dataclasses import dataclass
 
 from candlelight.data.module_graph import Fact
-from candlelight.engine.game import exit_known, exit_open, noticed_npcs, present_npcs
+from candlelight.engine.game import exit_known, exit_open, noticed_npcs, npcs_at, present_npcs
 from candlelight.engine.mechanics import resource_max
 from candlelight.engine.state import Event, GameState, LedgerEntry
 from candlelight.engine.world import World
@@ -147,6 +147,7 @@ def scene_packet(
     max_ledger: int,
     max_precedents: int = 5,
     keep_seqs: list[int] | None = None,
+    out_of_game: bool = False,
 ) -> Packet:
     """The Narrator's per-turn content (H6). ``keep_seqs`` (from the Lorekeeper) orders which
     ledger entries to keep when cutting."""
@@ -184,13 +185,15 @@ def scene_packet(
     }
     npcs = []
     noticed = set(noticed_npcs(world, state))
-    for n in here:
+    for n in npcs_at(world, state):  # the dead too: a body stays where it fell
         npc = world.npcs[n]
         npcs.append(
             {
                 "id": npc.id,
                 "name": npc.name,
                 "attitude": state.npcs[n].attitude,
+                "status": state.npcs[n].status,
+                "health": state.npcs[n].health,
                 "description": _fact(npc.description, state),
                 "noticed": n in noticed,
                 "motive": npc.motive.text,
@@ -208,6 +211,7 @@ def scene_packet(
         "turn": state.turn,
         "dial": dial_weight,
         "player_input": player_input,
+        "out_of_game_question": out_of_game,
         "intent": intent.model_dump() if intent else None,
         "mechanics": [e.text for e in mechanics],
         "character": sheet_summary(world, state),

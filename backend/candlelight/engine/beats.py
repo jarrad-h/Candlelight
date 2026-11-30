@@ -14,7 +14,18 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, ValidationError
 
-from candlelight.engine.game import enter_node, exit_open, present_npcs, reveal, settle
+from candlelight.data.expr import ExprError, parse_dice
+from candlelight.engine.game import (
+    _rng,
+    _store_rng,
+    enter_node,
+    exit_open,
+    noticed_npcs,
+    present_npcs,
+    reveal,
+    run_mechanic_on_state,
+    settle,
+)
 from candlelight.engine.mechanics import check_label
 from candlelight.engine.state import Choice, Event, GameState, PendingCheck
 from candlelight.engine.world import World
@@ -81,14 +92,70 @@ class RulingBeat(BeatModel):
     text: str
 
 
+class ApplyMechanicBeat(BeatModel):
+    """Run one of the system's mechanics on the character (e.g. damage from an attack or a fall,
+    a fear check). Input values are numbers or dice the engine rolls, e.g. {"damage": "1d10"}."""
+
+    type: Literal["apply_mechanic"] = "apply_mechanic"
+    mechanic: str = Field(description="Mechanic ID from the rules")
+    inputs: dict[str, str] = Field(default_factory=dict, description="The mechanic's inputs: number or dice")
+    reason: str = Field("", description="What caused it, in a few words")
+
+
+class NpcHarmBeat(BeatModel):
+    """An NPC is hurt. The engine rolls the damage against their health: at 0 they are dead, or
+    down if ``lethal`` is false."""
+
+    type: Literal["npc_harm"] = "npc_harm"
+    npc: str
+    damage: str = Field(description="A number or dice, e.g. '1d10' (from the weapon or the harm done)")
+    lethal: bool = True
+    reason: str = ""
+
+
 Beat = Annotated[
-    RevealBeat | MoveToBeat | NpcMoodBeat | SetFlagBeat | OfferChoicesBeat | RequestCheckBeat | RulingBeat,
+    RevealBeat
+    | MoveToBeat
+    | NpcMoodBeat
+    | SetFlagBeat
+    | OfferChoicesBeat
+    | RequestCheckBeat
+    | RulingBeat
+    | ApplyMechanicBeat
+    | NpcHarmBeat,
     Field(discriminator="type"),
 ]
 BEAT_TYPES: dict[str, type[BeatModel]] = {
     "reveal": RevealBeat, "move_to": MoveToBeat, "npc_mood": NpcMoodBeat, "set_flag": SetFlagBeat,
     "offer_choices": OfferChoicesBeat, "request_check": RequestCheckBeat, "ruling": RulingBeat,
+    "apply_mechanic": ApplyMechanicBeat, "npc_harm": NpcHarmBeat,
 }  # fmt: skip
+MAX_ROLLED_VALUE = 1000
+
+
+def _amount_ok(text: str) -> str:
+    """'' if ``text`` is a whole number (0..MAX) or dice notation."""
+    t = text.strip()
+    if t.isdigit():
+        return "" if int(t) <= MAX_ROLLED_VALUE else f"{t} is too large"
+    try:
+        parse_dice(t)
+    except ExprError:
+        return f"'{text}' is not a number or dice"
+    return ""
+
+
+def _roll_amount(state: GameState, text: str, events: list[Event], label: str) -> int:
+    t = text.strip()
+    if t.isdigit():
+        return int(t)
+    rng = _rng(state)
+    r = rng.roll(t)
+    _store_rng(state, rng)
+    events.append(Event(kind="roll", text=f"{label}: {t} rolled {r.total}", data={"dice": t, "total": r.total}))
+    return r.total
+
+
 _ADAPTER: TypeAdapter = TypeAdapter(Beat)
 
 
@@ -168,6 +235,22 @@ def validate_beat(world: World, state: GameState, b: BeatModel) -> str:
             return ""
         case RulingBeat():
             return "" if b.text.strip() and b.topic.strip() else "a ruling needs a topic and text"
+        case ApplyMechanicBeat():
+            mech = world.mechanics.get(b.mechanic)
+            if mech is None:
+                return f"unknown mechanic '{b.mechanic}' (known: {', '.join(world.mechanics)})"
+            if set(b.inputs) != set(mech.inputs):
+                return f"mechanic '{b.mechanic}' takes inputs {sorted(mech.inputs)}, got {sorted(b.inputs)}"
+            for v in b.inputs.values():
+                if why := _amount_ok(v):
+                    return why
+            return ""
+        case NpcHarmBeat():
+            if b.npc not in world.npcs:
+                return f"unknown npc '{b.npc}'"
+            if b.npc not in present_npcs(world, state) or b.npc not in noticed_npcs(world, state):
+                return f"{b.npc} is not here (or not alive)"
+            return _amount_ok(b.damage)
     return f"unknown beat {b!r}"
 
 
@@ -239,6 +322,31 @@ def apply_beats(
             case RulingBeat():
                 state.log("precedent", b.text, topic=b.topic.strip().lower())
                 events.append(Event(kind="ruling", text=b.text, data={"topic": b.topic}))
+            case ApplyMechanicBeat():
+                inputs = {k: _roll_amount(state, v, events, k) for k, v in b.inputs.items()}
+                state, ev = run_mechanic_on_state(world, state, b.mechanic, inputs)
+                events.extend(ev)
+            case NpcHarmBeat():
+                npc = state.npcs[b.npc]
+                name = world.npcs[b.npc].name
+                amount = _roll_amount(state, b.damage, events, f"Damage to {name}")
+                npc.health = (npc.health if npc.health is not None else 0) - amount
+                if npc.health <= 0:
+                    npc.health = 0
+                    npc.status = "dead" if b.lethal else "down"
+                    npc.alive = not b.lethal
+                else:
+                    npc.status = "hurt"
+                state.log(
+                    "fact",
+                    f"{name} takes {amount} harm and is {npc.status}" + (f" ({b.reason})" if b.reason else "") + ".",
+                    refs=[b.npc],
+                    topic="npc",
+                )
+                events.append(
+                    Event(kind="npc", text=f"{name}: {npc.status}", data={"npc": b.npc, "status": npc.status})
+                )
+                settle(world, state, events)
         if state.ending is not None:
             break
     if state.pending_check is not None:

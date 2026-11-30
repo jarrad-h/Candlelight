@@ -19,6 +19,7 @@ import re
 
 from candlelight.llm.types import ResolvedCall
 
+META_OPENERS = {"would", "could", "can", "does", "do", "is", "how", "what", "if", "will", "am"}
 MOVE_WORDS = {"go", "enter", "head", "walk", "move", "climb", "return", "back", "through", "into", "take"}
 TALK_WORDS = {"talk", "ask", "speak", "tell", "persuade", "greet", "call", "reassure", "calm"}
 LOOK_WORDS = {"look", "search", "examine", "read", "inspect", "check", "study", "investigate", "listen"}
@@ -45,7 +46,18 @@ def fake_intent(call: ResolvedCall) -> dict | None:
     text = p.get("player_input", "")
     scene = p.get("scene", {})
     words = _words(text)
-    base = {"targets": [], "approach": text[:60], "risk": "none", "edge_case": False, "confidence": 0.9, "clarify": ""}
+    base = {
+        "targets": [],
+        "approach": text[:60],
+        "risk": "none",
+        "edge_case": False,
+        "confidence": 0.9,
+        "clarify": "",
+        "meta": False,
+    }
+    first = text.strip().lower().split(" ", 1)[0] if text.strip() else ""
+    if text.strip().endswith("?") and first in META_OPENERS:
+        return {**base, "action": "other", "meta": True}
     if not words:
         return {**base, "action": "other", "confidence": 0.2, "clarify": "What do you want to do?"}
     if words & MOVE_WORDS:
@@ -83,6 +95,11 @@ def fake_narrator(call: ResolvedCall) -> dict | None:
     lines: list[str] = []
     if p.get("ending"):
         return {"text": "The story is over.", "beats": []}
+    if p.get("out_of_game_question"):  # H11: answer as the GM; nothing in the world changes
+        return {
+            "text": "GM: [fake] Good question. You won't know for sure until you try.",
+            "beats": [{"type": "move_to", "node": "nowhere"}],
+        }  # refused by the harness, on purpose
     if not text_in:
         lines.append(f"[fake] You stand in {loc.get('name', 'the dark')}. {loc.get('description', {}).get('text', '')}")
     elif not intent and (
@@ -99,7 +116,13 @@ def fake_narrator(call: ResolvedCall) -> dict | None:
         beats.append({"type": "move_to", "node": dest})
     else:
         lines.append(f"[fake] You try: {text_in}." + (f" ({mech})" if mech else ""))
-        if not failed:
+        foes = [n for n in p.get("npcs_here", []) if n.get("noticed") and n.get("status") != "dead"]
+        if action == "attack" and foes and not failed:
+            beats.append({"type": "npc_harm", "npc": foes[0]["id"], "damage": "1d10", "lethal": True})
+            lines.append("You land a blow.")
+        elif action == "attack" and foes:
+            lines.append("They twist away.")
+        elif not failed:
             unnoticed = [n["description"] for n in p.get("npcs_here", []) if not n.get("noticed")]
             hidden = unnoticed + [c for c in p.get("clues_here", []) if not c["found"]]
             hidden_details = [
@@ -112,7 +135,7 @@ def fake_narrator(call: ResolvedCall) -> dict | None:
                 if s.get("visibility") == "discoverable" and not s.get("revealed")
             ]
             if action == "talk":
-                for n in p.get("npcs_here", []):
+                for n in [n for n in p.get("npcs_here", []) if n.get("status") != "dead"]:
                     if n["id"] in intent.get("targets", []) or len(p.get("npcs_here", [])) == 1:
                         beats.append(
                             {

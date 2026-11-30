@@ -438,6 +438,12 @@
         "intent": "keep_calm",
         "description": "Hold steady in the face of horror.",
         "mechanic": "strain_check"
+      },
+      {
+        "intent": "attack",
+        "description": "Strike, shoot or grapple someone.",
+        "resolution": "check",
+        "target": "stats.reflex"
       }
     ],
     "crunch_default": "balanced",

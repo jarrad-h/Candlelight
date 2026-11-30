@@ -107,6 +107,7 @@ GAME_SCRIPT = [
     "read the console logs",
     "go back down the stairs",
     "go back to the docking ring",
+    "Would leaving now count as finishing the job?",
     "leave station now",
 ]
 
@@ -141,7 +142,7 @@ async def game_session() -> list[str]:
             result = await h.take_turn(gs, inp)
             await h.post_turn(gs, result)
             critical = [c.agent for c in gs.last.agents if c.agent not in ("scribe",)]
-            dropped = [b for b in result.beats if not b.ok]
+            dropped = [b for b in result.beats if not b.ok and not result.meta]  # H11 refuses world beats
             if dropped:
                 problems.append(f"turn {gs.state.turn} '{line}': beats dropped: {[b.reason for b in dropped]}")
             if len(critical) > 2:

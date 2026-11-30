@@ -7,7 +7,7 @@ One entry per milestone: what was built (by requirement ID), deviations from the
 ## Milestone 2: Engine + harness, text only (2026-11-30, in playtest)
 
 ### Stopped at / Next step
-Stopped at: m2 built on `m2-engine-harness` (GREEN: 230 pytest tests, 6 vitest tests, smoke plays 12 turns to an ending and replays identically); code review done; waiting for Jarrad's playtest. Nothing merged.
+Stopped at: m2 built on `m2-engine-harness`, first live playtest done, playtest fixes and additions built (GREEN: 240 pytest tests, 6 vitest tests, smoke plays 12 turns to an ending and replays identically); code review done; waiting for Jarrad's playtest. Nothing merged.
 Next step: Jarrad's playtest on the Windows PC: first the free fake-backend playthrough, then one live homebrew session (about US$0.50-1.50), then the corrections file and the single paid Mothership recompile (estimate first). Merge to `main` after he confirms.
 Open questions carried forward:
 - First live Narrator run: prose quality, beat discipline, latency (nothing live has run yet).
@@ -80,6 +80,11 @@ Open questions carried forward:
 - "Back to the hallway" line top right → bug (unclear UI): it was the exit list; the location panel now has a room summary (description, found details), "Here" and "Ways out" headings.
 - Found while checking: after a move the choice buttons still offered the old room's exits → bug: exits in the Narrator's packet carry the destination's name, description and exits, and the prompt asks for arrival narration and choices that fit the new place. Regression test.
 - Inventory and equipment panel, a mediscan / heartbeat readout, a map, room summary → map is V7 (m5); room summary done now; inventory/equipment and mediscan → design change.
+- Jarrad accepted the recommendations (spec and decisions 2026-11-30): built now in m2:
+  - **H11 out-of-game questions:** the Intent Parser's new `meta` field; the Narrator answers as "GM:", only `offer_choices` / `ruling` beats apply, no turn or timer advance, choices and pending rolls stay, no Scribe; logged as `meta` rows (replay covers them). The Narrator prompt also says not to pre-clarify or ask for a roll when the outcome isn't in doubt.
+  - **E10:** `npc_harm` (damage as dice or a number against stat-block health; hurt, down or dead; dead NPCs can't be targeted or change mood, and their body stays listed) and `apply_mechanic` (a system mechanic on the character with engine-rolled inputs, e.g. damage from an NPC's attack). The homebrew system gained an `attack` action (Reflex check). NPC state gained `health` and `status` (save format compatible).
+  - **V9 (plain list):** the sheet's gear list shows item stats; starting gear arrives with creation in m3.
+  - Mediscan readout → V8 in m5; prompt-cache reorder → m4 review list.
 
 ## Milestone 1: Codex v0 (2026-11-30, merged 2026-11-30)
 

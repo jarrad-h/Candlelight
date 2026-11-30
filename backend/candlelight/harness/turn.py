@@ -92,6 +92,11 @@ class TurnResult(BaseModel):
     beats: list[BeatOutcome]
     audit: bool
     view: PlayerView
+    meta: bool = False  # H11: an out-of-game question; the world didn't change
+
+
+META_BEATS = ("offer_choices", "ruling")  # H11: all an answer to an out-of-game question may do
+PLAY_KINDS = ("text", "choice", "roll", "start", "clarify", "meta")  # turn-log rows the story is made of
 
 
 def state_hash(state: GameState) -> str:
@@ -260,6 +265,7 @@ class Harness:
         mech: list[Event] = []
         intent: IntentOutput | None = None
         text = ""
+        meta = False
 
         if inp.kind == "choice":
             choice = next((c for c in state.choices if c.id == inp.choice), None)
@@ -299,7 +305,10 @@ class Harness:
                 intent = res.parsed if isinstance(res.parsed, IntentOutput) else None
                 if intent and intent.clarify and intent.confidence < game.intent_clarify_below:
                     return await self._clarify(gs, state, text, intent, caller, emit)
-                if intent is not None:
+                meta = intent is not None and intent.meta
+                if meta:
+                    state = gs.state.model_copy(deep=True)  # H11: choices and any pending roll stay
+                elif intent is not None:
                     state, ev = await self._mechanics(gs, state, intent, text, preset, caller)
                     mech += ev
             for e in mech:
@@ -324,6 +333,7 @@ class Harness:
                 chars_per_token=game.estimate_chars_per_token,
                 max_ledger=game.packet_ledger_facts,
                 max_precedents=game.packet_precedents,
+                out_of_game=meta,
             )
             packet = scene_packet(world, state, **kwargs)
             candidates = over_budget_candidates(state, game.packet_ledger_facts)
@@ -357,10 +367,20 @@ class Harness:
             prose = "(The narrator loses the thread for a moment. Try again, or rephrase.)"
             await emit("narration", {"text": prose})
             events.append(Event(kind="error", text=f"narrator: {res.error}"))
+        refused: list[BeatOutcome] = []
+        if meta:  # H11: an answer changes nothing in the world, and time doesn't pass
+            refused = [
+                BeatOutcome(beat=b, ok=False, reason="out-of-game question: the world doesn't change")
+                for b in beats
+                if b.get("type") not in META_BEATS
+            ]
+            beats = [b for b in beats if b.get("type") in META_BEATS]
         state, ev, outcomes = apply_beats(world, state, beats)
+        outcomes += refused
         events += ev
-        state, ev = end_turn(world, state)
-        events += ev
+        if not meta:
+            state, ev = end_turn(world, state)
+            events += ev
         for e in events[len(mech) :]:
             await emit("event", e.model_dump())
         audit = res.parsed is None or any(not o.ok for o in outcomes)
@@ -373,11 +393,11 @@ class Harness:
             dropped=packet.dropped,
             tier=tier,
         )
-        self._log(gs, inp, text, prose, events, outcomes, audit)
+        self._log(gs, inp, text, prose, events, outcomes, audit, kind="meta" if meta else None)
         view = player_view(world, state)
         await emit("state", view.model_dump())
         await emit("done", {"audit": audit})
-        return TurnResult(narration=prose, events=events, beats=outcomes, audit=audit, view=view)
+        return TurnResult(narration=prose, events=events, beats=outcomes, audit=audit, view=view, meta=meta)
 
     async def _clarify(
         self, gs: GameSession, state: GameState, text: str, intent: IntentOutput, caller: AgentCaller, emit: Emit
@@ -479,7 +499,7 @@ class Harness:
 
     async def post_turn(self, gs: GameSession, result: TurnResult) -> int:
         """Scribe: new ledger facts and journal lines from the turn just played. Returns facts added."""
-        if not result.narration or gs.state.creation is not None:
+        if not result.narration or result.meta or gs.state.creation is not None:
             return 0
         caller = AgentCaller(self.client, self.store, gs.id, gs.state.turn)
         content = json.dumps(
@@ -523,9 +543,7 @@ class Harness:
     def _recent(self, sid: str, n: int) -> list[dict]:
         if n <= 0:
             return []
-        played = [
-            t for t in self.store.turns(sid, last=n * 3) if t["kind"] in ("text", "choice", "roll", "start", "clarify")
-        ]
+        played = [t for t in self.store.turns(sid, last=n * 3) if t["kind"] in PLAY_KINDS]
         return [
             {"player": t["output"].get("player", ""), "narration": t["output"].get("narration", "")}
             for t in played[-n:]

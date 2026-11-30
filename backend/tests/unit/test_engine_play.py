@@ -8,6 +8,7 @@ from candlelight.engine.beats import apply_beats
 from candlelight.engine.creation import CreationAction, CreationError, creation_act, start_creation
 from candlelight.engine.dial import clerk_needed, narrator_tier, needs_roll, resolve_dial
 from candlelight.engine.game import end_turn, new_game, player_check
+from candlelight.engine.view import player_view
 from engine_helpers import created, make_world
 
 
@@ -206,3 +207,76 @@ def test_check_text_shows_bonus_target_and_both_advantage_rolls(world):
     assert text.startswith(f"Grit {grit} + Scavenging 10 = {grit + 10}, with advantage: rolled ")
     assert " and " in text and f"kept {result.roll}" in text and len(result.rolls) == 2
     assert result.base == grit and result.bonus == 10
+
+
+# --- E10 NPC harm and apply_mechanic ---
+
+
+def _to_med_bay(world):
+    state = created(world)
+    state, _, _ = apply_beats(
+        world, state, [{"type": "move_to", "node": "hab_corridor"}, {"type": "move_to", "node": "med_bay"}]
+    )
+    return state
+
+
+def test_npc_harm_needs_a_noticed_living_npc_and_kills_at_zero(world):
+    state = _to_med_bay(world)
+    _, _, out = apply_beats(world, state, [{"type": "npc_harm", "npc": "ilse_varga", "damage": "3"}])
+    assert not out[0].ok and "not here" in out[0].reason  # still hidden in the tent
+    state, events, out = apply_beats(
+        world,
+        state,
+        [
+            {"type": "reveal", "target": "varga_desc"},
+            {"type": "npc_harm", "npc": "ilse_varga", "damage": "1d4", "lethal": False},
+            {"type": "npc_harm", "npc": "ilse_varga", "damage": "banana"},
+        ],
+    )
+    assert [o.ok for o in out] == [True, True, False]
+    npc = state.npcs["ilse_varga"]
+    assert npc.status == "down" and npc.alive and npc.health == 0  # no stat block: any harm drops her
+    state, _, out = apply_beats(world, state, [{"type": "npc_harm", "npc": "ilse_varga", "damage": "2"}])
+    assert state.npcs["ilse_varga"].status == "dead" and not state.npcs["ilse_varga"].alive
+    _, _, out = apply_beats(world, state, [{"type": "npc_mood", "npc": "ilse_varga", "attitude": "friendly"}])
+    assert not out[0].ok  # the dead don't change their minds
+    view = player_view(world, state)
+    assert [(n.id, n.status) for n in view.node.npcs] == [("ilse_varga", "dead")]  # the body is still there
+
+
+def test_npc_harm_uses_stat_block_health(world):
+    state = created(world)
+    state = state.model_copy(update={"node": "reactor_deck"})
+    assert state.npcs["tender"].health == 8
+    state, events, out = apply_beats(world, state, [{"type": "npc_harm", "npc": "tender", "damage": "5"}])
+    assert out[0].ok and state.npcs["tender"].status == "hurt" and state.npcs["tender"].health == 3
+    assert any(e.kind == "npc" and "hurt" in e.text for e in events)
+
+
+def test_apply_mechanic_rolls_inputs_and_can_end_the_game(world):
+    state = created(world)
+    hp = state.character.resources["health"]
+    state, events, out = apply_beats(
+        world,
+        state,
+        [
+            {"type": "apply_mechanic", "mechanic": "take_damage", "inputs": {"damage": "2"}},
+            {"type": "apply_mechanic", "mechanic": "take_damage", "inputs": {}},
+            {"type": "apply_mechanic", "mechanic": "nope", "inputs": {}},
+            {"type": "apply_mechanic", "mechanic": "take_damage", "inputs": {"damage": "9999"}},
+        ],
+    )
+    assert [o.ok for o in out] == [True, False, False, False]
+    assert state.character.resources["health"] == hp - 2
+    state, events, _ = apply_beats(
+        world, state, [{"type": "apply_mechanic", "mechanic": "take_damage", "inputs": {"damage": "10d10"}}]
+    )
+    assert state.ending == "lost" and any(e.kind == "roll" for e in events)
+
+
+def test_gear_list_shows_item_stats(world):
+    from candlelight.engine.state import ItemStack
+
+    state = created(world)
+    state.character.items = [ItemStack(id="cutting_torch"), ItemStack(id="hand_lamp", qty=2)]
+    assert player_view(world, state).sheet.items == ["Cutting torch (damage 1d10, uses 6)", "Hand lamp x2"]

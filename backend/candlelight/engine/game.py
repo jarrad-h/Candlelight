@@ -50,7 +50,10 @@ def new_game(world: World, seed: int, dial: str) -> GameState:
         rng_state=seed_state(seed),
         node=g.start_node,
         flags={f.id: f.initial for f in g.flags},
-        npcs={n.id: NpcState(node=n.node, attitude=n.start_attitude) for n in g.npcs},
+        npcs={
+            n.id: NpcState(node=n.node, attitude=n.start_attitude, health=n.stats.health if n.stats else None)
+            for n in g.npcs
+        },
     )
     for n in g.nodes:
         if n.start_knowledge != "unknown":
@@ -60,14 +63,20 @@ def new_game(world: World, seed: int, dial: str) -> GameState:
 
 
 def present_npcs(world: World, state: GameState) -> list[str]:
+    """Living NPCs at the current node (they can talk, act and be targeted)."""
     return [i for i, n in state.npcs.items() if n.alive and n.node == state.node]
+
+
+def npcs_at(world: World, state: GameState) -> list[str]:
+    """Every NPC at the current node, the dead included (a body stays where it fell)."""
+    return [i for i, n in state.npcs.items() if n.node == state.node]
 
 
 def noticed_npcs(world: World, state: GameState) -> list[str]:
     """Present NPCs the character is aware of: their description fact is known or revealed (E9).
     A hiding NPC has a discoverable description until a reveal beat introduces them."""
     out = []
-    for n in present_npcs(world, state):
+    for n in npcs_at(world, state):
         d = world.npcs[n].description
         if d.visibility == "known" or (d.visibility == "discoverable" and d.id in state.revealed):
             out.append(n)

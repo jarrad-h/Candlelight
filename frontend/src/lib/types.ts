@@ -2,7 +2,9 @@
 
 export interface VisibleFact { id: string; text: string }
 export interface VisibleExit { to: string; name: string; open: boolean; locked_text: string }
-export interface VisibleNpc { id: string; name: string; description: string; attitude: string; facts: VisibleFact[] }
+export interface VisibleNpc {
+  id: string; name: string; description: string; attitude: string; status: string; facts: VisibleFact[];
+}
 export interface VisibleNode {
   id: string; name: string; description: string; details: VisibleFact[]; exits: VisibleExit[]; npcs: VisibleNpc[];
 }

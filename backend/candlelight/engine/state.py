@@ -39,6 +39,8 @@ class NpcState(Model):
     node: str | None
     attitude: str
     alive: bool = True
+    health: int | None = None  # from the NPC's stat block; None = no stat block (E10)
+    status: Literal["ok", "hurt", "down", "dead"] = "ok"
 
 
 LedgerKind = Literal["fact", "precedent", "reveal", "relocation", "ruling", "event"]

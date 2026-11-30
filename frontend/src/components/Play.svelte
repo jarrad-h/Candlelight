@@ -128,7 +128,7 @@
         {#if view.node.npcs.length}
           <h4>Here</h4>
           <ul>
-            {#each view.node.npcs as n (n.id)}<li><strong>{n.name}</strong> <span class="muted">({n.attitude})</span></li>{/each}
+            {#each view.node.npcs as n (n.id)}<li><strong>{n.name}</strong> <span class="muted">({n.status === 'ok' ? n.attitude : n.status === 'hurt' ? `${n.attitude}, hurt` : n.status})</span></li>{/each}
           </ul>
         {/if}
         <h4>Ways out</h4>
