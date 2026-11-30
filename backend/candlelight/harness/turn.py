@@ -105,6 +105,7 @@ class Harness:
         self.store = sessions
         self.library = library
         self.open: dict[str, GameSession] = {}
+        self._saved_at: dict[str, float] = {}  # our last auto save per session, to spot outside edits
 
     @property
     def defs(self):
@@ -139,18 +140,31 @@ class Harness:
         state, _ = start_creation(world, new_game(world, seed, dial_id))
         self.store.create_session(sid, scenario, title or world.graph.name, seed, dial_id)
         gs = self._session(sid, scenario, state)
-        self.store.save(sid, AUTO, state.turn, state.model_dump_json())
+        self.autosave(gs)
         return gs
 
-    def get(self, sid: str, save: str = AUTO) -> GameSession:
+    def autosave(self, gs: GameSession) -> None:
+        info = self.store.save(gs.id, AUTO, gs.state.turn, gs.state.model_dump_json())
+        self._saved_at[gs.id] = info.created
+
+    def get(self, sid: str) -> GameSession:
+        """The open session, reloaded from its auto save if something else (the debug console in
+        another process) saved it since."""
         if sid in self.open:
-            return self.open[sid]
-        return self.load(sid, save)
+            latest = next((s.created for s in self.store.saves(sid) if s.name == AUTO), 0.0)
+            if latest <= self._saved_at.get(sid, 0.0):
+                return self.open[sid]
+        return self.load(sid, AUTO)
 
     def load(self, sid: str, save: str = AUTO) -> GameSession:
         info = self.store.session(sid)
-        _, raw = self.store.load(sid, save)
-        return self._session(sid, info.scenario, GameState.model_validate_json(raw))
+        saved, raw = self.store.load(sid, save)
+        gs = self._session(sid, info.scenario, GameState.model_validate_json(raw))
+        if save == AUTO:
+            self._saved_at[sid] = saved.created
+        else:
+            self.autosave(gs)  # loading a named save makes it the current state
+        return gs
 
     def save(self, gs: GameSession, name: str) -> None:
         self.store.save(gs.id, name, gs.state.turn, gs.state.model_dump_json())
@@ -172,7 +186,7 @@ class Harness:
             action.model_dump(),
             {"events": [e.model_dump() for e in events], "state_hash": state_hash(gs.state)},
         )
-        self.store.save(gs.id, AUTO, gs.state.turn, gs.state.model_dump_json())
+        self.autosave(gs)
         return events
 
     async def creation_flavour(self, gs: GameSession) -> str:
@@ -466,7 +480,7 @@ class Harness:
         for note in res.parsed.entities[:5]:
             state.log("fact", f"{note.entity}: {note.note}"[:300], refs=[note.entity], topic="scribe")
         gs.state = state
-        self.store.save(gs.id, AUTO, state.turn, state.model_dump_json())
+        self.autosave(gs)
         gs.last.agents += caller.calls
         return added
 
@@ -506,7 +520,7 @@ class Harness:
                 "state_hash": state_hash(gs.state),
             },
         )
-        self.store.save(gs.id, AUTO, gs.state.turn, gs.state.model_dump_json())
+        self.autosave(gs)
 
 
 # --- replay (S2) ---

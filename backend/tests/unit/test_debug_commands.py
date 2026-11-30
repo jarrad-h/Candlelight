@@ -52,3 +52,38 @@ def test_backend_and_errors(dctx):
         run_command(dctx, "tier")
     with pytest.raises(DebugCommandError, match="unknown agent"):
         run_command(dctx, "tier", "ghost")
+
+
+def test_session_debug_commands(tmp_path):
+    import asyncio
+
+    from candlelight.debug.commands import run_command_async
+    from candlelight.harness.turn import PlayerInput
+    from harness_helpers import make_harness
+    from test_harness import create_character
+
+    h = make_harness(tmp_path)
+    ctx = DebugContext(h.data, h.client.cost_log, tmp_path / "library", h)
+
+    def cmd(*args):
+        return asyncio.run(run_command_async(ctx, *args))
+
+    gs = h.new_session("derelict_station", seed=4)
+    assert gs.id in cmd("sessions")
+    create_character(h, gs)
+    cmd("save", gs.id, "made")
+    assert cmd("force-roll", gs.id, "05", "97") == "Next rolls: [5, 97]"
+    assert cmd("seed", gs.id, "123") == "Seed set to 123."
+    asyncio.run(h.take_turn(gs, PlayerInput(kind="start")))
+    assert '"location"' in cmd("packet", gs.id) and "[tier mid]" in cmd("prompt", gs.id)
+    assert "offer_choices" in cmd("beats", gs.id) and "## narrator" in cmd("agent-output", gs.id)
+    assert "Now at reactor_deck" in cmd("jump", gs.id, "reactor_deck")
+    assert h.get(gs.id).state.node == "reactor_deck"  # persisted and picked up
+    assert "bulkhead_open = True" in cmd("flag", gs.id, "bulkhead_open")
+    assert "= False" in cmd("flag", gs.id, "bulkhead_open", "clear")
+    with pytest.raises(DebugCommandError, match="unknown flag"):
+        cmd("flag", gs.id, "nope")
+    assert "gm_overview" in cmd("gm-view", gs.id) and "Entered" in cmd("ledger", gs.id)
+    assert "made" in cmd("saves", gs.id)
+    assert cmd("load", gs.id, "made").startswith("Loaded 'made'")
+    assert cmd("replay", gs.id, "made").startswith("Replayed")  # identical replays: test_harness

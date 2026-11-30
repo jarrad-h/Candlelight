@@ -38,14 +38,10 @@ class GameSettings(BaseModel):
     batch_timeout_seconds: int = Field(86400, ge=60)
     fake_responses_dir: str = "backend/tests/fixtures/fake_responses"
     narrator_warn_tier: str = Field("mid", description="Narrator tier once the spend warning is reached (K2)")
-    intent_clarify_below: float = Field(
-        0.4, ge=0, le=1, description="Ask the player below this intent confidence (H4)"
-    )
+    intent_clarify_below: float = Field(0.4, ge=0, le=1, description="Ask the player below this intent confidence (H4)")
     packet_recent_turns: int = Field(4, ge=0, description="Recent narrations included in the scene packet (H6)")
     packet_ledger_facts: int = Field(30, ge=0, description="Most ledger entries considered for a packet (H6)")
-    lorekeeper_min_candidates: int = Field(
-        8, ge=1, description="Lorekeeper ranks only from this many candidates (H6)"
-    )
+    lorekeeper_min_candidates: int = Field(8, ge=1, description="Lorekeeper ranks only from this many candidates (H6)")
     scribe_max_facts: int = Field(5, ge=0, description="Most new ledger facts the Scribe may add per turn (H8)")
     creation_guide: bool = Field(True, description="Ask the Creation Guide for flavour per step (N9)")
     rules_index_hits: int = Field(3, ge=0, description="Rules-index passages given to the Rules Clerk (H5)")

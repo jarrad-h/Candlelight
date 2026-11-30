@@ -26,9 +26,7 @@ class IntentOutput(Out):
     """H4: what the player is trying to do."""
 
     action: str = Field(description="An intent ID from the action map, or move, look, talk, use, other")
-    targets: list[str] = Field(
-        description="Scene IDs (exit destination, NPC, item) the action aims at"
-    )
+    targets: list[str] = Field(description="Scene IDs (exit destination, NPC, item) the action aims at")
     approach: str = Field(description="How, in a few words")
     risk: Literal["none", "low", "medium", "high"]
     edge_case: bool = Field(description="True if the rules may not obviously cover this")

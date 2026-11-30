@@ -103,7 +103,13 @@ def _run_hazard(world: World, state: GameState, hazard, events: list[Event]) -> 
     state.hazards_fired.append(hazard.id)
     if hazard.fact.visibility == "discoverable" and hazard.fact.id not in state.revealed:
         state.revealed.append(hazard.fact.id)
-    events.append(Event(kind="hazard", text=hazard.fact.text, data={"hazard": hazard.id, "mechanic": hazard.mechanic}))
+    events.append(
+        Event(
+            kind="hazard",
+            text=hazard.fact.text,
+            data={"hazard": hazard.id, "mechanic": hazard.mechanic, "gm": hazard.fact.visibility == "gm_only"},
+        )
+    )
     events.extend(ev)
 
 
@@ -132,7 +138,7 @@ def _apply_effect(world: World, state: GameState, e: Effect, events: list[Event]
     match e.op:
         case "set_flag":
             state.flags[e.flag] = e.value  # type: ignore[index]
-            events.append(Event(kind="flag", text=f"{e.flag} = {e.value}", data={"flag": e.flag, "value": e.value}))
+            events.append(Event(kind="flag", text=f"{e.flag} = {e.value}", data={"flag": e.flag, "gm": True}))
         case "reveal":
             reveal(world, state, e.target or "", events, source="trigger")
         case "move_npc":
@@ -144,10 +150,10 @@ def _apply_effect(world: World, state: GameState, e: Effect, events: list[Event]
                 refs=[e.target or ""],
                 topic="npc",
             )
-            events.append(Event(kind="npc", text=f"npc {e.target} -> {e.to}", data={"npc": e.target, "to": e.to}))
+            events.append(Event(kind="npc", text=f"npc {e.target} -> {e.to}", data={"npc": e.target, "gm": True}))
         case "note":
             state.log("fact", e.text, topic="trigger")
-            events.append(Event(kind="note", text=e.text))
+            events.append(Event(kind="note", text=e.text, data={"gm": True}))
 
 
 def reveal(world: World, state: GameState, target: str, events: list[Event], source: str = "beat") -> None:
@@ -177,7 +183,7 @@ def settle(world: World, state: GameState, events: list[Event]) -> None:
                     state.triggers_fired.append(t.id)
                 for e in t.effects:
                     _apply_effect(world, state, e, events)
-                events.append(Event(kind="trigger", text=t.id, data={"trigger": t.id}))
+                events.append(Event(kind="trigger", text=t.id, data={"trigger": t.id, "gm": True}))
         if not fired:
             break
     if state.ending is None:
@@ -207,7 +213,7 @@ def end_turn(world: World, state: GameState) -> tuple[GameState, list[Event]]:
             state.timers[t.id] = state.timers.get(t.id, 0) + 1
             if state.timers[t.id] >= t.turns:
                 state.flags[t.sets_flag] = True
-                events.append(Event(kind="timer", text=f"{t.name}: time is up", data={"timer": t.id}))
+                events.append(Event(kind="timer", text=f"{t.name}: time is up", data={"timer": t.id, "gm": True}))
     settle(world, state, events)
     return state, events
 

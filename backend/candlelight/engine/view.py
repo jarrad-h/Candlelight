@@ -14,7 +14,7 @@ from candlelight.data.module_graph import Fact
 from candlelight.engine.creation import current_step
 from candlelight.engine.game import exit_open, present_npcs
 from candlelight.engine.mechanics import resource_max
-from candlelight.engine.state import Choice, GameState
+from candlelight.engine.state import Choice, Event, GameState
 from candlelight.engine.world import World
 
 
@@ -246,3 +246,32 @@ def gm_view(world: World, state: GameState) -> dict:
         "module": world.graph.model_dump(mode="json"),
         "present_npcs": present_npcs(world, state),
     }
+
+
+PLAYER_EVENT_KINDS = frozenset(
+    {
+        "roll",
+        "check",
+        "table",
+        "adjust",
+        "set",
+        "condition",
+        "note",
+        "move",
+        "reveal",
+        "npc",
+        "hazard",
+        "ending",
+        "pending_check",
+    }
+)
+
+
+def player_events(events: list[Event]) -> list[dict]:
+    """E9: the engine events a player may see (rolls, changes to their character, reveals). GM
+    events (triggers, flags, timers, rejected beats, rulings) and anything marked ``gm`` stay out."""
+    return [
+        {"kind": e.kind, "text": e.text, "data": {k: v for k, v in e.data.items() if k != "gm"}}
+        for e in events
+        if e.kind in PLAYER_EVENT_KINDS and not e.data.get("gm")
+    ]
