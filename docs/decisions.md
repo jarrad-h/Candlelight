@@ -135,6 +135,11 @@ Both agents retry schema failures on Small and do not escalate on low confidence
 Why: keeps the critical path at one Small plus one Mid call (success criterion 2); a clarifying question is cheaper and fairer than a guess at Mid. Jarrad's answers to the review questions: retry on Small (Q1), lower the retry threshold so clarifying questions don't escalate first (Q2: moot once there is no step-up), and Narrator guidance looked up by system ID is fine for now (Q3).
 Rejected: stepping up to Mid on low confidence (a second Mid call on some turns).
 
+## 2026-11-30 — Playtest additions: out-of-game questions, NPC harm and mechanic beats, inventory list, mediscan, cache reorder in m4 (H11, E10, E6, V9, V8, H10)
+After the first live session Jarrad accepted these recommendations. Out-of-game questions (H11) and NPC harm with an `apply_mechanic` beat (E10) are built in m2, because play hit them at once and combat is in Phase 1 scope (the m3 clue relocation needs NPC deaths). The Narrator should not always pre-clarify; sometimes the player acts without knowing the outcome. Inventory is a plain list now, with starting gear in m3 and the full panel in m5 (V9). The mediscan body readout and heartbeat join the Mothership theme in m5 (V8). Reordering the prompt so recent turns cache is an m4 design item (append-only block plus rolling summary), measured before and after.
+Why: in the live playtest an attack on an NPC could only be described, not recorded (she would still be alive next turn); a rules question confused the Narrator; costs are fine but caching more of the prompt is the lever that doesn't touch prose.
+Rejected: trimming recent turns or ledger entries in the packet (risks a forgetful Narrator); a sliding window of recent turns before the packet (changes every turn, so it would not cache).
+
 <!-- Template:
 ## YYYY-MM-DD — <Decision in one line> (IDs)
 <What was decided, in a sentence or two.>
