@@ -79,6 +79,14 @@ Open questions carried forward:
 - Fifth run: the 7 equipment pages extracted (cached); the run stopped before compile as designed (the pages added rule records; the plan expected compile cached). Page summary now written before compile. Jarrad picked option B → `--keep-compile` attaches new tables and items without compile calls and lists the uncompiled rule records; the paid recompile moves to the start of m2.
 - Corrections file → m2 (Jarrad).
 - Sixth run (`--keep-compile`): schema VALID with items, US$0.00. Jarrad: "m1 is good" → merged to `main`.
+
+### 2026-11-30 — session wrap-up (cloud session)
+Branch: `main` (m1 merged from `m1-codex-v0`, merge commit dff1ef0)
+Done: m1 Codex v0 (C1-C3, C5, C7, C8, C12, C14-C16, H1, H2, H9, K1, K5, D2, D7, D8); spec: Ypsilon 14 replaces Another Bug Hunt, drop-in modules, d100 reads 0-99; live Mothership compile VALID with items (total live spend about US$4.3 across six runs); two code reviews, all fix-first items fixed.
+Stopped at: nothing mid-change. Compiled Mothership output lives in `library/compiled/mothership/` on the Windows PC only.
+Next step: say "start", then plan m2 (`/milestone 2`) on a new branch `m2-engine-harness`; first slice: the git-ignored corrections file (drop the `credits` stat, fix the `toxic_atmosphere` damage step), then one paid recompile that also compiles the equipment rules listed under "Compile kept" in `review.md`.
+Open questions: corrections file format (m2 plan); Narrator guidance from the Warden's manual (m2); m2 engine reads d100 as 0-99 (`zero_based`); later: rules-check tool, ship/economy rules, Gemini MCP choice (m6).
+Check: GREEN
 - Remaining record notes from Jarrad (no book text here): `credits` stat on p.17 has no ruling behind it (drop); `range_bands_extreme` parsed correctly; `toxic_atmosphere` damage step: Jarrad supplied the rule (damage per round, Body Save for half) → value correction, pending the corrections-file proposal.
 - `pages/*.json` single-line, hard to read → fixed: page and step caches now written indented (existing files rewrite on the next split; deleting `library/compiled/mothership/pages/` is free).
 - Control characters in `rules_index.sqlite` in Notepad++ → not a bug: it is a binary SQLite file; read it with `codex search`.
