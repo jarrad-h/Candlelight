@@ -126,14 +126,17 @@ def test_clarifying_question_skips_narrator(h):
     turn = gs.state.turn
     r = run(h.take_turn(gs, text("...")))
     assert r.narration == "What do you want to do?" and gs.state.turn == turn
-    assert [(c.agent, c.tier, c.escalated) for c in gs.last.agents] == [
-        ("intent_parser", "small", False),
-        ("intent_parser", "mid", True),
-    ]  # H7: low confidence steps up once
+    assert [(c.agent, c.tier) for c in gs.last.agents] == [("intent_parser", "small")]  # no step-up (2026-11-30)
 
 
 def test_escalation_on_low_confidence_is_logged(tmp_path):
     h = make_harness(tmp_path, copy_repo=True)
+    # The shipped agents don't step up (Jarrad 2026-11-30); the mechanism is tested with a mod.
+    mod = tmp_path / "repo/mods/agents/intent_parser.json"
+    mod.parent.mkdir(parents=True, exist_ok=True)
+    agent = json.loads((tmp_path / "repo/data/agents/intent_parser.json").read_text())
+    mod.write_text(json.dumps({**agent, "escalation": {"to_tier": "mid", "min_confidence": 0.5}}))
+    assert h.data.reload() == []
     fakes = tmp_path / "repo/backend/tests/fixtures/fake_responses/intent_parser.json"
     fakes.write_text(
         json.dumps(

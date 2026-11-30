@@ -48,7 +48,7 @@ Open questions carried forward:
 - Fix first, fixed: secret paths → the module check rejects trigger reveals of `gm_only` facts and `gm_only` ending texts (broken fixture), `reveal()` refuses `gm_only` as a second guard, the Intent Parser's scene (whose clarifying question reaches the player) and the fake Narrator's choices leave out undiscovered exits; the API test now checks `/log` and unrevealed discoverable text too.
 - Later, done now: the turn route takes the session under the lock; post-turn failures are logged; unknown `/api/*` paths are 404 (not the SPA page); a save-format version check on load; N4 step-ups carry a cost-log note; packet size estimated on the text as sent; input length, Scribe and precedent limits moved to `game.json`; the opening scene also starts after a reload before it ran; the smoke session clicks a choice button.
 - Later, not done: blocking SQLite on the event loop (fine for one local player; move to a thread or one connection before multiplayer or slow disks); cost reads scan the session's rows per call; the packet never cuts location or NPCs and the budget can go negative with a very long `guidance.md`; a live stream that fails part-way logs zero usage; no `AbortController` on a turn stream; no unit tests for packet cut order and Rules Clerk routing; the smoke session doesn't touch the Clerk, the Lorekeeper, `request_check` or SSE.
-- Design questions raised (for Jarrad): H7 escalation can add Mid calls to the critical path (Intent Parser or Clerk stepping up), against "at most one Small plus one Mid"; every clarifying question escalates first because `intent_clarify_below` 0.4 < `min_confidence` 0.5; guidance is looked up by system ID, so the homebrew scenario never uses the Mothership guidance.
+- Design questions answered by Jarrad: Intent Parser and Rules Clerk retry on Small only, no Mid step-up (data change); clarifying questions therefore no longer escalate; guidance by system ID is fine for now (decision 2026-11-30). The questions were: H7 escalation can add Mid calls to the critical path (Intent Parser or Clerk stepping up), against "at most one Small plus one Mid"; every clarifying question escalates first because `intent_clarify_below` 0.4 < `min_confidence` 0.5; guidance is looked up by system ID, so the homebrew scenario never uses the Mothership guidance.
 
 ### What to look at (playtest)
 - See the checklist in the handover message.
@@ -59,7 +59,7 @@ Open questions carried forward:
 - Compiled modules from `library/` arrive with m3; m2 plays `data/scenarios/` only.
 
 ### Key tuning values
-- Agents: narrator mid (story preset: top), budget 24000 in / 2000 out; intent parser, rules clerk small, escalate to mid below confidence 0.5 or after 2 schema failures; lorekeeper, scribe, creation guide small.
+- Agents: narrator mid (story preset: top), budget 24000 in / 2000 out; intent parser, rules clerk small, 2 tries on schema failure, no step-up; lorekeeper, scribe, creation guide small.
 - Dial presets: crunchy roll at low risk, Clerk on unmapped and edge cases; balanced roll at medium, Clerk on unmapped; story roll at high only, no Clerk, Narrator at top.
 - `game.json`: warn tier mid, clarify below 0.4, 4 recent turns, 30 ledger entries, Lorekeeper from 8 candidates, Scribe 5 facts per turn, Creation Guide on, 3 rules-index hits.
 

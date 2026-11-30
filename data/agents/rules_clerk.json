@@ -6,8 +6,6 @@
   "estimate_output_tokens": 250,
   "output_schema": "ruling",
   "escalation": {
-    "to_tier": "mid",
-    "min_confidence": 0.5,
     "max_schema_failures": 2
   }
 }

@@ -130,6 +130,11 @@ Each save records which turn-log and model-response rows led to it. Loading a na
 Why: found in the m2 code review: after a load, the Narrator was told about turns that never happened and replays diverged.
 Rejected: cutting the turn log on load (loses the abandoned line for debugging); a "load marker" row (breaks when loading a save taken on an abandoned line).
 
+## 2026-11-30 — Intent Parser and Rules Clerk never step up to Mid; guidance per system is fine for now (H7, H3, N3)
+Both agents retry schema failures on Small and do not escalate on low confidence; a low-confidence intent becomes a clarifying question to the player (H4). `escalation.to_tier` is removed from their data files, so the escalation code stays available for other agents and mods.
+Why: keeps the critical path at one Small plus one Mid call (success criterion 2); a clarifying question is cheaper and fairer than a guess at Mid. Jarrad's answers to the review questions: retry on Small (Q1), lower the retry threshold so clarifying questions don't escalate first (Q2: moot once there is no step-up), and Narrator guidance looked up by system ID is fine for now (Q3).
+Rejected: stepping up to Mid on low confidence (a second Mid call on some turns).
+
 <!-- Template:
 ## YYYY-MM-DD — <Decision in one line> (IDs)
 <What was decided, in a sentence or two.>
