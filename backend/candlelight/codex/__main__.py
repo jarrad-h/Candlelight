@@ -29,7 +29,7 @@ def format_plan(plan: Plan) -> str:
     lines = [
         f"Plan {plan.plan_id}  (manifest {plan.manifest}, backend {plan.backend})",
         "Books: " + ", ".join(f"{b} {n} pages" for b, n in plan.books.items())
-        + f"; {plan.skipped_pages} blank/art pages skipped locally",
+        + f"; {len(plan.skipped_pages)} blank/art pages skipped locally",
         "",
         f"{'book':<28}{'step':<10}{'model':<20}{'batch':<7}{'run':>5}{'cached':>8}{'tokens in':>11}"
         f"{'out':>9}{'US$':>9}",

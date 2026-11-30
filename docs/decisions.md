@@ -71,7 +71,7 @@ Why: Ypsilon 14 is much smaller, which suits a solo MVP session and a cheaper fi
 Rejected: Ypsilon 14 for m3 testing with Another Bug Hunt kept as the m7 playthrough (two modules to ingest and tune in one phase).
 
 ## 2026-11-30 — Mothership is ingested from a manifest of four books with roles (C14)
-`data/sources/mothership.json` lists `player_survival_guide.pdf` (`core_rules`: stats, saves, resolution, stress/panic, wounds, conditions, action map, creation), `data_table.pdf` (`tables`: main source for item, cost and equipment stats; the guide's duplicate tables are not re-extracted, disagreements are flagged), `warden_operations_manual.pdf` (`gm_guide`: rules index only in m1, distilled into Narrator guidance when the Narrator is built in m2) and `mothership_character_sheet.pdf` (`creation_sheet`, listed but unused while the guide covers creation). The manifest holds file names and roles only, never book content.
+`data/sources/mothership.json` lists `player_survival_guide.pdf` (`core_rules`: stats, saves, resolution, stress/panic, wounds, conditions, action map, creation), `data_table.pdf` (`tables`: main source for item, cost and equipment stats; the guide's equipment pages are not re-extracted; a rules table found in both books keeps the guide's version and the duplicate is flagged), `warden_operations_manual.pdf` (`gm_guide`: rules index only in m1, distilled into Narrator guidance when the Narrator is built in m2) and `mothership_character_sheet.pdf` (`creation_sheet`, listed but unused while the guide covers creation). The manifest holds file names and roles only, never book content.
 Why: one name to type; roles tell the Codex what each book is for, so the same pipeline takes any system or module.
 Rejected: PDF paths on the command line (easy to get wrong, nothing records which books built a schema).
 
@@ -84,6 +84,11 @@ Rejected: keeping old results after a model change until a manual refresh (you c
 The system schema is filled by a Mid call into a small versioned declarative vocabulary (dice expressions, roll-under/over, advantage, criticals, table lookups) that the m2 engine runs; pydantic validates it. m1 defines only the Codex agents it uses; game agents arrive with the milestone that runs them. Recorded live responses go to git-ignored `library/recordings/` because they contain book text; test fixtures are hand-written. In m1, data reload is the `reload` debug command only (no file watcher). The schema review is a Markdown sheet in `library/compiled/<system>/review.md` with page references.
 Why: keeps Mothership's numbers in data (success criterion 6) and owned text out of the repo.
 Rejected: hand-coding Mothership mechanics with extraction only filling tables (breaks criterion 6).
+
+## 2026-11-30 — The compiler fills a flat, all-required "wire" shape, converted to the schema in code (C7)
+Anthropic structured outputs allow at most 24 optional and 16 union-typed properties per request; the system schema has far more. Agent output schemas therefore have every field required and no unions (empty string, page 0 or an empty list means "not set"; every step is one model whatever its `op`), and `codex/wire.py` converts them to `SystemSchema`, where pydantic and the validator catch malformed output and feed the repair call. A unit test keeps every output schema at zero optional and zero union properties.
+Why: found in code review before the first live run; the original schema would have returned 400 on every compile call.
+Rejected: compiling in several sections (more calls, cross-section references harder to validate); relaxing the schema to free-form JSON (loses the API's shape guarantee).
 
 <!-- Template:
 ## YYYY-MM-DD — <Decision in one line> (IDs)

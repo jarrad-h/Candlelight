@@ -7,6 +7,7 @@
     "name": "Grit",
     "description": "Toughness and brute force.",
     "generation": "2d10+20",
+    "zero_based": false,
     "low": 0,
     "high": 100,
     "source": {
@@ -19,6 +20,7 @@
     "name": "Wits",
     "description": "Perception, reasoning and technical skill.",
     "generation": "2d10+20",
+    "zero_based": false,
     "low": 0,
     "high": 100,
     "source": {
@@ -31,6 +33,7 @@
     "name": "Reflex",
     "description": "Speed, aim and balance.",
     "generation": "2d10+20",
+    "zero_based": false,
     "low": 0,
     "high": 100,
     "source": {
@@ -45,6 +48,7 @@
     "name": "Nerve",
     "description": "Resisting fear and shock.",
     "generation": "2d10+10",
+    "zero_based": false,
     "low": 0,
     "high": 100,
     "source": {
@@ -57,6 +61,7 @@
     "name": "Body",
     "description": "Resisting toxins, cold and vacuum.",
     "generation": "2d10+10",
+    "zero_based": false,
     "low": 0,
     "high": 100,
     "source": {
@@ -69,6 +74,7 @@
    {
     "id": "health",
     "name": "Health",
+    "description": "",
     "low": 0,
     "max": "10 + floor(stats.grit / 10)",
     "start": "10 + floor(stats.grit / 10)",
@@ -95,9 +101,11 @@
     "id": "check",
     "name": "Check",
     "die": "d100",
+    "zero_based": false,
     "method": "roll_under_or_equal",
     "target": "input.target + input.bonus",
     "critical": "doubles",
+    "auto_success": [],
     "auto_failure": [
      100
     ],
@@ -114,24 +122,57 @@
     "id": "strain_check",
     "name": "Strain check",
     "trigger": "After a frightening event or a critical failure.",
+    "inputs": [],
     "steps": [
      {
       "op": "check",
+      "dice": "",
+      "zero_based": false,
+      "store_as": "hold",
       "resolution": "check",
       "target": "saves.nerve",
-      "store_as": "hold"
+      "advantage": "",
+      "table": "",
+      "roll": "",
+      "modifier": "",
+      "by": "",
+      "value": "",
+      "condition": "",
+      "text": "",
+      "when": ""
      },
      {
       "op": "adjust",
+      "dice": "",
+      "zero_based": false,
+      "store_as": "",
+      "resolution": "",
       "target": "resources.strain",
+      "advantage": "",
+      "table": "",
+      "roll": "",
+      "modifier": "",
       "by": "1",
+      "value": "",
+      "condition": "",
+      "text": "",
       "when": "not vars.hold.success"
      },
      {
       "op": "table",
-      "table": "shaken",
-      "modifier": "resources.strain",
+      "dice": "",
+      "zero_based": false,
       "store_as": "shaken",
+      "resolution": "",
+      "target": "",
+      "advantage": "",
+      "table": "shaken",
+      "roll": "",
+      "modifier": "resources.strain",
+      "by": "",
+      "value": "",
+      "condition": "",
+      "text": "",
       "when": "not vars.hold.success"
      }
     ],
@@ -150,12 +191,36 @@
     "steps": [
      {
       "op": "adjust",
+      "dice": "",
+      "zero_based": false,
+      "store_as": "",
+      "resolution": "",
       "target": "resources.health",
-      "by": "0 - input.damage"
+      "advantage": "",
+      "table": "",
+      "roll": "",
+      "modifier": "",
+      "by": "0 - input.damage",
+      "value": "",
+      "condition": "",
+      "text": "",
+      "when": ""
      },
      {
       "op": "apply_condition",
+      "dice": "",
+      "zero_based": false,
+      "store_as": "",
+      "resolution": "",
+      "target": "",
+      "advantage": "",
+      "table": "",
+      "roll": "",
+      "modifier": "",
+      "by": "",
+      "value": "",
       "condition": "down",
+      "text": "",
       "when": "resources.health <= 0"
      }
     ],
@@ -170,6 +235,7 @@
     "id": "rattled",
     "name": "Rattled",
     "effect": "Disadvantage on checks until the scene ends.",
+    "steps": [],
     "source": {
      "book": "salvage_rules_book",
      "page": 4
@@ -179,6 +245,7 @@
     "id": "down",
     "name": "Down",
     "effect": "Unconscious and dying; needs help within a few minutes.",
+    "steps": [],
     "source": {
      "book": "salvage_rules_book",
      "page": 4
@@ -190,6 +257,8 @@
     "id": "scavenging",
     "name": "Scavenging",
     "bonus": 10,
+    "requires_any": [],
+    "description": "",
     "source": {
      "book": "salvage_rules_book",
      "page": 5
@@ -199,6 +268,8 @@
     "id": "rigging",
     "name": "Rigging",
     "bonus": 10,
+    "requires_any": [],
+    "description": "",
     "source": {
      "book": "salvage_rules_book",
      "page": 5
@@ -211,6 +282,7 @@
     "requires_any": [
      "rigging"
     ],
+    "description": "",
     "source": {
      "book": "salvage_rules_book",
      "page": 5
@@ -224,6 +296,11 @@
     "kind": "roll",
     "target": "stats.grit",
     "dice": "2d10+20",
+    "value": "",
+    "table": "",
+    "options": [],
+    "choose": 1,
+    "text": "",
     "source": {
      "book": "salvage_rules_book",
      "page": 2
@@ -235,6 +312,11 @@
     "kind": "roll",
     "target": "stats.wits",
     "dice": "2d10+20",
+    "value": "",
+    "table": "",
+    "options": [],
+    "choose": 1,
+    "text": "",
     "source": {
      "book": "salvage_rules_book",
      "page": 2
@@ -246,6 +328,11 @@
     "kind": "roll",
     "target": "stats.reflex",
     "dice": "2d10+20",
+    "value": "",
+    "table": "",
+    "options": [],
+    "choose": 1,
+    "text": "",
     "source": {
      "book": "salvage_rules_book",
      "page": 2
@@ -257,6 +344,11 @@
     "kind": "roll",
     "target": "saves.nerve",
     "dice": "2d10+10",
+    "value": "",
+    "table": "",
+    "options": [],
+    "choose": 1,
+    "text": "",
     "source": {
      "book": "salvage_rules_book",
      "page": 2
@@ -268,6 +360,11 @@
     "kind": "roll",
     "target": "saves.body",
     "dice": "2d10+10",
+    "value": "",
+    "table": "",
+    "options": [],
+    "choose": 1,
+    "text": "",
     "source": {
      "book": "salvage_rules_book",
      "page": 2
@@ -277,6 +374,10 @@
     "id": "choose_role",
     "name": "Choose a role",
     "kind": "choice",
+    "target": "",
+    "dice": "",
+    "value": "",
+    "table": "",
     "options": [
      {
       "id": "salvager",
@@ -285,8 +386,20 @@
       "effects": [
        {
         "op": "adjust",
+        "dice": "",
+        "zero_based": false,
+        "store_as": "",
+        "resolution": "",
         "target": "stats.grit",
-        "by": "5"
+        "advantage": "",
+        "table": "",
+        "roll": "",
+        "modifier": "",
+        "by": "5",
+        "value": "",
+        "condition": "",
+        "text": "",
+        "when": ""
        }
       ],
       "grants_skills": [
@@ -300,8 +413,20 @@
       "effects": [
        {
         "op": "adjust",
+        "dice": "",
+        "zero_based": false,
+        "store_as": "",
+        "resolution": "",
         "target": "stats.wits",
-        "by": "5"
+        "advantage": "",
+        "table": "",
+        "roll": "",
+        "modifier": "",
+        "by": "5",
+        "value": "",
+        "condition": "",
+        "text": "",
+        "when": ""
        }
       ],
       "grants_skills": [
@@ -309,6 +434,8 @@
       ]
      }
     ],
+    "choose": 1,
+    "text": "",
     "source": {
      "book": "salvage_rules_book",
      "page": 2
@@ -319,7 +446,12 @@
     "name": "Health",
     "kind": "derived",
     "target": "resources.health",
+    "dice": "",
     "value": "10 + floor(stats.grit / 10)",
+    "table": "",
+    "options": [],
+    "choose": 1,
+    "text": "",
     "source": {
      "book": "salvage_rules_book",
      "page": 3
@@ -331,24 +463,49 @@
     "intent": "sneak",
     "description": "Move unseen or unheard.",
     "resolution": "check",
-    "target": "stats.reflex"
+    "target": "stats.reflex",
+    "mechanic": "",
+    "notes": "",
+    "source": {
+     "book": "",
+     "page": 0
+    }
    },
    {
     "intent": "force",
     "description": "Break, lift or pry something by force.",
     "resolution": "check",
-    "target": "stats.grit"
+    "target": "stats.grit",
+    "mechanic": "",
+    "notes": "",
+    "source": {
+     "book": "",
+     "page": 0
+    }
    },
    {
     "intent": "repair",
     "description": "Fix, hack or jury-rig a machine.",
     "resolution": "check",
-    "target": "stats.wits"
+    "target": "stats.wits",
+    "mechanic": "",
+    "notes": "",
+    "source": {
+     "book": "",
+     "page": 0
+    }
    },
    {
     "intent": "keep_calm",
     "description": "Hold steady in the face of horror.",
-    "mechanic": "strain_check"
+    "resolution": "",
+    "target": "",
+    "mechanic": "strain_check",
+    "notes": "",
+    "source": {
+     "book": "",
+     "page": 0
+    }
    }
   ],
   "crunch_default": "balanced"

@@ -21,22 +21,28 @@ Open questions carried forward:
 - **C1-C3, C8, C12, C14-C16:** `python -m candlelight.codex estimate|run|status|search`. Source manifests (`data/sources/mothership.json`, `salvage_rules.json`); local split and FTS5 rules index (all books, Warden's manual included, free); classify (Small, batch) and extract (Mid, batch) with a fingerprinted step cache; compile (Mid) with one repair call on validation failure; tables and items attached by code from extracted records; outputs and `review.md` in `library/compiled/<manifest>/`.
 - **D2:** `debug_commands` (`help`, `reload`, `tier`, `tiers`, `backend`, `cost`, `codex-status`) and a console (`python -m candlelight.debug`).
 - **Prompts:** `prompts/codex/page_classifier.md`, `record_extractor.md`, `schema_compiler.md` (system-agnostic).
-- **Tests:** 98 pytest tests (loader rules with 20 broken fixtures, mods, reload, schema validator, client and tier switching, fake backend, cost arithmetic, record validation and diff, split, rules index, pipeline approval/staleness/cache/cap, debug commands). Smoke: full Codex run on a hand-written fixture book with the fake backend.
+- **Tests:** 114 pytest tests (loader rules with 20 broken fixtures, mods, reload, schema validator, wire round trip and API schema limits, client and tier switching, fake backend, cost arithmetic, live backend batch handling against a stub client, record validation and diff, split, rules index, pipeline approval/staleness/cache/cap/failure/repair, debug commands). Smoke: full Codex run on a hand-written fixture book with the fake backend.
 
 ### Deviations and why
 - C5's diff code is built and fixture-tested but has no second pass to compare until C4 (m3), as agreed.
-- Equipment pages in the Player's Survival Guide are not extracted when the manifest has a `tables` book, so they are not cross-checked against the Data Tables in m1 (I said they would be flagged). Duplicate tables and items that are extracted from both books are flagged and the higher-priority book kept. A cheap cross-check can come with C4's diff in m3.
+- Equipment pages in the Player's Survival Guide are not extracted when the manifest has a `tables` book, so they are not cross-checked against the Data Tables in m1 (I said they would be flagged). Rules tables found in both books keep the guide's version and items keep the Data Tables' version; the duplicate is flagged. A cheap cross-check can come with C4's diff in m3.
+- The compiler's structured output is a flat "wire" shape converted in code (`codex/wire.py`), because the API caps optional and union properties (decisions 2026-11-30).
 - Single commit for the build rather than one per slice: the loader, client and Codex import each other's models, and the hard rule is GREEN before every commit.
 - `pillow` added (pypdfium2 needs it to save page images); `fpdf2` is a dev-only dependency for rendering the fixture book.
 
 ### Review (code-reviewer) fixes
-- (pending)
+- Fix first: compile output that breaks the schema (bad IDs, page 0, `crunch_default` casing) now goes to the repair call instead of being lost and re-paid; schema build errors are caught.
+- Fix first: compile is skipped (and says why) when any classify or extract call failed; failed pages retry on the next run, finished pages stay cached.
+- Fix first: output schemas were over the structured-output limits (48 optional, 29 union properties on compile; limit 24 and 16) and would have 400'd; now zero and zero, with a test.
+- Fix first: batches are resumable. The batch ID is saved under `library/batches/` until results are collected, so a timeout or Ctrl-C resumes the paid batch instead of resubmitting; a timed-out batch is cancelled and its finished results kept and logged.
+- Later, done now: fingerprints hash the output schema as sent and the PDF for image pages, and ignore budgets/escalation/batching; compile fingerprint includes the schema version; non-plain item costs (`1.5kcr`) kept as text and flagged; skipped blank/art pages listed in the plan and review; `vars.<x>.<field>` checked against the step type; duplicate action-map intents flagged; absolute prompt paths rejected; a live call on a non-Anthropic tier is refused; batch error details readable; cost summary split by backend; repair instruction moved to `prompts/codex/schema_compiler_repair.md`.
+- Left for later: batch chunking (one batch per step; fine under the 256 MB limit for these books), the spend guard uses typical output sizes so one batch can overshoot the cap a little, minor type-hint and connection-closing clean-ups.
 
 ### What to look at (playtest)
 - See the checklist in the handover message; everything except the live ingest can be checked with the fake backend.
 
 ### Known gaps and questions
-- The live backend has not been run against the API (no key in the cloud); first live run is the real test.
+- The live backend has not been run against the API (no key in the cloud); first live run is the real test. Steps run cheapest first (classify, then extract, then compile) and each is cached, so a rejected request on the first run costs little and loses nothing.
 - Estimates before classification are upper bounds (every page assumed extracted with its image).
 - K3 budget enforcement and H7 escalation are data fields only until m4 / m2.
 

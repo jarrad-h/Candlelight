@@ -77,6 +77,7 @@ class ModelResult:
     cost_usd: float
     parsed: BaseModel | None
     error: str | None = None
+    raw_text: str | None = None  # the model's output as received, for repair prompts
 
 
 def request_hash(agent_id: str, system_text: str, parts: tuple[Part, ...], schema: dict[str, Any]) -> str:

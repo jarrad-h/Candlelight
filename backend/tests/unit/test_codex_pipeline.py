@@ -40,7 +40,8 @@ def run(ctx, plan_id, approve=True):
 def test_estimate_then_run_compiles_valid_schema(ctx):
     plan = estimate(ctx, "salvage_rules")
     assert plan.upper_bound and plan.total_usd > 0
-    assert plan.skipped_pages == 2  # cover and art page filtered locally
+    # cover and art page are filtered locally, for free
+    assert plan.skipped_pages == ["salvage_rules_book p.1", "salvage_rules_book p.6"]
     steps = {(s.book, s.step): s for s in plan.steps}
     assert steps[("salvage_warden_notes", "index")].cost_usd == 0
     assert steps[("salvage_rules_book", "classify")].pages_to_run == 4
@@ -106,3 +107,69 @@ def test_missing_pdfs_and_module_manifest_are_clear_errors(ctx):
         estimate(ctx, "salvage_rules")
     with pytest.raises(CodexError, match="unknown source manifest"):
         estimate(ctx, "nope")
+
+
+def _fakes(ctx) -> Path:
+    return ctx.root / "backend/tests/fixtures/fake_responses"
+
+
+def test_failed_pages_skip_compile_and_retry_next_run(ctx):
+    path = _fakes(ctx) / "codex_page_classifier.json"
+    good = path.read_text()
+    rules = json.loads(good)
+    rules["rules"].insert(0, {"match": ["SHAKEN TABLE"], "response": {"page_type": "not_a_type"}})
+    path.write_text(json.dumps(rules))
+    ctx.client.backend._rules.clear()
+    report = run(ctx, estimate(ctx, "salvage_rules").plan_id)
+    assert len(report.failed) == 1 and "p.4" in report.failed[0]
+    assert not report.schema_valid and any("compile skipped" in e for e in report.schema_errors)
+    assert not any(r["agent"] == "codex_schema_compiler" for r in ctx.client.cost_log.rows())
+
+    path.write_text(good)
+    ctx.client.backend._rules.clear()
+    again = estimate(ctx, "salvage_rules")
+    classify = next(s for s in again.steps if s.step == "classify" and s.book == "salvage_rules_book")
+    assert (classify.pages_to_run, classify.pages_cached) == (1, 3)  # only the failed page re-runs
+    assert run(ctx, again.plan_id).schema_valid
+
+
+def test_compile_repair_fixes_invalid_output(ctx):
+    path = _fakes(ctx) / "codex_schema_compiler.json"
+    data = json.loads(path.read_text())
+    good = data["default"]
+    bad = json.loads(json.dumps(good))
+    bad["stats"][0]["id"] = "GRIT"  # breaks the Id pattern, which the API does not enforce
+    data["rules"] = [{"match": ["failed validation", "stats.0.id"], "response": good}]
+    data["default"] = bad
+    path.write_text(json.dumps(data))
+    ctx.client.backend._rules.clear()
+    report = run(ctx, estimate(ctx, "salvage_rules").plan_id)
+    assert report.schema_valid, report.schema_errors
+    assert sum(r["agent"] == "codex_schema_compiler" for r in ctx.client.cost_log.rows()) == 2
+
+
+def test_compile_gives_up_after_repairs_and_reports(ctx):
+    path = _fakes(ctx) / "codex_schema_compiler.json"
+    data = json.loads(path.read_text())
+    data["default"]["crunch_default"] = "Balanced"
+    path.write_text(json.dumps(data))
+    ctx.client.backend._rules.clear()
+    report = run(ctx, estimate(ctx, "salvage_rules").plan_id)
+    assert not report.schema_valid and any("crunch_default" in e for e in report.schema_errors)
+    assert (ctx.out_dir("salvage_rules") / "review.md").is_file()
+
+
+def test_non_plain_item_cost_is_kept_as_text_and_flagged():
+    from candlelight.codex.pipeline import PageRecords, assemble
+    from candlelight.codex.records import ExtractedRecord
+    from candlelight.data.models import Book
+    from candlelight.data.system_schema import SourceBook
+
+    book = Book(id="core", title="Core", file="core.pdf", role="tables")
+    recs = [ExtractedRecord(kind="item", id=i, name=i, summary="", dice="", zero_based=False, rows=[], source_page=1,
+                            confidence=0.9, fields=[{"key": "cost", "value": c}]) for i, c in
+            [("pistol", "1,200cr"), ("suit", "1.5kcr")]]
+    asm = assemble([PageRecords(book, 1, recs)], [SourceBook(id="core", title="Core", role="tables")], 0.7)
+    costs = {i.id: (i.cost, [f.value for f in i.fields]) for i in asm.items}
+    assert costs == {"pistol": (1200, []), "suit": (None, ["1.5kcr"])}
+    assert any("1.5kcr" in f.message for f in asm.flags)

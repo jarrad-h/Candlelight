@@ -99,6 +99,9 @@ def cost_summary(ctx: DebugContext, session: str | None = None) -> str:
     s = ctx.cost_log.summary(session)
     lines = [f"{s['calls']} calls, US${s['cost_usd']:.4f}, cache hit rate {s['cache_hit_rate']:.0%}, "
              f"{s['escalations']} escalations"]
+    if s["by_backend"]:
+        lines.append("  by backend: " + ", ".join(f"{b} US${c:.4f}" for b, c in s["by_backend"].items())
+                     + " (only live is real spend)")
     for agent, a in sorted(s["by_agent"].items()):
         lines.append(f"  {agent:<26} {a['calls']:>4} calls  US${a['cost_usd']:.4f}  "
                      f"in {a['input']:,}  out {a['output']:,}")

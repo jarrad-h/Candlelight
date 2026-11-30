@@ -18,7 +18,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, ValidationError
 
 from candlelight.codex import review
 from candlelight.codex.records import (
@@ -35,6 +35,7 @@ from candlelight.codex.records import (
 )
 from candlelight.codex.rules_index import build_index
 from candlelight.codex.split import PageText, file_hash, image_size, render_page_png, split_pdf
+from candlelight.codex.wire import wire_to_fields
 from candlelight.data.loader import Definitions
 from candlelight.data.models import Book, SourceManifest
 from candlelight.data.system_schema import (
@@ -48,7 +49,7 @@ from candlelight.data.system_schema import (
     TableRow,
     check_system_schema,
 )
-from candlelight.llm.client import ModelClient
+from candlelight.llm.client import ModelClient, output_json_schema
 from candlelight.llm.pricing import cost_usd, estimate_input_tokens, estimate_text_tokens
 from candlelight.llm.types import ModelRequest, ModelResult, Part, Usage
 
@@ -57,6 +58,7 @@ log = logging.getLogger("candlelight.codex")
 CLASSIFIER = "codex_page_classifier"
 EXTRACTOR = "codex_record_extractor"
 COMPILER = "codex_schema_compiler"
+REPAIR_PROMPT = "codex/schema_compiler_repair.md"
 EXTRACT_ROLES = ("core_rules", "tables", "creation_sheet")
 INDEX_ROLES = ("core_rules", "tables", "gm_guide", "creation_sheet")
 # When two books hold the same table or item, keep the first by this role order.
@@ -101,15 +103,17 @@ def _digest(payload: Any) -> str:
 
 
 def agent_fingerprint(ctx: CodexContext, agent_id: str) -> dict:
-    """Everything about an agent that changes its output: definition, model, prompt, schema version."""
+    """What changes an agent's output: model, prompt text, output schema (as sent), max tokens and
+    effort. Budgets, escalation, batching and estimates don't, so tuning them never re-runs pages."""
     agent = ctx.defs.agents[agent_id]
     prompt = ctx.defs.prompt_path(agent_id).read_bytes()
-    model = OUTPUT_SCHEMAS[agent.output_schema]
+    schema = output_json_schema(OUTPUT_SCHEMAS[agent.output_schema])
     return {
-        "agent": agent.model_dump(exclude={"estimate_output_tokens", "batch"}),
         "model": ctx.defs.tiers[agent.tier].model,
         "prompt": hashlib.sha256(prompt).hexdigest()[:16],
-        "output_schema_version": model.schema_version,
+        "output_schema": _digest(schema),
+        "max_tokens": agent.output_budget_tokens,
+        "effort": agent.effort,
     }
 
 
@@ -151,6 +155,7 @@ class WorkItem:
     with_image: bool
     page_type: str | None = None
     cached: dict | None = None
+    file_hash: str = ""
 
     @property
     def custom_id(self) -> str:
@@ -188,25 +193,25 @@ def load_books(ctx: CodexContext, manifest_id: str, missing_ok: bool = False) ->
     return out
 
 
-def classify_items(ctx: CodexContext, books: list[BookPages], cache: StepCache) -> tuple[list[WorkItem], int]:
-    """Pages to classify, and how many were skipped locally as blank or art-only (free)."""
+def classify_items(ctx: CodexContext, books: list[BookPages], cache: StepCache) -> tuple[list[WorkItem], list[str]]:
+    """Pages to classify, and the pages skipped locally as blank or art-only (free)."""
     game = ctx.defs.game
     agent_fp = agent_fingerprint(ctx, CLASSIFIER)
     items: list[WorkItem] = []
-    skipped = 0
+    skipped: list[str] = []
     for bp in books:
         if bp.book.role not in EXTRACT_ROLES:
             continue
         for page in bp.pages:
             if page.chars < game.codex_blank_page_chars:
-                skipped += 1
+                skipped.append(f"{bp.book.id} p.{page.page}")
                 continue
             with_image = page.chars < game.codex_image_below_chars
             fp = _digest({"step": "classify", **agent_fp, "role": bp.book.role, "title": bp.book.title,
-                          "page": page.page, "text": page.text_hash, "image": with_image,
+                          "page": page.page, "text": page.text_hash, "image": bp.file_hash if with_image else "",
                           "edge": game.codex_image_max_edge_px if with_image else 0})
             items.append(WorkItem("classify", bp.book, page, bp.path, fp, with_image,
-                                  cached=cache.get("classify", fp)))
+                                  cached=cache.get("classify", fp), file_hash=bp.file_hash))
     return items, skipped
 
 
@@ -234,7 +239,7 @@ def extract_items(ctx: CodexContext, classify: list[WorkItem], cache: StepCache,
         with_image = cls.page_type in IMAGE_TYPES or ci.page.chars < game.codex_image_below_chars
         fp = _digest({"step": "extract", **agent_fp, "role": ci.book.role, "title": ci.book.title,
                       "book": ci.book.id, "page": ci.page.page, "text": ci.page.text_hash,
-                      "type": cls.page_type, "image": with_image,
+                      "type": cls.page_type, "image": ci.file_hash if with_image else "",
                       "edge": game.codex_image_max_edge_px if with_image else 0})
         known.append(WorkItem("extract", ci.book, ci.page, ci.pdf, fp, with_image, cls.page_type,
                               cached=cache.get("extract", fp)))
@@ -289,7 +294,7 @@ class Plan(BaseModel):
     backend: str
     fingerprint: str
     books: dict[str, int]
-    skipped_pages: int
+    skipped_pages: list[str]
     steps: list[StepEstimate]
     total_usd: float
     cap_usd: float
@@ -333,8 +338,9 @@ def _step_estimate(ctx: CodexContext, book: str, step: str, agent_id: str, items
 
 
 def compile_fingerprint(ctx: CodexContext, manifest: SourceManifest, records_digest: str) -> str:
+    repair = hashlib.sha256((ctx.defs.prompts_dir / REPAIR_PROMPT).read_bytes()).hexdigest()[:16]
     return _digest({"step": "compile", **agent_fingerprint(ctx, COMPILER), "manifest": manifest.model_dump(),
-                    "records": records_digest})
+                    "records": records_digest, "system_schema_version": SCHEMA_VERSION, "repair_prompt": repair})
 
 
 def estimate(ctx: CodexContext, manifest_id: str) -> Plan:
@@ -503,8 +509,12 @@ def assemble(pages: list[PageRecords], sources: list[SourceBook], min_confidence
         entries = keep_first_book(entries, ITEM_PRIORITY)
         pr, rec = entries[0]
         fields = {f.key: f.value for _, r in entries for f in r.fields}
-        cost_text = fields.pop("cost", "")
-        cost_digits = re.sub(r"[^\d]", "", cost_text)
+        cost_text = fields.pop("cost", "").strip()
+        plain = re.fullmatch(r"([\d,]+)\s*(cr|credits?)?", cost_text, re.IGNORECASE)
+        cost_digits = plain.group(1).replace(",", "") if plain else ""
+        if cost_text and not plain:
+            out.flags.append(Flag(book=pr.book.id, page=pr.page, record=item_id, kind="item",
+                                  message=f"cost '{cost_text}' is not a plain number; kept as cost_text"))
         category = fields.pop("category", "")
         out.items.append(ItemDef(
             id=item_id, name=rec.name, category=category, cost=int(cost_digits) if cost_digits else None,
@@ -570,6 +580,7 @@ class RunReport(BaseModel):
     tables: int
     items: int
     index_chunks: int
+    skipped_pages: list[str]
     schema_valid: bool
     schema_errors: list[str]
 
@@ -592,6 +603,62 @@ async def _run_items(ctx: CodexContext, guard: SpendGuard, cache: StepCache, ste
         data = res.parsed.model_dump()
         cache.put(step, item.fingerprint, data)
         item.cached = data
+
+
+def _pydantic_lines(exc: ValidationError) -> list[str]:
+    return [f"{'.'.join(str(x) for x in e['loc']) or '(root)'}: {e['msg']}" for e in exc.errors()]
+
+
+def _build_schema(compiled: dict, manifest_id: str, manifest: SourceManifest, sources: list[SourceBook],
+                  asm: Assembled, presets: set[str]) -> tuple[SystemSchema | None, list[str]]:
+    try:
+        fields = wire_to_fields(CompileOutput.model_validate(compiled))
+        schema = SystemSchema(schema_version=SCHEMA_VERSION, id=manifest_id, name=manifest.name, sources=sources,
+                              tables=asm.tables, items=asm.items, **fields)
+    except ValidationError as e:
+        return None, _pydantic_lines(e)
+    return schema, check_system_schema(schema, presets)
+
+
+async def _compile(ctx: CodexContext, guard: SpendGuard, cache: StepCache, manifest: SourceManifest,
+                   manifest_id: str, sources: list[SourceBook], asm: Assembled, pages: list[PageRecords],
+                   session: str, failed: list[str]) -> tuple[SystemSchema | None, list[str]]:
+    """One compile call plus up to ``codex_compile_repairs`` repair calls. Output that breaks the
+    schema (types, IDs, references) is sent back with its errors; only a valid result is cached."""
+    presets = set(ctx.defs.dial_presets)
+    fp = compile_fingerprint(ctx, manifest, records_digest(pages))
+    cached = cache.get("compile", fp)
+    if cached is not None:
+        schema, errors = _build_schema(cached, manifest_id, manifest, sources, asm, presets)
+        if schema is not None and not errors:
+            return schema, errors
+    prompt = compile_prompt(manifest, sources, asm)
+    repair_template = (ctx.defs.prompts_dir / REPAIR_PROMPT).read_text(encoding="utf-8")
+    schema, errors, previous = None, [], None
+    for attempt in range(ctx.defs.game.codex_compile_repairs + 1):
+        text = prompt
+        if previous is not None:
+            text += "\n\n" + repair_template.replace("{{errors}}", "- " + "\n- ".join(errors)).replace(
+                "{{previous}}", previous)
+        req = ModelRequest(agent_id=COMPILER, parts=(Part(text=text),), custom_id=f"cmp-{fp[:16]}-{attempt}")
+        guard.check("compile" if attempt == 0 else f"compile repair {attempt}", _estimate_call(ctx, COMPILER, req)[2])
+        log.info("compile: %d records, %d tables%s", len(asm.other), len(asm.tables),
+                 f" (repair {attempt})" if attempt else "")
+        res = await ctx.client.call(req, session=session)
+        guard.add([res])
+        if res.parsed is not None:
+            compiled = res.parsed.model_dump()
+            schema, errors = _build_schema(compiled, manifest_id, manifest, sources, asm, presets)
+            if schema is not None and not errors:
+                cache.put("compile", fp, compiled)
+                return schema, errors
+            previous = json.dumps(compiled, ensure_ascii=False)
+        elif res.raw_text is not None:  # arrived but did not match the output schema: repairable
+            schema, errors, previous = None, [res.error or "output does not match the schema"], res.raw_text
+        else:  # transport error or refusal: not repairable here
+            failed.append(f"compile: {res.error}")
+            return None, []
+    return schema, errors
 
 
 async def run_plan(ctx: CodexContext, plan_id: str, approve: bool) -> RunReport:
@@ -618,7 +685,7 @@ async def run_plan(ctx: CodexContext, plan_id: str, approve: bool) -> RunReport:
     log.info("rules index: %d chunks from %d pages", chunks, len(index_pages))
 
     # C2, C3: classify then extract (Batch API per the agent definitions).
-    classify, _ = classify_items(ctx, books, cache)
+    classify, skipped = classify_items(ctx, books, cache)
     await _run_items(ctx, guard, cache, "classify", CLASSIFIER, classify, session, failed)
     has_tables = any(bp.book.role == "tables" for bp in books)
     extract, _ = extract_items(ctx, classify, cache, has_tables)
@@ -629,44 +696,17 @@ async def run_plan(ctx: CodexContext, plan_id: str, approve: bool) -> RunReport:
     pages, _ = collect_records(extract)
     asm = assemble(pages, sources, game.codex_flag_below_confidence)
 
-    # C7: compile, with repair calls if validation fails.
-    fp = compile_fingerprint(ctx, manifest, records_digest(pages))
-    compiled = cache.get("compile", fp)
+    # C7: compile, with repair calls if the output fails validation. Skipped while any page
+    # failed: compiling a partial book would cost a Mid call and give a misleading schema.
     schema: SystemSchema | None = None
     errors: list[str] = []
-    prompt = compile_prompt(manifest, sources, asm)
-    attempt = 0
-    previous: str | None = None
-    while True:
-        if compiled is None:
-            text = prompt
-            if previous is not None:
-                text += ("\n\nYour previous output failed validation. Fix every error and return the full output."
-                         "\nErrors:\n- " + "\n- ".join(errors) + "\n\nPrevious output:\n" + previous)
-            req = ModelRequest(agent_id=COMPILER, parts=(Part(text=text),), custom_id=f"cmp-{fp[:16]}-{attempt}")
-            label = "compile" if attempt == 0 else f"compile repair {attempt}"
-            guard.check(label, _estimate_call(ctx, COMPILER, req)[2])
-            log.info("compile: %d records, %d tables%s", len(asm.other), len(asm.tables),
-                     f" (repair {attempt})" if attempt else "")
-            res = await ctx.client.call(req, session=session)
-            guard.add([res])
-            if res.parsed is None:
-                failed.append(f"compile: {res.error}")
-                break
-            compiled = res.parsed.model_dump()
-        out_model = CompileOutput.model_validate(compiled)
-        fields = out_model.model_dump()
-        schema = SystemSchema(schema_version=SCHEMA_VERSION, id=plan.manifest, name=manifest.name, sources=sources,
-                              tables=asm.tables, items=asm.items, **fields)
-        errors = check_system_schema(schema, set(ctx.defs.dial_presets))
-        if not errors:
-            cache.put("compile", fp, compiled)
-            break
-        if attempt >= game.codex_compile_repairs:
-            break
-        attempt += 1
-        previous = json.dumps(compiled, ensure_ascii=False)
-        compiled = None
+    compile_skipped = ""
+    if failed:
+        compile_skipped = (f"compile skipped: {len(failed)} page call(s) failed; run `codex estimate "
+                           f"{plan.manifest}` again to retry them (finished pages stay cached)")
+    else:
+        schema, errors = await _compile(ctx, guard, cache, manifest, plan.manifest, sources, asm, pages,
+                                        session, failed)
 
     # C12: write outputs.
     out.mkdir(parents=True, exist_ok=True)
@@ -681,8 +721,9 @@ async def run_plan(ctx: CodexContext, plan_id: str, approve: bool) -> RunReport:
         backend=ctx.client.backend.name, spent_usd=round(guard.spent, 4),
         classified=sum(1 for i in classify if i.cached is not None),
         extracted=sum(1 for i in extract if i.cached is not None), failed=failed, flags=len(asm.flags),
-        tables=len(asm.tables), items=len(asm.items), index_chunks=chunks,
-        schema_valid=schema is not None and not errors, schema_errors=errors,
+        tables=len(asm.tables), items=len(asm.items), index_chunks=chunks, skipped_pages=skipped,
+        schema_valid=schema is not None and not errors and not failed,
+        schema_errors=errors + ([compile_skipped] if compile_skipped else []),
     )
     (out / "run.json").write_text(report.model_dump_json(indent=2), encoding="utf-8")
     (out / "review.md").write_text(review.render(manifest, schema, asm.flags, report), encoding="utf-8")

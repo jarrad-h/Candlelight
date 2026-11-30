@@ -269,6 +269,8 @@ class SystemSchema(Strict):
 # --- semantic validation (C5, C7) --------------------------------------------------------
 
 ROOTS_WITH_IDS = ("stats", "saves", "resources", "skills", "conditions")
+# Fields each storing step exposes as vars.<store_as>.<field>.
+VAR_FIELDS = {"roll": ("roll",), "check": ("roll", "success", "critical"), "table": ("roll", "row")}
 SET_TARGET_ROOTS = ("stats", "saves", "resources")
 
 
@@ -303,7 +305,7 @@ def check_system_schema(schema: SystemSchema, dial_presets: set[str] | None = No
         except ExprError as e:
             err(f"{where}: {e}")
 
-    def expr(where: str, text: str | None, local_vars: set[str], inputs: set[str]) -> None:
+    def expr(where: str, text: str | None, local_vars: dict[str, str], inputs: set[str]) -> None:
         if text is None:
             return
         try:
@@ -319,6 +321,9 @@ def check_system_schema(schema: SystemSchema, dial_presets: set[str] | None = No
             elif root == "vars":
                 if len(path) < 2 or path[1] not in local_vars:
                     err(f"{where}: '{'.'.join(path)}' is not stored by an earlier step")
+                elif len(path) > 3 or (len(path) == 3 and path[2] not in VAR_FIELDS[local_vars[path[1]]]):
+                    fields = ", ".join(VAR_FIELDS[local_vars[path[1]]])
+                    err(f"{where}: '{'.'.join(path)}' is not a result field (a {local_vars[path[1]]} has {fields})")
             elif root == "input":
                 if len(path) != 2 or path[1] not in inputs:
                     err(f"{where}: '{'.'.join(path)}' is not a declared input")
@@ -332,8 +337,8 @@ def check_system_schema(schema: SystemSchema, dial_presets: set[str] | None = No
         if len(parts) != 2 or parts[0] not in SET_TARGET_ROOTS or parts[1] not in ids[parts[0]]:
             err(f"{where}: target '{text}' must be stats.<id>, saves.<id> or resources.<id> that exists")
 
-    def steps(where: str, step_list: list, local_vars: set[str], inputs: set[str]) -> None:
-        local = set(local_vars)
+    def steps(where: str, step_list: list, local_vars: dict[str, str], inputs: set[str]) -> None:
+        local = dict(local_vars)
         for i, step in enumerate(step_list):
             at = f"{where}.steps[{i}]"
             expr(f"{at}.when", step.when, local, inputs)
@@ -360,7 +365,7 @@ def check_system_schema(schema: SystemSchema, dial_presets: set[str] | None = No
                     if step.condition not in ids["conditions"]:
                         err(f"{at}: unknown condition '{step.condition}'")
             if step.op in STORING_OPS:
-                local.add(step.store_as)
+                local[step.store_as] = step.op
 
     for kind in ("stats", "saves"):
         for s in getattr(schema, kind):
@@ -379,14 +384,14 @@ def check_system_schema(schema: SystemSchema, dial_presets: set[str] | None = No
     for r in schema.resources:
         at = f"resources.{r.id}"
         cite(at, r.source)
-        expr(f"{at}.max", r.max, set(), set())
-        expr(f"{at}.start", r.start, set(), set())
+        expr(f"{at}.max", r.max, {}, set())
+        expr(f"{at}.start", r.start, {}, set())
 
     for res in schema.resolutions:
         at = f"resolutions.{res.id}"
         cite(at, res.source)
         dice(at, res.die)
-        expr(f"{at}.target", res.target, set(), {"target", "bonus"})
+        expr(f"{at}.target", res.target, {}, {"target", "bonus"})
         try:
             lo, hi = parse_dice(res.die).value_range(res.zero_based)
             for v in res.auto_success + res.auto_failure:
@@ -418,18 +423,18 @@ def check_system_schema(schema: SystemSchema, dial_presets: set[str] | None = No
         if covered[0][0] > lo or covered[-1][1] < hi:
             err(f"{at}: rows cover {covered[0][0]}-{covered[-1][1]} but {t.dice} rolls {lo}-{hi}")
         for j, row in enumerate(t.rows):
-            steps(f"{at}.rows[{j}]", row.effects, {"roll"}, set())
+            steps(f"{at}.rows[{j}]", row.effects, {}, set())
 
     for m in schema.mechanics:
         at = f"mechanics.{m.id}"
         cite(at, m.source)
         if not m.steps:
             err(f"{at}: no steps")
-        steps(at, m.steps, set(), set(m.inputs))
+        steps(at, m.steps, {}, set(m.inputs))
 
     for c in schema.conditions:
         cite(f"conditions.{c.id}", c.source)
-        steps(f"conditions.{c.id}", c.steps, set(), set())
+        steps(f"conditions.{c.id}", c.steps, {}, set())
 
     for s in schema.skills:
         cite(f"skills.{s.id}", s.source)
@@ -444,7 +449,7 @@ def check_system_schema(schema: SystemSchema, dial_presets: set[str] | None = No
         at = f"creation.{c.id}"
         cite(at, c.source)
         dice(at, c.dice)
-        expr(f"{at}.value", c.value, set(), set())
+        expr(f"{at}.value", c.value, {}, set())
         if c.table is not None and c.table not in ids["tables"]:
             err(f"{at}: unknown table '{c.table}'")
         if c.kind == "roll" and not (c.dice or c.table):
@@ -456,13 +461,17 @@ def check_system_schema(schema: SystemSchema, dial_presets: set[str] | None = No
         if c.target is not None and c.target.split(".")[0] in SET_TARGET_ROOTS:
             target(at, c.target)
         for opt in c.options:
-            steps(f"{at}.options.{opt.id}", opt.effects, set(), set())
+            steps(f"{at}.options.{opt.id}", opt.effects, {}, set())
             for sk in opt.grants_skills:
                 if sk not in ids["skills"]:
                     err(f"{at}.options.{opt.id}: grants unknown skill '{sk}'")
 
+    intents: set[str] = set()
     for i, a in enumerate(schema.action_map):
         at = f"action_map[{i}] ({a.intent})"
+        if a.intent in intents:
+            err(f"{at}: duplicate intent '{a.intent}'")
+        intents.add(a.intent)
         cite(at, a.source)
         if (a.resolution is None) == (a.mechanic is None):
             err(f"{at}: needs exactly one of resolution or mechanic")
@@ -470,7 +479,7 @@ def check_system_schema(schema: SystemSchema, dial_presets: set[str] | None = No
             err(f"{at}: unknown resolution '{a.resolution}'")
         if a.mechanic is not None and a.mechanic not in ids["mechanics"]:
             err(f"{at}: unknown mechanic '{a.mechanic}'")
-        expr(f"{at}.target", a.target, set(), set())
+        expr(f"{at}.target", a.target, {}, set())
 
     if dial_presets is not None and schema.crunch_default not in dial_presets:
         err(f"crunch_default: unknown dial preset '{schema.crunch_default}'")

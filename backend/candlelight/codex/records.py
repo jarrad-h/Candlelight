@@ -12,17 +12,8 @@ from typing import ClassVar, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from candlelight.codex.wire import CompileOutput
 from candlelight.data.expr import ExprError, parse_dice
-from candlelight.data.system_schema import (
-    ActionMapping,
-    ConditionDef,
-    CreationStep,
-    Mechanic,
-    Resolution,
-    ResourceDef,
-    SkillDef,
-    StatDef,
-)
 
 PAGE_TYPES = (
     "rules", "table", "stat_block", "equipment", "creation", "location", "npc",
@@ -41,7 +32,7 @@ RECORD_KINDS = (
 
 class Out(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    schema_version: ClassVar[int] = 1
+    schema_version: ClassVar[int] = 2
 
 
 class PageClassification(Out):
@@ -72,7 +63,7 @@ class ExtractedRecord(Out):
     name: str
     summary: str = Field(description="One or two sentences in your own words; never long quotations")
     fields: list[FieldValue]
-    dice: str | None
+    dice: str = Field(description="Dice notation, or empty")
     zero_based: bool
     rows: list[RowRecord]
     source_page: int
@@ -83,23 +74,7 @@ class PageExtraction(Out):
     records: list[ExtractedRecord]
 
 
-class CompileOutput(Out):
-    """C7: the schema the compiler writes. Tables, items and sources are attached by code
-    from extracted records, so long tables are never re-transcribed by the model."""
-
-    stats: list[StatDef]
-    saves: list[StatDef]
-    resources: list[ResourceDef]
-    resolutions: list[Resolution]
-    mechanics: list[Mechanic]
-    conditions: list[ConditionDef]
-    skills: list[SkillDef]
-    creation: list[CreationStep]
-    action_map: list[ActionMapping]
-    crunch_default: str
-
-
-OUTPUT_SCHEMAS: dict[str, type[Out]] = {
+OUTPUT_SCHEMAS: dict[str, type[BaseModel]] = {
     "page_classification": PageClassification,
     "page_extraction": PageExtraction,
     "system_compile": CompileOutput,

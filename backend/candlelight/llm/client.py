@@ -66,6 +66,9 @@ class ModelClient:
             raise ModelClientError(f"custom_id '{request.custom_id}' must be 1-64 of [A-Za-z0-9_-]")
         agent = defs.agents[request.agent_id]
         tier = defs.tiers[agent.tier]
+        if self.backend.name == "live" and tier.provider != "anthropic":
+            raise ModelClientError(f"tier '{agent.tier}' uses provider '{tier.provider}', which has no live "
+                                   "backend yet (Gemini arrives with the m6 asset pipeline)")
         model = OUTPUT_SCHEMAS[agent.output_schema]
         schema = output_json_schema(model)
         system = self.system_text(request.agent_id, request.system_extra)
@@ -100,7 +103,7 @@ class ModelClient:
         return ModelResult(
             request=call.request, agent_id=call.request.agent_id, tier_id=call.tier_id,
             model=raw.model or call.tier.model, backend=self.backend.name, batch=batch,
-            usage=raw.usage, cost_usd=cost, parsed=parsed, error=error,
+            usage=raw.usage, cost_usd=cost, parsed=parsed, error=error, raw_text=raw.text,
         )
 
     async def call(self, request: ModelRequest, session: str, turn: int | None = None) -> ModelResult:
@@ -154,7 +157,8 @@ def make_backend(name: str, defs: Definitions, root: Path, library: Path) -> Bac
     if name == "recorded":
         return RecordedBackend(library / "recordings")
     load_env_file(root / ".env")
-    return AnthropicBackend(library / "recordings", game.batch_poll_seconds, game.batch_timeout_seconds)
+    return AnthropicBackend(library / "recordings", library / "batches", game.batch_poll_seconds,
+                            game.batch_timeout_seconds)
 
 
 def make_client(definitions: Callable[[], Definitions], root: Path, library: Path, cost_log_path: Path,

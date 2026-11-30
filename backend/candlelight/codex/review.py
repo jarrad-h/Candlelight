@@ -47,6 +47,9 @@ def render(manifest: SourceManifest, schema: SystemSchema | None, flags: list[Fl
         "(prompt or extraction fix), not by editing this file.",
         "",
     ]
+    if report.skipped_pages:
+        lines += ["Skipped locally as blank or art-only (check none holds an image-only table): "
+                  + ", ".join(report.skipped_pages), ""]
     if report.schema_errors:
         lines += ["## Validation errors", ""] + [f"- {e}" for e in report.schema_errors] + [""]
     if report.failed:

@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import hashlib
 import json
 import logging
 import time
@@ -159,14 +160,27 @@ def parse_message(custom_id: str, message: Any, latency_s: float) -> RawResponse
     return RawResponse(custom_id, text, usage, message.model, latency_s)
 
 
+def batch_entry_response(entry: Any, latency_s: float) -> RawResponse:
+    result = entry.result
+    if result.type == "succeeded":
+        return parse_message(entry.custom_id, result.message, latency_s)
+    detail = ""
+    if result.type == "errored":
+        inner = getattr(getattr(result, "error", None), "error", None)
+        detail = f"{getattr(inner, 'type', '')}: {getattr(inner, 'message', '')}".strip(": ")
+    return RawResponse(entry.custom_id, None, Usage(), "", latency_s,
+                       error=f"batch request {result.type}" + (f" ({detail})" if detail else ""))
+
+
 class AnthropicBackend:
     name = "live"
 
-    def __init__(self, recordings_dir: Path, poll_seconds: int, timeout_seconds: int):
+    def __init__(self, recordings_dir: Path, batches_dir: Path, poll_seconds: int, timeout_seconds: int):
         import anthropic  # imported here so tests never construct a live client by accident
 
         self.client = anthropic.AsyncAnthropic()
         self.recordings = recordings_dir
+        self.batches = batches_dir
         self.poll_seconds = poll_seconds
         self.timeout_seconds = timeout_seconds
 
@@ -197,16 +211,33 @@ class AnthropicBackend:
                                time.monotonic() - start, error=f"connection: {e}")
         return parse_message(call.request.custom_id, message, time.monotonic() - start)
 
+    def _pending_path(self, calls: list[ResolvedCall]) -> Path:
+        """Where a submitted batch's ID is kept until its results are collected. Keyed by the
+        exact request set, so an interrupted run resumes the same (already paid) batch."""
+        key = hashlib.sha256("\n".join(sorted(c.request_hash for c in calls)).encode()).hexdigest()[:24]
+        return self.batches / f"{key}.json"
+
     async def _batch(self, calls: list[ResolvedCall]) -> list[RawResponse]:
         start = time.monotonic()
-        batch = await self.client.messages.batches.create(
-            requests=[{"custom_id": c.request.custom_id, "params": build_params(c)} for c in calls]
-        )
-        log.info("batch %s submitted (%d requests)", batch.id, len(calls))
+        pending = self._pending_path(calls)
+        if pending.is_file():
+            batch_id = json.loads(pending.read_text(encoding="utf-8"))["batch_id"]
+            batch = await self.client.messages.batches.retrieve(batch_id)
+            log.info("batch %s resumed (%s)", batch.id, batch.processing_status)
+        else:
+            batch = await self.client.messages.batches.create(
+                requests=[{"custom_id": c.request.custom_id, "params": build_params(c)} for c in calls]
+            )
+            pending.parent.mkdir(parents=True, exist_ok=True)
+            pending.write_text(json.dumps({"batch_id": batch.id, "requests": len(calls)}), encoding="utf-8")
+            log.info("batch %s submitted (%d requests)", batch.id, len(calls))
+        cancelled = False
         while batch.processing_status != "ended":
-            if time.monotonic() - start > self.timeout_seconds:
+            if not cancelled and time.monotonic() - start > self.timeout_seconds:
+                # Cancel, but still wait for it to end: requests that finished are paid for and kept.
+                log.info("batch %s ran past %ds; cancelling", batch.id, self.timeout_seconds)
                 await self.client.messages.batches.cancel(batch.id)
-                raise TimeoutError(f"batch {batch.id} did not finish in {self.timeout_seconds}s; cancelled")
+                cancelled = True
             await asyncio.sleep(self.poll_seconds)
             batch = await self.client.messages.batches.retrieve(batch.id)
             counts = batch.request_counts
@@ -215,19 +246,12 @@ class AnthropicBackend:
         latency = time.monotonic() - start
         by_id: dict[str, RawResponse] = {}
         async for entry in await self.client.messages.batches.results(batch.id):
-            result = entry.result
-            if result.type == "succeeded":
-                by_id[entry.custom_id] = parse_message(entry.custom_id, result.message, latency)
-            else:
-                detail = getattr(getattr(result, "error", None), "type", "") or ""
-                by_id[entry.custom_id] = RawResponse(entry.custom_id, None, Usage(), "", latency,
-                                                     error=f"batch request {result.type} {detail}".strip())
-        out = []
-        for c in calls:
-            out.append(by_id.get(c.request.custom_id)
-                       or RawResponse(c.request.custom_id, None, Usage(), c.tier.model, latency,
-                                      error="missing from batch results"))
-        return out
+            by_id[entry.custom_id] = batch_entry_response(entry, latency)
+        pending.unlink(missing_ok=True)
+        return [by_id.get(c.request.custom_id)
+                or RawResponse(c.request.custom_id, None, Usage(), c.tier.model, latency,
+                               error="missing from batch results")
+                for c in calls]
 
     async def run(self, calls: list[ResolvedCall], batch: bool) -> list[RawResponse]:
         results = await self._batch(calls) if batch and calls else [await self._single(c) for c in calls]

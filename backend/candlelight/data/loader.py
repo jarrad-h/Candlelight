@@ -200,7 +200,7 @@ def check_references(defs: Definitions) -> list[str]:
                 f"(known: {', '.join(sorted(OUTPUT_SCHEMAS))})"
             )
         prompt = defs.prompts_dir / agent.prompt
-        if ".." in Path(agent.prompt).parts or not prompt.is_file():
+        if Path(agent.prompt).is_absolute() or ".." in Path(agent.prompt).parts or not prompt.is_file():
             errors.append(f"{where}: prompt: no file prompts/{agent.prompt}")
         if agent.estimate_output_tokens > agent.output_budget_tokens:
             errors.append(f"{where}: estimate_output_tokens: larger than output_budget_tokens")

@@ -84,6 +84,8 @@ def _err(mutate) -> list[str]:
     (lambda r: r["action_map"][0].update(mechanic="strain_check"), "needs exactly one of resolution or mechanic"),
     (lambda r: r["action_map"][3].update(mechanic="nope"), "unknown mechanic 'nope'"),
     (lambda r: r.update(crunch_default="silly"), "unknown dial preset 'silly'"),
+    (lambda r: r["mechanics"][0]["steps"][1].update(when="not vars.hold.sucess"), "is not a result field"),
+    (lambda r: r["action_map"].append(dict(r["action_map"][0])), "duplicate intent 'sneak'"),
 ])
 def test_schema_errors(mutate, expected):
     errors = _err(mutate)
