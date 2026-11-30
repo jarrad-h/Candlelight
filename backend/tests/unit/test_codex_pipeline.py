@@ -203,8 +203,19 @@ def test_non_plain_item_cost_is_kept_as_text_and_flagged():
             [("pistol", "1,200cr"), ("suit", "1.5kcr")]]
     asm = assemble([PageRecords(book, 1, recs)], [SourceBook(id="core", title="Core", role="tables")], 0.7)
     costs = {i.id: (i.cost, [f.value for f in i.fields]) for i in asm.items}
-    assert costs == {"pistol": (1200, []), "suit": (None, ["1.5kcr"])}
-    assert any("1.5kcr" in f.message for f in asm.flags)
+    assert costs == {"pistol": (1200, []), "suit": (1500, [])}
+    assert not asm.flags
+
+
+@pytest.mark.parametrize("text, expected", [
+    ("40", (40, True)), ("1,200cr", (1200, True)), ("24kcr", (24000, True)), ("1.5kcr", (1500, True)),
+    ("100k credits", (100000, True)), ("2mcr", (2000000, True)), ("500kcr each", (500000, False)),
+    ("2d10x10", (None, False)), ("varies", (None, False)), ("", (None, False)),
+])
+def test_parse_cost(text, expected):
+    from candlelight.codex.pipeline import parse_cost
+
+    assert parse_cost(text) == expected
 
 
 def test_compile_sections_share_one_cached_prefix(ctx):

@@ -61,7 +61,14 @@ Open questions carried forward:
 - Estimate after the sectioned compile showed classify and extract uncached again → bug: the new `task_prompt` key was added to every agent's fingerprint. Fixed: optional keys join only when set; fingerprints verified identical to the live run's code (63ee2a5) on the fixture book; regression test on the key shape.
 - Live compile run: core succeeded (cached), mechanics stopped at max_tokens, creation not reached; spent US$0.61; 41 flags → tuning: `data/agents/codex_compile_mechanics.json` output_budget_tokens 32000 → 64000, estimate_output_tokens 8000 → 32000; `codex_compile_creation.json` output_budget_tokens 32000 → 64000, estimate_output_tokens 6000 → 16000 (thinking counts towards max_tokens). Core left at 32000 so its cached result stays valid.
 - Second compile run: all sections ran, one repair pass (core, which re-ran mechanics and creation), spent US$1.20; one error left: creation `roll_credits` dice `2d10x10` → bug: dice notation had no multiplier. Fixed: `NdMxK` (also `*`, `×`) applied before the modifier; backward compatible, so schema_version stays 1 and every cached section stays valid (keys verified identical to 007cd45). Each run's repair passes are now listed in `review.md`.
-- Jarrad asked where to give corrections for the 41 flags → design question, put to Jarrad.
+- Jarrad asked where to give corrections for the 41 flags → he picked option A (corrections in chat; a git-ignored corrections file only if value corrections remain).
+- Flag review (41 flags; corrections given in chat, book text not copied here):
+  - Costs with `k`/`m` suffixes (`24kcr`, `100k credits`) flagged as not numbers → bug, fixed: `parse_cost` reads k = thousand, m = million; trailing words keep the text alongside.
+  - Ship class, megadamage, space travel, fuel, bankruptcy, shore leave tables → deferred past the MVP (spec review list).
+  - Reference tables with no dice (medical treatments, cover, radiation) dropped as "no rows/no dice" → schema format gap: only rollable tables exist. Proposal put to Jarrad.
+  - Records extracted from worked play examples (two treatments, a run-away example) → extraction prompt gap. Proposal put to Jarrad (bundle with the re-extraction).
+  - Low-confidence rules (wounds, range bands) look right per Jarrad; `starting_credits` cited on a page that doesn't mention it; skill-training page is a diagram → value corrections, after the re-extraction.
+  - Prices are guidelines the Narrator may vary with in-fiction justification → design note for m2 (spec review list).
 - `pages/*.json` single-line, hard to read → fixed: page and step caches now written indented (existing files rewrite on the next split; deleting `library/compiled/mothership/pages/` is free).
 - Control characters in `rules_index.sqlite` in Notepad++ → not a bug: it is a binary SQLite file; read it with `codex search`.
 - Rules look okay on a first look; deeper check later → design note: a rules and stats checking tool after the MVP, added to the spec's later list and review list.

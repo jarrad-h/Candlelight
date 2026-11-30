@@ -496,6 +496,21 @@ def records_digest(pages: list[PageRecords]) -> str:
     return _digest([[p.book.id, p.page, [r.model_dump() for r in p.records]] for p in pages])
 
 
+_COST_RE = re.compile(r"^\s*(\d[\d,]*(?:\.\d+)?)\s*([km])?\s*(?:cr|credits?)?(?![a-z])\s*(.*)$", re.IGNORECASE)
+_COST_SCALE = {"": 1, "k": 1_000, "m": 1_000_000}
+
+
+def parse_cost(text: str) -> tuple[int | None, bool]:
+    """(credits, exact). ``24kcr`` -> 24000, ``1.5kcr`` -> 1500, ``100k credits`` -> 100000.
+    Trailing words (``500kcr each``) keep the number but mark it inexact, so the text is kept too.
+    Anything else (dice, ranges) is not a number: (None, False)."""
+    m = _COST_RE.match(text or "")
+    if not m:
+        return None, False
+    value = float(m.group(1).replace(",", "")) * _COST_SCALE[(m.group(2) or "").lower()]
+    return round(value), not m.group(3)
+
+
 def _priority(role: str, order: tuple[str, ...]) -> int:
     return order.index(role) if role in order else len(order)
 
@@ -562,16 +577,15 @@ def assemble(pages: list[PageRecords], sources: list[SourceBook], min_confidence
         pr, rec = entries[0]
         fields = {f.key: f.value for _, r in entries for f in r.fields}
         cost_text = fields.pop("cost", "").strip()
-        plain = re.fullmatch(r"([\d,]+)\s*(cr|credits?)?", cost_text, re.IGNORECASE)
-        cost_digits = plain.group(1).replace(",", "") if plain else ""
-        if cost_text and not plain:
+        cost, exact = parse_cost(cost_text)
+        if cost_text and cost is None:
             out.flags.append(Flag(book=pr.book.id, page=pr.page, record=item_id, kind="item",
-                                  message=f"cost '{cost_text}' is not a plain number; kept as cost_text"))
+                                  message=f"cost '{cost_text}' is not a number; kept as cost_text"))
         category = fields.pop("category", "")
         out.items.append(ItemDef(
-            id=item_id, name=rec.name, category=category, cost=int(cost_digits) if cost_digits else None,
+            id=item_id, name=rec.name, category=category, cost=cost,
             fields=[KeyValue(key=k, value=v) for k, v in fields.items()]
-            + ([KeyValue(key="cost_text", value=cost_text)] if cost_text and not cost_digits else []),
+            + ([KeyValue(key="cost_text", value=cost_text)] if cost_text and not exact else []),
             description=rec.summary, source=Cite(book=pr.book.id, page=pr.page),
         ))
     return out
