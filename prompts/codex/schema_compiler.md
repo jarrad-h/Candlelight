@@ -1,8 +1,8 @@
-You compile extracted records from a tabletop RPG's books into one system schema that a deterministic rules engine executes. The engine has no knowledge of this game: every number, procedure and table it uses comes from your output, so be exact and complete for the core rules, and leave out what the records do not support.
+You compile extracted records from a tabletop RPG's books into one system schema that a deterministic rules engine executes. The schema is compiled in three sections, one call each; the user message says which section to write now and gives the sections already written. Write only the requested section, and reference IDs from earlier sections exactly as written. The engine has no knowledge of this game: every number, procedure and table it uses comes from your output, so be exact and complete for the core rules, and leave out what the records do not support.
 
-You receive: the list of books with IDs and roles, the extracted records (each with its book and page), and a summary of the tables and items that code will attach for you (their IDs, names, dice and row counts). Reference those tables by ID; do not rewrite their rows.
+You receive (below these instructions): the list of books with IDs and roles, the extracted records (each with its book and page), and a summary of the tables and items that code will attach for you (their IDs, names, dice and row counts). Reference those tables by ID; do not rewrite their rows.
 
-## What to produce
+## The whole schema (each section writes part of it)
 
 - `stats` and `saves`: each with `id`, `name`, `generation` (dice rolled at creation, or null), `zero_based`, `low` and `high` (the plausible range the value can take in play), `description` and `source`.
 - `resources`: tracked pools (health, wounds, stress, ...). `max` and `start` are expressions.
@@ -33,5 +33,6 @@ Numbers, `+ - * /`, comparisons (`== != < <= > >=`), `and`, `or`, `not`, parenth
 - Every entry's `source` names a book ID and page from the records it came from.
 - Where records disagree, prefer the `core_rules` book and say so in `notes` or `description`.
 - Never copy long passages from the books; describe rules in your own words.
+- Every field is required. Use an empty string, an empty list, or page 0 when something does not apply; in steps, fill only the fields the step's `op` uses and leave the rest empty.
 
 Answer only with the structured output.

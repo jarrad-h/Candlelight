@@ -95,6 +95,11 @@ d100 values in data and the engine run 0-99, with 00 the lowest roll. Compiled r
 Why: matches how Mothership reads percentile dice; Jarrad's call.
 Rejected: 1-100 with 00 = 100 (the kickoff unit note; would invert Mothership's lowest roll).
 
+## 2026-11-30 — Compile the system schema in three sections (C7)
+The first live Mothership run failed at compile with API 400 "compiled grammar is too large": the whole-schema output was within the documented optional/union limits but over an undocumented grammar-size limit. Compile now runs as three calls with their own small output schemas: core (stats, saves, resources, resolutions, skills, crunch default), mechanics (mechanics, conditions) and creation (creation, action map). All three share one cached system prompt holding the records; each gets its task prompt and the earlier sections in the user content. Each section is cached on its own; validation errors are traced to the section that owns them, and only that section is repaired (later sections re-run if an earlier one changed).
+Why: keeps the API's shape guarantee while staying under the grammar limit; a failure in one section doesn't cost the others. Jarrad picked this option.
+Rejected: one call without structured outputs (more repair calls, no shape guarantee); steps as parsed text lines (larger rewrite, weaker typing).
+
 <!-- Template:
 ## YYYY-MM-DD — <Decision in one line> (IDs)
 <What was decided, in a sentence or two.>

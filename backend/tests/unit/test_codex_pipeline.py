@@ -123,7 +123,7 @@ def test_failed_pages_skip_compile_and_retry_next_run(ctx):
     report = run(ctx, estimate(ctx, "salvage_rules").plan_id)
     assert len(report.failed) == 1 and "p.4" in report.failed[0]
     assert not report.schema_valid and any("compile skipped" in e for e in report.schema_errors)
-    assert not any(r["agent"] == "codex_schema_compiler" for r in ctx.client.cost_log.rows())
+    assert not any(r["agent"].startswith("codex_compile_") for r in ctx.client.cost_log.rows())
 
     path.write_text(good)
     ctx.client.backend._rules.clear()
@@ -133,8 +133,20 @@ def test_failed_pages_skip_compile_and_retry_next_run(ctx):
     assert run(ctx, again.plan_id).schema_valid
 
 
-def test_compile_repair_fixes_invalid_output(ctx):
-    path = _fakes(ctx) / "codex_schema_compiler.json"
+def _compile_calls(ctx) -> list[str]:
+    return [r["agent"] for r in ctx.client.cost_log.rows() if r["agent"].startswith("codex_compile_")]
+
+
+def test_compile_runs_in_three_sections_with_a_shared_prefix(ctx):
+    report = run(ctx, estimate(ctx, "salvage_rules").plan_id)
+    assert report.schema_valid
+    assert _compile_calls(ctx) == ["codex_compile_core", "codex_compile_mechanics", "codex_compile_creation"]
+    prompts = {ctx.defs.agents[a].prompt for a in _compile_calls(ctx)}
+    assert prompts == {"codex/schema_compiler.md"}  # one cached system prompt for all sections
+
+
+def test_compile_repair_fixes_only_the_broken_section(ctx):
+    path = _fakes(ctx) / "codex_compile_core.json"
     data = json.loads(path.read_text())
     good = data["default"]
     bad = json.loads(json.dumps(good))
@@ -145,11 +157,29 @@ def test_compile_repair_fixes_invalid_output(ctx):
     ctx.client.backend._rules.clear()
     report = run(ctx, estimate(ctx, "salvage_rules").plan_id)
     assert report.schema_valid, report.schema_errors
-    assert sum(r["agent"] == "codex_schema_compiler" for r in ctx.client.cost_log.rows()) == 2
+    # core, mechanics, creation, then core again as a repair; mechanics and creation re-run because
+    # they were written against the broken core section (their inputs changed).
+    assert _compile_calls(ctx) == ["codex_compile_core", "codex_compile_mechanics", "codex_compile_creation",
+                                   "codex_compile_core", "codex_compile_mechanics", "codex_compile_creation"]
+
+
+def test_compile_repair_targets_later_section(ctx):
+    path = _fakes(ctx) / "codex_compile_creation.json"
+    data = json.loads(path.read_text())
+    good = data["default"]
+    bad = json.loads(json.dumps(good))
+    bad["action_map"][3]["mechanic"] = "no_such_mechanic"
+    data["rules"] = [{"match": ["failed validation", "no_such_mechanic"], "response": good}]
+    data["default"] = bad
+    path.write_text(json.dumps(data))
+    ctx.client.backend._rules.clear()
+    report = run(ctx, estimate(ctx, "salvage_rules").plan_id)
+    assert report.schema_valid, report.schema_errors
+    assert _compile_calls(ctx)[3:] == ["codex_compile_creation"]  # only the section with the error
 
 
 def test_compile_gives_up_after_repairs_and_reports(ctx):
-    path = _fakes(ctx) / "codex_schema_compiler.json"
+    path = _fakes(ctx) / "codex_compile_core.json"
     data = json.loads(path.read_text())
     data["default"]["crunch_default"] = "Balanced"
     path.write_text(json.dumps(data))
@@ -173,3 +203,13 @@ def test_non_plain_item_cost_is_kept_as_text_and_flagged():
     costs = {i.id: (i.cost, [f.value for f in i.fields]) for i in asm.items}
     assert costs == {"pistol": (1200, []), "suit": (None, ["1.5kcr"])}
     assert any("1.5kcr" in f.message for f in asm.flags)
+
+
+def test_compile_sections_share_one_cached_prefix(ctx):
+    from candlelight.codex.pipeline import COMPILE_AGENTS, section_request
+
+    calls = [ctx.client.resolve(section_request(ctx, name, "f" * 16, "RECORDS", {}, None, 0))
+             for name in COMPILE_AGENTS]
+    assert len({c.system_text for c in calls}) == 1  # identical system prefix -> cache reads after the first
+    assert "RECORDS" in calls[0].system_text
+    assert all(c.request.parts[0].text.startswith("Write section") for c in calls)  # task prompt after prefix

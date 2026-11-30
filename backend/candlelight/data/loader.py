@@ -202,6 +202,10 @@ def check_references(defs: Definitions) -> list[str]:
         prompt = defs.prompts_dir / agent.prompt
         if Path(agent.prompt).is_absolute() or ".." in Path(agent.prompt).parts or not prompt.is_file():
             errors.append(f"{where}: prompt: no file prompts/{agent.prompt}")
+        if agent.task_prompt is not None:
+            task = Path(agent.task_prompt)
+            if task.is_absolute() or ".." in task.parts or not (defs.prompts_dir / task).is_file():
+                errors.append(f"{where}: task_prompt: no file prompts/{agent.task_prompt}")
         if agent.estimate_output_tokens > agent.output_budget_tokens:
             errors.append(f"{where}: estimate_output_tokens: larger than output_budget_tokens")
 

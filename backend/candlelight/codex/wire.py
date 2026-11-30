@@ -169,6 +169,52 @@ class CompileOutput(W):
     crunch_default: str
 
 
+class CompileCore(W):
+    """Compile section 1: stats, saves, resources, resolution, skills and the crunch default."""
+
+    schema_version: ClassVar[int] = 1
+    stats: list[WStat]
+    saves: list[WStat]
+    resources: list[WResource]
+    resolutions: list[WResolution]
+    skills: list[WSkill]
+    crunch_default: str
+
+
+class CompileMechanics(W):
+    """Compile section 2: hard mechanics and conditions."""
+
+    schema_version: ClassVar[int] = 1
+    mechanics: list[WMechanic]
+    conditions: list[WCondition]
+
+
+class CompileCreation(W):
+    """Compile section 3: character creation and the action map."""
+
+    schema_version: ClassVar[int] = 1
+    creation: list[WCreationStep]
+    action_map: list[WAction]
+
+
+# Sections in compile order. Each is one call with its own (small) output schema, because the
+# API rejects a single grammar for the whole schema as too large.
+COMPILE_SECTIONS: tuple[tuple[str, type[W]], ...] = (
+    ("core", CompileCore),
+    ("mechanics", CompileMechanics),
+    ("creation", CompileCreation),
+)
+
+
+def section_of(error: str) -> str:
+    """Which section a validation error belongs to, from its leading path."""
+    head = error.split(".", 1)[0].split("[", 1)[0].split(":", 1)[0].strip()
+    for name, model in COMPILE_SECTIONS:
+        if head in model.model_fields:
+            return name
+    return "core"
+
+
 # --- wire -> schema ----------------------------------------------------------------------------
 
 # Fields where "" means "not set" (None in the schema).

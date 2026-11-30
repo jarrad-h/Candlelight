@@ -9,6 +9,7 @@ import json
 import os
 import re
 from collections.abc import Callable
+from dataclasses import replace
 from functools import cache
 from pathlib import Path
 
@@ -19,7 +20,7 @@ from candlelight.codex.records import OUTPUT_SCHEMAS
 from candlelight.data.loader import Definitions
 from candlelight.llm.backends import AnthropicBackend, Backend, FakeBackend, RecordedBackend
 from candlelight.llm.pricing import cost_usd
-from candlelight.llm.types import ModelRequest, ModelResult, RawResponse, ResolvedCall, request_hash
+from candlelight.llm.types import ModelRequest, ModelResult, Part, RawResponse, ResolvedCall, request_hash
 from candlelight.store.cost_log import CostLog, CostRow
 
 BACKEND_ENV = "CANDLELIGHT_MODEL_BACKEND"
@@ -72,6 +73,9 @@ class ModelClient:
         model = OUTPUT_SCHEMAS[agent.output_schema]
         schema = output_json_schema(model)
         system = self.system_text(request.agent_id, request.system_extra)
+        if agent.task_prompt:  # first in the user content, after the cached prefix (H10)
+            task = (defs.prompts_dir / agent.task_prompt).read_text(encoding="utf-8").strip()
+            request = replace(request, parts=(Part(text=task), *request.parts))
         return ResolvedCall(
             request=request,
             agent=agent,

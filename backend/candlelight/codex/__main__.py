@@ -31,14 +31,14 @@ def format_plan(plan: Plan) -> str:
         "Books: " + ", ".join(f"{b} {n} pages" for b, n in plan.books.items())
         + f"; {len(plan.skipped_pages)} blank/art pages skipped locally",
         "",
-        f"{'book':<28}{'step':<10}{'model':<20}{'batch':<7}{'run':>5}{'cached':>8}{'tokens in':>11}"
+        f"{'book':<28}{'step':<19}{'model':<20}{'batch':<7}{'run':>5}{'cached':>8}{'tokens in':>11}"
         f"{'out':>9}{'US$':>9}",
     ]
     for s in plan.steps:
-        lines.append(f"{s.book:<28}{s.step:<10}{s.model:<20}{'yes' if s.batch else 'no':<7}{s.pages_to_run:>5}"
+        lines.append(f"{s.book:<28}{s.step:<19}{s.model:<20}{'yes' if s.batch else 'no':<7}{s.pages_to_run:>5}"
                      f"{s.pages_cached:>8}{s.input_tokens:>11,}{s.output_tokens:>9,}{s.cost_usd:>9.2f}")
         if s.note:
-            lines.append(f"{'':<38}{s.note}")
+            lines.append(f"{'':<47}{s.note}")
     lines += [
         "",
         f"Estimated total: US${plan.total_usd:.2f}{' (upper bound)' if plan.upper_bound else ''}; "

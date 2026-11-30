@@ -12,7 +12,7 @@ from typing import ClassVar, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from candlelight.codex.wire import CompileOutput
+from candlelight.codex.wire import CompileCore, CompileCreation, CompileMechanics
 from candlelight.data.expr import ExprError, parse_dice
 
 PAGE_TYPES = (
@@ -77,7 +77,9 @@ class PageExtraction(Out):
 OUTPUT_SCHEMAS: dict[str, type[BaseModel]] = {
     "page_classification": PageClassification,
     "page_extraction": PageExtraction,
-    "system_compile": CompileOutput,
+    "system_compile_core": CompileCore,
+    "system_compile_mechanics": CompileMechanics,
+    "system_compile_creation": CompileCreation,
 }
 
 

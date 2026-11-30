@@ -55,7 +55,8 @@ Tier IDs used by agents: `small`, `mid`, `top` (`image` arrives in m6). Prices a
 | `input_budget_tokens` | Hard input budget (K3, enforced from m4) | **required** |
 | `output_budget_tokens` | `max_tokens` sent with each call; thinking counts towards it | **required** |
 | `estimate_output_tokens` | Typical output size, used by cost estimates; not above `output_budget_tokens` | **required** |
-| `output_schema` | Structured-output schema ID registered in code (`page_classification`, `page_extraction`, `system_compile`) | **required** |
+| `output_schema` | Structured-output schema ID registered in code (`page_classification`, `page_extraction`, `system_compile_core`, `system_compile_mechanics`, `system_compile_creation`) | **required** |
+| `task_prompt` | Prompt file under `prompts/` sent first in the user content, after the cached prefix, so several agents can share one cached system prompt (H10) | `null` |
 | `effort` | `low`, `medium`, `high`, `xhigh` or `max`; omitted = the model's default | `null` |
 | `batch` | Send through the Batch API (K5) | `false` |
 | `escalation.to_tier` | Tier to retry at on low confidence or repeated schema failures (H7, used from m2) | `null` |
