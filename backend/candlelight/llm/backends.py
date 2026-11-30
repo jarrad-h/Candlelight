@@ -54,8 +54,12 @@ def _read_recording(path: Path, call: ResolvedCall) -> RawResponse:
     return RawResponse(
         custom_id=call.request.custom_id,
         text=data["text"],
-        usage=Usage(u.get("input_tokens", 0), u.get("output_tokens", 0),
-                    u.get("cache_read_tokens", 0), u.get("cache_write_tokens", 0)),
+        usage=Usage(
+            u.get("input_tokens", 0),
+            u.get("output_tokens", 0),
+            u.get("cache_read_tokens", 0),
+            u.get("cache_write_tokens", 0),
+        ),
         model=data.get("model", call.tier.model),
     )
 
@@ -89,8 +93,13 @@ class FakeBackend:
         if response is None:
             response = rules.get("default")
         if response is None:
-            return RawResponse(call.request.custom_id, None, Usage(), call.tier.model,
-                               error=f"no fake response for agent '{agent_id}' in {self.dir}")
+            return RawResponse(
+                call.request.custom_id,
+                None,
+                Usage(),
+                call.tier.model,
+                error=f"no fake response for agent '{agent_id}' in {self.dir}",
+            )
         body = json.dumps(_fill(response, call.request.meta))
         usage = Usage(
             input_tokens=estimate_input_tokens(call.system_text, call.request.parts, self.chars_per_token),
@@ -115,8 +124,15 @@ class RecordedBackend:
             if path.is_file():
                 out.append(_read_recording(path, c))
             else:
-                out.append(RawResponse(c.request.custom_id, None, Usage(), c.tier.model,
-                                       error=f"no recording {path.name} for agent '{c.request.agent_id}'"))
+                out.append(
+                    RawResponse(
+                        c.request.custom_id,
+                        None,
+                        Usage(),
+                        c.tier.model,
+                        error=f"no recording {path.name} for agent '{c.request.agent_id}'",
+                    )
+                )
         return out
 
 
@@ -152,8 +168,7 @@ def parse_message(custom_id: str, message: Any, latency_s: float) -> RawResponse
         cache_write_tokens=getattr(u, "cache_creation_input_tokens", 0) or 0,
     )
     if message.stop_reason in ("refusal", "max_tokens"):
-        return RawResponse(custom_id, None, usage, message.model, latency_s,
-                           error=f"stopped: {message.stop_reason}")
+        return RawResponse(custom_id, None, usage, message.model, latency_s, error=f"stopped: {message.stop_reason}")
     text = next((b.text for b in message.content if b.type == "text"), None)
     if text is None:
         return RawResponse(custom_id, None, usage, message.model, latency_s, error="no text block")
@@ -168,8 +183,14 @@ def batch_entry_response(entry: Any, latency_s: float) -> RawResponse:
     if result.type == "errored":
         inner = getattr(getattr(result, "error", None), "error", None)
         detail = f"{getattr(inner, 'type', '')}: {getattr(inner, 'message', '')}".strip(": ")
-    return RawResponse(entry.custom_id, None, Usage(), "", latency_s,
-                       error=f"batch request {result.type}" + (f" ({detail})" if detail else ""))
+    return RawResponse(
+        entry.custom_id,
+        None,
+        Usage(),
+        "",
+        latency_s,
+        error=f"batch request {result.type}" + (f" ({detail})" if detail else ""),
+    )
 
 
 class AnthropicBackend:
@@ -190,11 +211,21 @@ class AnthropicBackend:
         path = self.recordings / call.request.agent_id / f"{call.request_hash}.json"
         path.parent.mkdir(parents=True, exist_ok=True)
         u = resp.usage
-        path.write_text(json.dumps({
-            "text": resp.text, "model": resp.model,
-            "usage": {"input_tokens": u.input_tokens, "output_tokens": u.output_tokens,
-                      "cache_read_tokens": u.cache_read_tokens, "cache_write_tokens": u.cache_write_tokens},
-        }), encoding="utf-8")
+        path.write_text(
+            json.dumps(
+                {
+                    "text": resp.text,
+                    "model": resp.model,
+                    "usage": {
+                        "input_tokens": u.input_tokens,
+                        "output_tokens": u.output_tokens,
+                        "cache_read_tokens": u.cache_read_tokens,
+                        "cache_write_tokens": u.cache_write_tokens,
+                    },
+                }
+            ),
+            encoding="utf-8",
+        )
 
     async def _single(self, call: ResolvedCall) -> RawResponse:
         import anthropic
@@ -204,11 +235,23 @@ class AnthropicBackend:
             async with self.client.messages.stream(**build_params(call)) as stream:
                 message = await stream.get_final_message()
         except anthropic.APIStatusError as e:
-            return RawResponse(call.request.custom_id, None, Usage(), call.tier.model,
-                               time.monotonic() - start, error=f"API {e.status_code}: {e.message}")
+            return RawResponse(
+                call.request.custom_id,
+                None,
+                Usage(),
+                call.tier.model,
+                time.monotonic() - start,
+                error=f"API {e.status_code}: {e.message}",
+            )
         except anthropic.APIConnectionError as e:
-            return RawResponse(call.request.custom_id, None, Usage(), call.tier.model,
-                               time.monotonic() - start, error=f"connection: {e}")
+            return RawResponse(
+                call.request.custom_id,
+                None,
+                Usage(),
+                call.tier.model,
+                time.monotonic() - start,
+                error=f"connection: {e}",
+            )
         return parse_message(call.request.custom_id, message, time.monotonic() - start)
 
     def _pending_path(self, calls: list[ResolvedCall]) -> Path:
@@ -241,17 +284,25 @@ class AnthropicBackend:
             await asyncio.sleep(self.poll_seconds)
             batch = await self.client.messages.batches.retrieve(batch.id)
             counts = batch.request_counts
-            log.info("batch %s: %s (%d processing, %d done)", batch.id, batch.processing_status,
-                     counts.processing, counts.succeeded + counts.errored)
+            log.info(
+                "batch %s: %s (%d processing, %d done)",
+                batch.id,
+                batch.processing_status,
+                counts.processing,
+                counts.succeeded + counts.errored,
+            )
         latency = time.monotonic() - start
         by_id: dict[str, RawResponse] = {}
         async for entry in await self.client.messages.batches.results(batch.id):
             by_id[entry.custom_id] = batch_entry_response(entry, latency)
         pending.unlink(missing_ok=True)
-        return [by_id.get(c.request.custom_id)
-                or RawResponse(c.request.custom_id, None, Usage(), c.tier.model, latency,
-                               error="missing from batch results")
-                for c in calls]
+        return [
+            by_id.get(c.request.custom_id)
+            or RawResponse(
+                c.request.custom_id, None, Usage(), c.tier.model, latency, error="missing from batch results"
+            )
+            for c in calls
+        ]
 
     async def run(self, calls: list[ResolvedCall], batch: bool) -> list[RawResponse]:
         results = await self._batch(calls) if batch and calls else [await self._single(c) for c in calls]

@@ -50,9 +50,16 @@ def test_wire_round_trip_keeps_the_schema():
     raw = json.loads((REPO / "data/scenarios/derelict_station.json").read_text())["system"]
     schema = SystemSchema.model_validate(raw)
     fields = wire_to_fields(CompileOutput.model_validate(schema_to_wire(schema)))
-    rebuilt = SystemSchema(schema_version=schema.schema_version, id=schema.id, name=schema.name,
-                           sources=schema.sources, tables=schema.tables, items=schema.items,
-                           reference_tables=schema.reference_tables, **fields)
+    rebuilt = SystemSchema(
+        schema_version=schema.schema_version,
+        id=schema.id,
+        name=schema.name,
+        sources=schema.sources,
+        tables=schema.tables,
+        items=schema.items,
+        reference_tables=schema.reference_tables,
+        **fields,
+    )
     assert rebuilt == schema
     assert check_system_schema(rebuilt) == []
 

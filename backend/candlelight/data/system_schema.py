@@ -304,8 +304,20 @@ def check_system_schema(schema: SystemSchema, dial_presets: set[str] | None = No
         err(f"schema_version {schema.schema_version} != {SCHEMA_VERSION}: re-compile with `codex estimate`")
 
     ids: dict[str, set[str]] = {}
-    for kind in ("sources", "stats", "saves", "resources", "resolutions", "mechanics", "tables", "reference_tables",
-                 "conditions", "skills", "items", "creation"):
+    for kind in (
+        "sources",
+        "stats",
+        "saves",
+        "resources",
+        "resolutions",
+        "mechanics",
+        "tables",
+        "reference_tables",
+        "conditions",
+        "skills",
+        "items",
+        "creation",
+    ):
         seen: set[str] = set()
         for entry in getattr(schema, kind):
             if entry.id in seen:

@@ -74,8 +74,11 @@ class Agent(Definition):
     output_budget_tokens: int = Field(gt=0, description="max_tokens sent with the call (thinking included)")
     estimate_output_tokens: int = Field(gt=0, description="Typical output, used by cost estimates")
     output_schema: str
-    task_prompt: str | None = Field(None, description="Prompt file sent first in the user content, after the "
-                                    "cached prefix (lets agents share one cached system prompt)")
+    task_prompt: str | None = Field(
+        None,
+        description="Prompt file sent first in the user content, after the "
+        "cached prefix (lets agents share one cached system prompt)",
+    )
     effort: Literal["low", "medium", "high", "xhigh", "max"] | None = None
     batch: bool = Field(False, description="Send through the Batch API (K5)")
     escalation: Escalation = Field(default_factory=Escalation)

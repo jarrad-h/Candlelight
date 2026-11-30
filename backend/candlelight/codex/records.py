@@ -83,12 +83,24 @@ class PageExtraction(Out):
     records: list[ExtractedRecord]
 
 
+class GuidanceSection(Out):
+    title: str
+    points: list[str] = Field(description="Short paraphrased guidance, one idea each; never quotations")
+
+
+class NarratorGuidance(Out):
+    """m2: a GM guide distilled into paraphrased guidance for the Narrator's cached prefix."""
+
+    sections: list[GuidanceSection]
+
+
 OUTPUT_SCHEMAS: dict[str, type[BaseModel]] = {
     "page_classification": PageClassification,
     "page_extraction": PageExtraction,
     "system_compile_core": CompileCore,
     "system_compile_mechanics": CompileMechanics,
     "system_compile_creation": CompileCreation,
+    "narrator_guidance": NarratorGuidance,
 }
 
 
@@ -168,9 +180,7 @@ def _record_key(rec: ExtractedRecord) -> tuple[str, str]:
     return (rec.kind, normalise_id(rec.name))
 
 
-def diff_records(
-    first: list[ExtractedRecord], second: list[ExtractedRecord], book: str, page: int
-) -> list[Flag]:
+def diff_records(first: list[ExtractedRecord], second: list[ExtractedRecord], book: str, page: int) -> list[Flag]:
     """C5: compare two independent extraction passes of the same page. The second pass
     (C4, Small, different prompt) arrives in m3; this is built and fixture-tested now."""
     flags: list[Flag] = []

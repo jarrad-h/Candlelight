@@ -55,7 +55,7 @@ Tier IDs used by agents: `small`, `mid`, `top` (`image` arrives in m6). Prices a
 | `input_budget_tokens` | Hard input budget (K3, enforced from m4) | **required** |
 | `output_budget_tokens` | `max_tokens` sent with each call; thinking counts towards it | **required** |
 | `estimate_output_tokens` | Typical output size, used by cost estimates; not above `output_budget_tokens` | **required** |
-| `output_schema` | Structured-output schema ID registered in code (`page_classification`, `page_extraction`, `system_compile_core`, `system_compile_mechanics`, `system_compile_creation`) | **required** |
+| `output_schema` | Structured-output schema ID registered in code (`page_classification`, `page_extraction`, `system_compile_core`, `system_compile_mechanics`, `system_compile_creation`, `narrator_guidance`) | **required** |
 | `task_prompt` | Prompt file under `prompts/` sent first in the user content, after the cached prefix, so several agents can share one cached system prompt (H10) | `null` |
 | `effort` | `low`, `medium`, `high`, `xhigh` or `max`; omitted = the model's default | `null` |
 | `batch` | Send through the Batch API (K5) | `false` |
@@ -117,6 +117,8 @@ Written by the Codex to `library/compiled/<system>/system_schema.json`, and hand
 - **Dice:** `NdM`, `NdM+K`, `NdM-K`, and a multiplier `NdMxK` (also `*` or `×`) applied before the modifier, e.g. `2d10x10` (`d100` = `1d100`). Faces run 1..M; `zero_based: true` reads 0..M-1 (e.g. percentile dice read 00-99).
 - **Expressions:** numbers, `+ - * /`, comparisons, `and or not`, parentheses, `min max floor ceil abs`. Names: `stats.<id>`, `saves.<id>`, `resources.<id>`, `skills.<id>`, `conditions.<id>`, `input.<name>`, `vars.<store_as>.roll|success|critical`.
 - **Resources:** `max` may be omitted (no upper limit).
+- **Corrections (m2):** `library/compiled/<manifest>/corrections.json` (git-ignored) is a list of `{target, op, value, reason, page}`. `target` is `<field>.<id>` (one entry of a list, e.g. `stats.credits`), `<field>.<id>.<field>` (one field of it, e.g. `mechanics.toxic_atmosphere.steps`) or a bare top-level field (`crunch_default`). `op` is `remove`, `replace` (replacing a missing entry adds it) or `merge` (shallow object merge). Applied by code after every compile and by `codex correct <manifest>` (free); the schema as compiled is kept in `system_schema.compiled.json`; applied corrections and failures are listed in `review.md`.
+- **Narrator guidance (m2):** when a manifest has a `gm_guide` book, the `codex_guidance` agent distils it (one call, cached) into `library/compiled/<manifest>/guidance.md`, read by the Narrator.
 - **Invalid steps:** a compiled step the validator rejects is kept as a `note` step (the GM rules it) and flagged in `review.md`.
 - **Reference tables:** look-up tables (cover, radiation levels, services) with named entries, each holding key/value `fields` and optional `effects` steps. Built by code from extracted `reference_table` records; rollable tables stay in `tables`.
 - **Steps** (flat lists, optional `when`): `roll`, `check`, `table`, `adjust`, `set`, `apply_condition`, `remove_condition`, `note`. Richer rules add step ops or optional fields and bump `schema_version`.

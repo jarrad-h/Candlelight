@@ -89,22 +89,31 @@ def list_tiers(ctx: DebugContext) -> str:
 @command("backend", "backend", "show the model backend in use: fake, recorded or live (D8)")
 def show_backend(ctx: DebugContext) -> str:
     name = backend_name()
-    note = {"fake": "canned responses, no API spend", "recorded": "replays library/recordings, no API spend",
-            "live": "real API calls cost money"}[name]
+    note = {
+        "fake": "canned responses, no API spend",
+        "recorded": "replays library/recordings, no API spend",
+        "live": "real API calls cost money",
+    }[name]
     return f"{name} ({note})"
 
 
 @command("cost", "cost [session]", "cost-log summary, optionally for one session (K1)")
 def cost_summary(ctx: DebugContext, session: str | None = None) -> str:
     s = ctx.cost_log.summary(session)
-    lines = [f"{s['calls']} calls, US${s['cost_usd']:.4f}, cache hit rate {s['cache_hit_rate']:.0%}, "
-             f"{s['escalations']} escalations"]
+    lines = [
+        f"{s['calls']} calls, US${s['cost_usd']:.4f}, cache hit rate {s['cache_hit_rate']:.0%}, "
+        f"{s['escalations']} escalations"
+    ]
     if s["by_backend"]:
-        lines.append("  by backend: " + ", ".join(f"{b} US${c:.4f}" for b, c in s["by_backend"].items())
-                     + " (only live is real spend)")
+        lines.append(
+            "  by backend: "
+            + ", ".join(f"{b} US${c:.4f}" for b, c in s["by_backend"].items())
+            + " (only live is real spend)"
+        )
     for agent, a in sorted(s["by_agent"].items()):
-        lines.append(f"  {agent:<26} {a['calls']:>4} calls  US${a['cost_usd']:.4f}  "
-                     f"in {a['input']:,}  out {a['output']:,}")
+        lines.append(
+            f"  {agent:<26} {a['calls']:>4} calls  US${a['cost_usd']:.4f}  in {a['input']:,}  out {a['output']:,}"
+        )
     return "\n".join(lines)
 
 
@@ -114,9 +123,11 @@ def codex_status(ctx: DebugContext, manifest: str) -> str:
     if not run_file.is_file():
         return f"No Codex runs yet for '{manifest}'."
     r = json.loads(run_file.read_text(encoding="utf-8"))
-    return (f"{r['plan_id']}: schema {'valid' if r['schema_valid'] else 'NOT valid'}, spent US${r['spent_usd']:.2f}, "
-            f"{r['classified']} classified, {r['extracted']} extracted, {r['tables']} tables, {r['items']} items, "
-            f"{r['flags']} flags, {len(r['failed'])} failed")
+    return (
+        f"{r['plan_id']}: schema {'valid' if r['schema_valid'] else 'NOT valid'}, spent US${r['spent_usd']:.2f}, "
+        f"{r['classified']} classified, {r['extracted']} extracted, {r['tables']} tables, {r['items']} items, "
+        f"{r['flags']} flags, {len(r['failed'])} failed"
+    )
 
 
 @command("codex-pages", "codex-pages <manifest> [book]", "per page: classification, extraction and records found")

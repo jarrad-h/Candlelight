@@ -61,8 +61,10 @@ def main() -> int:
         plan = estimate(ctx, MANIFEST)
         print(f"estimate: {plan.plan_id} US${plan.total_usd:.4f} (upper bound: {plan.upper_bound})")
         report = asyncio.run(run_plan(ctx, plan.plan_id, approve=True))
-        print(f"run: valid={report.schema_valid} classified={report.classified} extracted={report.extracted} "
-              f"tables={report.tables} items={report.items} flags={report.flags} spent=US${report.spent_usd:.4f}")
+        print(
+            f"run: valid={report.schema_valid} classified={report.classified} extracted={report.extracted} "
+            f"tables={report.tables} items={report.items} flags={report.flags} spent=US${report.spent_usd:.4f}"
+        )
         problems = []
         if not report.schema_valid:
             problems += [f"schema: {e}" for e in report.schema_errors] or ["schema missing"]

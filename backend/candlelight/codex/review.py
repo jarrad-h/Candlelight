@@ -49,17 +49,28 @@ def render(manifest: SourceManifest, schema: SystemSchema | None, flags: list[Fl
         "",
     ]
     if report.skipped_pages:
-        lines += ["Skipped locally as blank or art-only (check none holds an image-only table): "
-                  + ", ".join(report.skipped_pages), ""]
+        lines += [
+            "Skipped locally as blank or art-only (check none holds an image-only table): "
+            + ", ".join(report.skipped_pages),
+            "",
+        ]
     if report.schema_errors:
         lines += ["## Validation errors", ""] + [f"- {e}" for e in report.schema_errors] + [""]
     if report.compile_kept:
-        lines += ["## Compile kept from the last schema (`--keep-compile`)", "",
-                  "Stats, saves, resolution, mechanics, creation and the action map are from the last compile. "
-                  "Tables, reference tables and items are current. These rule records are not compiled yet "
-                  "(a normal run compiles them):", ""]
+        lines += [
+            "## Compile kept from the last schema (`--keep-compile`)",
+            "",
+            "Stats, saves, resolution, mechanics, creation and the action map are from the last compile. "
+            "Tables, reference tables and items are current. These rule records are not compiled yet "
+            "(a normal run compiles them):",
+            "",
+        ]
         lines += [f"- {r}" for r in report.uncompiled_rules] or ["- none"]
         lines.append("")
+    if report.corrections:
+        lines += ["## Corrections applied (`corrections.json`)", ""] + [f"- {c}" for c in report.corrections] + [""]
+    if report.guidance:
+        lines += [f"Narrator guidance: {report.guidance}.", ""]
     if report.repairs:
         lines += ["## Repair passes this run", ""] + [f"- {r}" for r in report.repairs] + [""]
     if report.failed:
@@ -69,23 +80,30 @@ def render(manifest: SourceManifest, schema: SystemSchema | None, flags: list[Fl
 
     lines += ["## Stats", ""]
     for s in schema.stats:
-        lines.append(f"- **{s.name}** (`{s.id}`): {s.generation or 'no roll'}, range {s.low}-{s.high}. "
-                     f"{s.description} — {_cite(s.source)}")
+        lines.append(
+            f"- **{s.name}** (`{s.id}`): {s.generation or 'no roll'}, range {s.low}-{s.high}. "
+            f"{s.description} — {_cite(s.source)}"
+        )
     lines += ["", "## Saves", ""]
     for s in schema.saves:
-        lines.append(f"- **{s.name}** (`{s.id}`): {s.generation or 'no roll'}, range {s.low}-{s.high}. "
-                     f"{s.description} — {_cite(s.source)}")
+        lines.append(
+            f"- **{s.name}** (`{s.id}`): {s.generation or 'no roll'}, range {s.low}-{s.high}. "
+            f"{s.description} — {_cite(s.source)}"
+        )
     lines += ["", "## Resources", ""]
     for r in schema.resources:
         cap = f"`{r.max}`" if r.max else "none"
-        lines.append(f"- **{r.name}** (`{r.id}`): start `{r.start}`, max {cap}, min {r.low}. "
-                     f"{r.description} — {_cite(r.source)}")
+        lines.append(
+            f"- **{r.name}** (`{r.id}`): start `{r.start}`, max {cap}, min {r.low}. {r.description} — {_cite(r.source)}"
+        )
     lines += ["", "## Resolution", ""]
     for r in schema.resolutions:
-        lines.append(f"- **{r.name}** (`{r.id}`): roll {r.die}{' (zero-based)' if r.zero_based else ''}, "
-                     f"{r.method.replace('_', ' ')} `{r.target}`; critical: {r.critical}; "
-                     f"auto success {r.auto_success or '-'}; auto failure {r.auto_failure or '-'}; "
-                     f"advantage rolls {r.advantage_dice}. {r.notes} — {_cite(r.source)}")
+        lines.append(
+            f"- **{r.name}** (`{r.id}`): roll {r.die}{' (zero-based)' if r.zero_based else ''}, "
+            f"{r.method.replace('_', ' ')} `{r.target}`; critical: {r.critical}; "
+            f"auto success {r.auto_success or '-'}; auto failure {r.auto_failure or '-'}; "
+            f"advantage rolls {r.advantage_dice}. {r.notes} — {_cite(r.source)}"
+        )
     lines += ["", "## Mechanics (stress, panic, wounds, ...)", ""]
     for m in schema.mechanics:
         inputs = f" inputs: {', '.join(m.inputs)}." if m.inputs else ""
@@ -96,8 +114,10 @@ def render(manifest: SourceManifest, schema: SystemSchema | None, flags: list[Fl
         lines.append(f"- **{c.name}** (`{c.id}`): {c.effect} — {_cite(c.source)}")
     lines += ["", "## Tables", ""]
     for t in schema.tables:
-        lines.append(f"- **{t.name}** (`{t.id}`): {t.dice}{' zero-based' if t.zero_based else ''}, "
-                     f"{len(t.rows)} rows — {_cite(t.source)}")
+        lines.append(
+            f"- **{t.name}** (`{t.id}`): {t.dice}{' zero-based' if t.zero_based else ''}, "
+            f"{len(t.rows)} rows — {_cite(t.source)}"
+        )
         for row in t.rows:
             span = f"{row.low}" if row.low == row.high else f"{row.low}-{row.high}"
             lines.append(f"    - {span}: {row.result}")
@@ -130,6 +150,7 @@ def render(manifest: SourceManifest, schema: SystemSchema | None, flags: list[Fl
         extra = "; ".join(f"{f.key} {f.value}" for f in item.fields)
         lines.append(f"- {item.name} ({item.category or 'item'}{cost}) {extra} — {_cite(item.source)}")
     lines += ["", f"Crunch default: `{schema.crunch_default}`", ""]
-    lines += ["## Flags", ""] + ([f"- {f.book} p.{f.page} {f.kind} `{f.record}`: {f.message}" for f in flags]
-                                 or ["- none"])
+    lines += ["## Flags", ""] + (
+        [f"- {f.book} p.{f.page} {f.kind} `{f.record}`: {f.message}" for f in flags] or ["- none"]
+    )
     return "\n".join(lines) + "\n"

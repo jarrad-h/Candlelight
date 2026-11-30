@@ -37,8 +37,10 @@ class Dice:
     def value_range(self, zero_based: bool = False) -> tuple[int, int]:
         low_face = 0 if zero_based else 1
         high_face = self.sides - 1 if zero_based else self.sides
-        return (self.count * low_face * self.multiplier + self.modifier,
-                self.count * high_face * self.multiplier + self.modifier)
+        return (
+            self.count * low_face * self.multiplier + self.modifier,
+            self.count * high_face * self.multiplier + self.modifier,
+        )
 
 
 def parse_dice(text: str) -> Dice:

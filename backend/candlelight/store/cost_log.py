@@ -113,7 +113,8 @@ class CostLog:
             "cost_usd": sum(r["cost_usd"] for r in rows),
             "cache_hit_rate": (cached / total_in) if total_in else 0.0,
             "escalations": sum(1 for r in rows if r["escalated"]),
-            "by_backend": {b: sum(r["cost_usd"] for r in rows if r["backend"] == b)
-                           for b in sorted({r["backend"] for r in rows})},
+            "by_backend": {
+                b: sum(r["cost_usd"] for r in rows if r["backend"] == b) for b in sorted({r["backend"] for r in rows})
+            },
             "by_agent": by_agent,
         }

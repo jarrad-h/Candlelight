@@ -68,8 +68,10 @@ class ModelClient:
         agent = defs.agents[request.agent_id]
         tier = defs.tiers[agent.tier]
         if self.backend.name == "live" and tier.provider != "anthropic":
-            raise ModelClientError(f"tier '{agent.tier}' uses provider '{tier.provider}', which has no live "
-                                   "backend yet (Gemini arrives with the m6 asset pipeline)")
+            raise ModelClientError(
+                f"tier '{agent.tier}' uses provider '{tier.provider}', which has no live "
+                "backend yet (Gemini arrives with the m6 asset pipeline)"
+            )
         model = OUTPUT_SCHEMAS[agent.output_schema]
         schema = output_json_schema(model)
         system = self.system_text(request.agent_id, request.system_extra)
@@ -87,8 +89,7 @@ class ModelClient:
             request_hash=request_hash(request.agent_id, system, request.parts, schema),
         )
 
-    def _finish(self, call: ResolvedCall, raw: RawResponse, batch: bool, session: str,
-                turn: int | None) -> ModelResult:
+    def _finish(self, call: ResolvedCall, raw: RawResponse, batch: bool, session: str, turn: int | None) -> ModelResult:
         parsed = None
         error = raw.error
         if raw.text is not None and error is None:
@@ -97,17 +98,38 @@ class ModelClient:
             except (json.JSONDecodeError, ValidationError) as e:
                 error = f"output does not match {call.agent.output_schema}: {str(e).splitlines()[0]}"
         cost = cost_usd(raw.usage, call.tier, batch)
-        self.cost_log.write(CostRow(
-            session=session, turn=turn, agent=call.request.agent_id, tier=call.tier_id,
-            model=raw.model or call.tier.model, backend=self.backend.name, batch=batch,
-            input_tokens=raw.usage.input_tokens, output_tokens=raw.usage.output_tokens,
-            cache_read_tokens=raw.usage.cache_read_tokens, cache_write_tokens=raw.usage.cache_write_tokens,
-            latency_s=raw.latency_s, escalated=False, cost_usd=cost, ok=error is None, note=error or "",
-        ))
+        self.cost_log.write(
+            CostRow(
+                session=session,
+                turn=turn,
+                agent=call.request.agent_id,
+                tier=call.tier_id,
+                model=raw.model or call.tier.model,
+                backend=self.backend.name,
+                batch=batch,
+                input_tokens=raw.usage.input_tokens,
+                output_tokens=raw.usage.output_tokens,
+                cache_read_tokens=raw.usage.cache_read_tokens,
+                cache_write_tokens=raw.usage.cache_write_tokens,
+                latency_s=raw.latency_s,
+                escalated=False,
+                cost_usd=cost,
+                ok=error is None,
+                note=error or "",
+            )
+        )
         return ModelResult(
-            request=call.request, agent_id=call.request.agent_id, tier_id=call.tier_id,
-            model=raw.model or call.tier.model, backend=self.backend.name, batch=batch,
-            usage=raw.usage, cost_usd=cost, parsed=parsed, error=error, raw_text=raw.text,
+            request=call.request,
+            agent_id=call.request.agent_id,
+            tier_id=call.tier_id,
+            model=raw.model or call.tier.model,
+            backend=self.backend.name,
+            batch=batch,
+            usage=raw.usage,
+            cost_usd=cost,
+            parsed=parsed,
+            error=error,
+            raw_text=raw.text,
         )
 
     async def call(self, request: ModelRequest, session: str, turn: int | None = None) -> ModelResult:
@@ -115,8 +137,9 @@ class ModelClient:
         (raw,) = await self.backend.run([call], batch=False)
         return self._finish(call, raw, False, session, turn)
 
-    async def call_many(self, requests: list[ModelRequest], session: str, turn: int | None = None,
-                        batch: bool | None = None) -> list[ModelResult]:
+    async def call_many(
+        self, requests: list[ModelRequest], session: str, turn: int | None = None, batch: bool | None = None
+    ) -> list[ModelResult]:
         """Run several requests; batched when ``batch`` is True, or when None and the agent says so."""
         calls = [self.resolve(r) for r in requests]
         ids = [c.request.custom_id for c in calls]
@@ -161,11 +184,13 @@ def make_backend(name: str, defs: Definitions, root: Path, library: Path) -> Bac
     if name == "recorded":
         return RecordedBackend(library / "recordings")
     load_env_file(root / ".env")
-    return AnthropicBackend(library / "recordings", library / "batches", game.batch_poll_seconds,
-                            game.batch_timeout_seconds)
+    return AnthropicBackend(
+        library / "recordings", library / "batches", game.batch_poll_seconds, game.batch_timeout_seconds
+    )
 
 
-def make_client(definitions: Callable[[], Definitions], root: Path, library: Path, cost_log_path: Path,
-                backend: str | None = None) -> ModelClient:
+def make_client(
+    definitions: Callable[[], Definitions], root: Path, library: Path, cost_log_path: Path, backend: str | None = None
+) -> ModelClient:
     name = backend or backend_name()
     return ModelClient(definitions, make_backend(name, definitions(), root, library), CostLog(cost_log_path))
