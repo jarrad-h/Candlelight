@@ -240,3 +240,68 @@ def test_fingerprint_shape_is_stable_for_existing_caches(ctx):
     assert set(agent_fingerprint(ctx, "codex_page_classifier")) == base
     assert set(agent_fingerprint(ctx, "codex_record_extractor")) == base
     assert set(agent_fingerprint(ctx, "codex_compile_core")) == base | {"task_prompt"}
+
+
+def test_invalid_step_becomes_flagged_gm_note_without_repair(ctx):
+    path = _fakes(ctx) / "codex_compile_mechanics.json"
+    data = json.loads(path.read_text())
+    data["default"]["conditions"][1]["steps"] = [{**data["default"]["mechanics"][1]["steps"][0], "by": ""}]
+    path.write_text(json.dumps(data))
+    ctx.client.backend._rules.clear()
+    report = run(ctx, estimate(ctx, "salvage_rules").plan_id)
+    assert report.schema_valid and not report.repairs, report.schema_errors
+    assert len(_compile_calls(ctx)) == 3  # no repair call
+    schema = SystemSchema.model_validate_json((ctx.out_dir("salvage_rules") / "system_schema.json").read_text())
+    (step,) = next(c for c in schema.conditions if c.id == "down").steps
+    assert step.op == "note" and "empty expression" in step.text
+    flags = json.loads((ctx.out_dir("salvage_rules") / "flags.json").read_text())
+    assert any("kept as a GM note" in f["message"] for f in flags)
+
+
+def test_resource_without_max_is_valid(ctx):
+    path = _fakes(ctx) / "codex_compile_core.json"
+    data = json.loads(path.read_text())
+    data["default"]["resources"][1]["max"] = ""
+    path.write_text(json.dumps(data))
+    ctx.client.backend._rules.clear()
+    report = run(ctx, estimate(ctx, "salvage_rules").plan_id)
+    assert report.schema_valid and not report.repairs, report.schema_errors
+
+
+def test_legacy_compile_keys_are_migrated_not_rerun(ctx):
+    from candlelight.codex.pipeline import COMPILE_SECTIONS, StepCache, section_fingerprint
+
+    run(ctx, estimate(ctx, "salvage_rules").plan_id)
+    cache_dir = ctx.out_dir("salvage_rules") / "cache"
+    pages = json.loads((ctx.out_dir("salvage_rules") / "records.json").read_text())
+    from candlelight.codex.pipeline import PageRecords, records_digest
+    from candlelight.codex.records import ExtractedRecord
+    books = {b.id: b for b in ctx.defs.sources["salvage_rules"].books}
+    prs = [PageRecords(books[p["book"]], p["page"], [ExtractedRecord.model_validate(r) for r in p["records"]])
+           for p in pages]
+    # Rebuild the cache as an older run would have left it: sections under legacy keys only.
+    outputs = {}
+    for name, _ in COMPILE_SECTIONS:
+        step_dir = cache_dir / f"compile_{name}"
+        (data,) = {f.read_text() for f in step_dir.glob("*.json")}
+        for f in step_dir.glob("*.json"):
+            f.unlink()
+        legacy = section_fingerprint(ctx, ctx.defs.sources["salvage_rules"], records_digest(prs), name, dict(outputs))
+        StepCache(cache_dir).put(f"compile_{name}", legacy, json.loads(data))
+        outputs[name] = json.loads(data)
+    calls = len(_compile_calls(ctx))
+    again = estimate(ctx, "salvage_rules")
+    assert again.total_usd == 0
+    assert run(ctx, again.plan_id).schema_valid
+    assert len(_compile_calls(ctx)) == calls  # found under the legacy keys, nothing re-sent
+
+
+def test_page_summary_and_debug_command(ctx, tmp_path):
+    from candlelight.debug.commands import DebugContext, run_command
+
+    run(ctx, estimate(ctx, "salvage_rules").plan_id)
+    dctx = DebugContext(ctx.store, ctx.client.cost_log, ctx.library)
+    out = run_command(dctx, "codex-pages", "salvage_rules", "salvage_rules_book")
+    assert "salvage_rules_book p.1: skipped (blank or art)" in out
+    assert "salvage_rules_book p.5 [equipment]: extracted: 6 records" in out
+    assert "item:cutting_torch" in out and "reference_table:cover" in out

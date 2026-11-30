@@ -219,7 +219,7 @@ def section_of(error: str) -> str:
 
 # Fields where "" means "not set" (None in the schema).
 _NULLABLE = {"generation", "when", "advantage", "roll", "modifier", "target", "dice", "value", "table",
-             "resolution", "mechanic"}
+             "resolution", "mechanic", "max"}
 
 
 def _cite(c: dict) -> dict | None:

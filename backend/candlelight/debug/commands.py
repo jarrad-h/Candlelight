@@ -117,3 +117,19 @@ def codex_status(ctx: DebugContext, manifest: str) -> str:
     return (f"{r['plan_id']}: schema {'valid' if r['schema_valid'] else 'NOT valid'}, spent US${r['spent_usd']:.2f}, "
             f"{r['classified']} classified, {r['extracted']} extracted, {r['tables']} tables, {r['items']} items, "
             f"{r['flags']} flags, {len(r['failed'])} failed")
+
+
+@command("codex-pages", "codex-pages <manifest> [book]", "per page: classification, extraction and records found")
+def codex_pages(ctx: DebugContext, manifest: str, book: str | None = None) -> str:
+    path = ctx.library / "compiled" / manifest / "page_summary.json"
+    if not path.is_file():
+        return f"No page summary yet for '{manifest}' (written by `codex run`)."
+    lines = []
+    for row in json.loads(path.read_text(encoding="utf-8")):
+        if book and row["book"] != book:
+            continue
+        kind = f" [{row['type']}]" if "type" in row else ""
+        lines.append(f"{row['book']} p.{row['page']}{kind}: {row['status']}")
+        if row.get("records"):
+            lines.append("    " + ", ".join(row["records"]))
+    return "\n".join(lines) or f"No pages for book '{book}'."

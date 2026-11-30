@@ -105,6 +105,11 @@ The schema gains `reference_tables`: named entries with key/value fields and opt
 Why: the first Mothership compile dropped cover, radiation and medical treatments as "no dice / no rows", and picked up prices from play examples. Jarrad approved both changes in one re-extraction (classify stays cached).
 Rejected: hand-entering those tables in a corrections file (doesn't help the next system or module).
 
+## 2026-11-30 — Invalid compiled steps become flagged GM notes; repairs no longer cascade (C5, C7)
+When the compiled schema has a rule step the validator rejects (an `adjust` with no amount, an unknown ID in a `when`), the step is replaced by a `note` step that keeps what it said, and a review flag is raised, instead of failing the schema or paying for a repair. Other errors still go to the repair call. Compile sections are now keyed on the records the compiler reads (item records excluded: code attaches them) and on the IDs of earlier sections rather than their full text, so repairing a value in an earlier section doesn't re-run later ones; results under the old keys are found and migrated. Resources may have no `max` (no upper limit, e.g. credits).
+Why: the third Mothership run cost US$1.72, mostly a core repair cascading into mechanics and creation, and ended on one bad step. Jarrad picked this (option 1) to avoid another paid run.
+Rejected: a paid repair of the mechanics section (US$0.60-0.90, with creation re-running).
+
 <!-- Template:
 ## YYYY-MM-DD — <Decision in one line> (IDs)
 <What was decided, in a sentence or two.>

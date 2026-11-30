@@ -42,6 +42,7 @@ from candlelight.data.system_schema import (
     Cite,
     ItemDef,
     KeyValue,
+    NoteStep,
     ReferenceEntry,
     ReferenceTable,
     SourceBook,
@@ -345,11 +346,51 @@ def _step_estimate(ctx: CodexContext, book: str, step: str, agent_id: str, items
 
 def section_fingerprint(ctx: CodexContext, manifest: SourceManifest, records_dig: str, section: str,
                         earlier: dict[str, dict]) -> str:
-    """A compile section depends on the records, its agent and the sections written before it."""
+    """Legacy key (first Mothership runs): all records and the full text of earlier sections."""
     repair = hashlib.sha256((ctx.defs.prompts_dir / REPAIR_PROMPT).read_bytes()).hexdigest()[:16]
     return _digest({"step": f"compile_{section}", **agent_fingerprint(ctx, COMPILE_AGENTS[section]),
                     "manifest": manifest.model_dump(), "records": records_dig, "system_schema_version": SCHEMA_VERSION,
                     "repair_prompt": repair, "earlier": _digest(earlier)})
+
+
+def _section_ids(earlier: dict[str, dict]) -> dict[str, list[str]]:
+    out: dict[str, list[str]] = {}
+    for section in earlier.values():
+        for key, value in section.items():
+            if isinstance(value, list):
+                out[key] = sorted(str(x.get("id") or x.get("intent")) for x in value if isinstance(x, dict))
+            else:
+                out[key] = [str(value)]
+    return out
+
+
+def compile_records_digest(pages: list[PageRecords]) -> str:
+    """Records the compiler actually reads: item records are attached by code (only their count is
+    shown), so re-extracting equipment does not re-run compile."""
+    return _digest([[p.book.id, p.page, [r.model_dump() for r in p.records if r.kind != "item"]] for p in pages])
+
+
+def section_keys(ctx: CodexContext, manifest: SourceManifest, pages: list[PageRecords], section: str,
+                 earlier: dict[str, dict]) -> tuple[str, str]:
+    """(key, legacy key). A section depends on the compiler-visible records, its agent, and the IDs
+    (not the full text) of earlier sections, so repairing a value in an earlier section does not
+    re-run the later ones."""
+    repair = hashlib.sha256((ctx.defs.prompts_dir / REPAIR_PROMPT).read_bytes()).hexdigest()[:16]
+    key = _digest({"step": f"compile_{section}", "v": 2, **agent_fingerprint(ctx, COMPILE_AGENTS[section]),
+                   "manifest": manifest.model_dump(), "records": compile_records_digest(pages),
+                   "system_schema_version": SCHEMA_VERSION, "repair_prompt": repair,
+                   "earlier_ids": _section_ids(earlier)})
+    return key, section_fingerprint(ctx, manifest, records_digest(pages), section, earlier)
+
+
+def get_section(cache: StepCache, step: str, keys: tuple[str, str]) -> dict | None:
+    """Look up a compile section by its key, falling back to the legacy key (and migrating it)."""
+    found = cache.get(step, keys[0])
+    if found is None:
+        found = cache.get(step, keys[1])
+        if found is not None:
+            cache.put(step, keys[0], found)
+    return found
 
 
 def section_request(ctx: CodexContext, section: str, fp: str, base: str, earlier: dict[str, dict],
@@ -371,7 +412,7 @@ def section_request(ctx: CodexContext, section: str, fp: str, base: str, earlier
 
 
 def compile_estimates(ctx: CodexContext, cache: StepCache, manifest: SourceManifest,
-                      known: tuple[str, str] | None, extract_out_tokens: int) -> list[StepEstimate]:
+                      known: tuple[str, list[PageRecords]] | None, extract_out_tokens: int) -> list[StepEstimate]:
     """One estimate per compile section. ``known`` is (base prompt, records digest) when every page
     is extracted, so cached sections can be recognised; otherwise all sections are assumed to run."""
     cpt = ctx.defs.game.estimate_chars_per_token
@@ -387,7 +428,7 @@ def compile_estimates(ctx: CodexContext, cache: StepCache, manifest: SourceManif
         model = ctx.defs.tiers[agent.tier].model
         cached = None
         if not missed:
-            cached = cache.get(f"compile_{name}", section_fingerprint(ctx, manifest, known[1], name, earlier))
+            cached = get_section(cache, f"compile_{name}", section_keys(ctx, manifest, known[1], name, earlier))
         if cached is not None:
             earlier[name] = cached
             out.append(StepEstimate(book="(all)", step=f"compile_{name}", agent=agent_id, model=model, batch=False,
@@ -443,7 +484,7 @@ def estimate(ctx: CodexContext, manifest_id: str) -> Plan:
         pages = collect_records(extract_known)[0]
         sources = [SourceBook(id=bp.book.id, title=bp.book.title, role=bp.book.role) for bp in books]
         asm = assemble(pages, sources, ctx.defs.game.codex_flag_below_confidence)
-        known = (compile_prompt(manifest, sources, asm), records_digest(pages))
+        known = (compile_prompt(manifest, sources, asm), pages)
     extract_out = sum(s.output_tokens for s in steps if s.step == "extract")
     extract_out += sum(estimate_text_tokens(json.dumps(i.cached), ctx.defs.game.estimate_chars_per_token)
                        for i in extract_known if i.cached is not None)
@@ -640,6 +681,40 @@ def compile_prompt(manifest: SourceManifest, sources: list[SourceBook], asm: Ass
     return "\n".join(lines)
 
 
+def page_summary(books: list[BookPages], classify: list[WorkItem], extract: list[WorkItem], skipped: list[str],
+                 has_tables_book: bool) -> list[dict]:
+    """Per page: how it was classified, whether it was extracted (and why not), and the records
+    found (kinds and IDs only, no book text). Read with the `codex-pages` debug command."""
+    cls = {(i.book.id, i.page.page): i.cached for i in classify}
+    ext = {(i.book.id, i.page.page): i.cached for i in extract}
+    rows = []
+    for bp in books:
+        for page in bp.pages:
+            key = (bp.book.id, page.page)
+            row: dict[str, Any] = {"book": bp.book.id, "page": page.page}
+            if bp.book.role not in EXTRACT_ROLES:
+                row["status"] = "index only"
+            elif f"{bp.book.id} p.{page.page}" in skipped:
+                row["status"] = "skipped (blank or art)"
+            elif cls.get(key) is None:
+                row["status"] = "not classified (failed call)"
+            else:
+                c = cls[key]
+                row["type"] = c["page_type"]
+                if key not in ext:
+                    reason = "not needed" if not c["needs_extraction"] or c["page_type"] in NO_EXTRACT_TYPES else (
+                        "equipment page: the tables book is the source" if has_tables_book else "not extracted")
+                    row["status"] = f"not extracted ({reason})"
+                elif ext[key] is None:
+                    row["status"] = "extract failed"
+                else:
+                    records = ext[key]["records"]
+                    row["status"] = f"extracted: {len(records)} records"
+                    row["records"] = [f"{r['kind']}:{r['id']}" for r in records]
+            rows.append(row)
+    return rows
+
+
 # --- running a plan --------------------------------------------------------------------------
 
 
@@ -707,15 +782,62 @@ def _pydantic_lines(exc: ValidationError) -> list[str]:
     return [f"{'.'.join(str(x) for x in e['loc']) or '(root)'}: {e['msg']}" for e in exc.errors()]
 
 
+_STEP_ERROR = re.compile(
+    r"^(?:(?P<kind>mechanics|conditions)\.(?P<id>[a-z0-9_]+)"
+    r"|creation\.(?P<cid>[a-z0-9_]+)\.options\.(?P<opt>[a-z0-9_]+))\.steps\[(?P<i>\d+)\](?P<rest>.*)$"
+)
+
+
+def _downgrade_steps(schema: SystemSchema, errors: list[str], notes: list[Flag]) -> list[str]:
+    """Turn rule steps the validator rejects into GM notes (flagged for review) instead of failing
+    the whole schema; returns the errors that remain. The note keeps what the step said."""
+    remaining = []
+    seen: set[tuple] = set()
+    for error in errors:
+        m = _STEP_ERROR.match(error)
+        if not m:
+            remaining.append(error)
+            continue
+        if m["kind"]:
+            owner = next(x for x in getattr(schema, m["kind"]) if x.id == m["id"])
+            step_list, source, record, kind = owner.steps, owner.source, owner.id, m["kind"][:-1]
+        else:
+            creation = next(x for x in schema.creation if x.id == m["cid"])
+            owner = next(o for o in creation.options if o.id == m["opt"])
+            step_list, source, record, kind = owner.effects, creation.source, f"{creation.id}.{owner.id}", "creation"
+        index = int(m["i"])
+        if (record, index) in seen or index >= len(step_list):
+            continue
+        seen.add((record, index))
+        step = step_list[index]
+        if step.op == "note":
+            remaining.append(error)
+            continue
+        problem = m["rest"].lstrip(".: ")
+        detail = ", ".join(f"{k}={v}" for k, v in step.model_dump(exclude_none=True).items() if k != "op")
+        step_list[index] = NoteStep(op="note", text=f"GM rules this {step.op} step ({detail}); "
+                                    f"the compiled version was invalid: {problem}")
+        notes.append(Flag(book=source.book if source else "?", page=source.page if source else 0, record=record,
+                          kind=kind, message=f"step {index} ({step.op}) was invalid ({problem}); kept as a GM note"))
+    return remaining
+
+
 def _build_schema(compiled: dict, manifest_id: str, manifest: SourceManifest, sources: list[SourceBook],
-                  asm: Assembled, presets: set[str]) -> tuple[SystemSchema | None, list[str]]:
+                  asm: Assembled, presets: set[str], notes: list[Flag] | None = None
+                  ) -> tuple[SystemSchema | None, list[str]]:
     try:
         fields = wire_to_fields(CompileOutput.model_validate(compiled))
         schema = SystemSchema(schema_version=SCHEMA_VERSION, id=manifest_id, name=manifest.name, sources=sources,
                               tables=asm.tables, reference_tables=asm.reference_tables, items=asm.items, **fields)
     except ValidationError as e:
         return None, _pydantic_lines(e)
-    return schema, check_system_schema(schema, presets)
+    errors = check_system_schema(schema, presets)
+    if notes is not None and errors:
+        downgraded: list[Flag] = []
+        errors = _downgrade_steps(schema, errors, downgraded)
+        errors = check_system_schema(schema, presets) if downgraded else errors
+        notes.extend(downgraded)
+    return schema, errors
 
 
 async def _compile(ctx: CodexContext, guard: SpendGuard, cache: StepCache, manifest: SourceManifest,
@@ -725,7 +847,6 @@ async def _compile(ctx: CodexContext, guard: SpendGuard, cache: StepCache, manif
     schema fails validation, the sections that own the errors are sent back with them, up to
     ``codex_compile_repairs`` passes."""
     presets = set(ctx.defs.dial_presets)
-    records_dig = records_digest(pages)
     base = compile_prompt(manifest, sources, asm)
     outputs: dict[str, dict] = {}
     pending: dict[str, tuple[list[str], str]] = {}
@@ -736,10 +857,11 @@ async def _compile(ctx: CodexContext, guard: SpendGuard, cache: StepCache, manif
         for name, model in COMPILE_SECTIONS:
             names = [n for n, _ in COMPILE_SECTIONS]
             earlier = {n: outputs[n] for n in names[: names.index(name)]}
-            fp = section_fingerprint(ctx, manifest, records_dig, name, earlier)
+            keys = section_keys(ctx, manifest, pages, name, earlier)
+            fp = keys[0]
             step = f"compile_{name}"
             if name not in pending:
-                cached = cache.get(step, fp)
+                cached = get_section(cache, step, keys)
                 if cached is not None:
                     try:
                         model.model_validate(cached)
@@ -772,7 +894,10 @@ async def _compile(ctx: CodexContext, guard: SpendGuard, cache: StepCache, manif
         if restart:
             continue
         merged = {k: v for out in outputs.values() for k, v in out.items()}
-        schema, errors = _build_schema(merged, manifest_id, manifest, sources, asm, presets)
+        notes: list[Flag] = []
+        schema, errors = _build_schema(merged, manifest_id, manifest, sources, asm, presets, notes)
+        if schema is not None and not errors:
+            asm.flags.extend(notes)
         if (schema is not None and not errors) or passes_left <= 0:
             return schema, errors
         passes_left -= 1
@@ -841,6 +966,8 @@ async def run_plan(ctx: CodexContext, plan_id: str, approve: bool) -> RunReport:
     (out / "records.json").write_text(json.dumps(
         [{"book": p.book.id, "page": p.page, "records": [r.model_dump() for r in p.records]} for p in pages],
         ensure_ascii=False, indent=1), encoding="utf-8")
+    (out / "page_summary.json").write_text(json.dumps(
+        page_summary(books, classify, extract, skipped, has_tables), indent=1), encoding="utf-8")
     (out / "flags.json").write_text(json.dumps([f.model_dump() for f in asm.flags], indent=1), encoding="utf-8")
     report = RunReport(
         plan_id=plan_id, manifest=plan.manifest, finished_at=datetime.now(UTC).isoformat(timespec="seconds"),

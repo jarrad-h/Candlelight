@@ -116,5 +116,7 @@ Written by the Codex to `library/compiled/<system>/system_schema.json`, and hand
 
 - **Dice:** `NdM`, `NdM+K`, `NdM-K`, and a multiplier `NdMxK` (also `*` or `×`) applied before the modifier, e.g. `2d10x10` (`d100` = `1d100`). Faces run 1..M; `zero_based: true` reads 0..M-1 (e.g. percentile dice read 00-99).
 - **Expressions:** numbers, `+ - * /`, comparisons, `and or not`, parentheses, `min max floor ceil abs`. Names: `stats.<id>`, `saves.<id>`, `resources.<id>`, `skills.<id>`, `conditions.<id>`, `input.<name>`, `vars.<store_as>.roll|success|critical`.
+- **Resources:** `max` may be omitted (no upper limit).
+- **Invalid steps:** a compiled step the validator rejects is kept as a `note` step (the GM rules it) and flagged in `review.md`.
 - **Reference tables:** look-up tables (cover, radiation levels, services) with named entries, each holding key/value `fields` and optional `effects` steps. Built by code from extracted `reference_table` records; rollable tables stay in `tables`.
 - **Steps** (flat lists, optional `when`): `roll`, `check`, `table`, `adjust`, `set`, `apply_condition`, `remove_condition`, `note`. Richer rules add step ops or optional fields and bump `schema_version`.

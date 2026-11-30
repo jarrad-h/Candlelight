@@ -70,7 +70,8 @@ def render(manifest: SourceManifest, schema: SystemSchema | None, flags: list[Fl
                      f"{s.description} — {_cite(s.source)}")
     lines += ["", "## Resources", ""]
     for r in schema.resources:
-        lines.append(f"- **{r.name}** (`{r.id}`): start `{r.start}`, max `{r.max}`, min {r.low}. "
+        cap = f"`{r.max}`" if r.max else "none"
+        lines.append(f"- **{r.name}** (`{r.id}`): start `{r.start}`, max {cap}, min {r.low}. "
                      f"{r.description} — {_cite(r.source)}")
     lines += ["", "## Resolution", ""]
     for r in schema.resolutions:

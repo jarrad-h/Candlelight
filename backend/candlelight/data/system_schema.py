@@ -60,13 +60,14 @@ class StatDef(Strict):
 
 
 class ResourceDef(Strict):
-    """A tracked pool such as health, wounds or stress. ``max`` and ``start`` are expressions."""
+    """A tracked pool such as health, wounds or stress. ``max`` and ``start`` are expressions;
+    no ``max`` means the pool has no upper limit (credits, for example)."""
 
     id: Id
     name: str
     description: str = ""
     low: int = 0
-    max: str
+    max: str | None = None
     start: str
     source: Cite | None = None
 
