@@ -1,0 +1,1 @@
+data/tiers/Small-Tier.json: (file): ID 'Small-Tier' must be lowercase snake_case

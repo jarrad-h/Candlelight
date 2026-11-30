@@ -118,7 +118,9 @@ else:
             continue
         code, text = run([UV, "run", "python", "-m", module], timeout=timeout)
         p = [line for line in text.splitlines() if any(m in line for m in ERROR_MARKERS)]
-        step(label, code == 0 and not p, "\n".join(p[:30] or text.splitlines()[-20:]))
+        # A traceback's marker line says nothing on its own: show the end of the output too.
+        detail = p[:10] + ["--- last lines ---"] + text.splitlines()[-30:] if p else text.splitlines()[-20:]
+        step(label, code == 0 and not p, "\n".join(detail))
 
 # 5. Frontend stages
 if not exists(FRONTEND_DIR + "/package.json"):

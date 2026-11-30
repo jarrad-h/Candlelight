@@ -1,0 +1,159 @@
+{
+ "_comment": "Fake compile section 'core' for the Salvage Rules fixture book (wire format).",
+ "default": {
+  "stats": [
+   {
+    "id": "grit",
+    "name": "Grit",
+    "description": "Toughness and brute force.",
+    "generation": "2d10+20",
+    "zero_based": false,
+    "low": 0,
+    "high": 100,
+    "source": {
+     "book": "salvage_rules_book",
+     "page": 2
+    }
+   },
+   {
+    "id": "wits",
+    "name": "Wits",
+    "description": "Perception, reasoning and technical skill.",
+    "generation": "2d10+20",
+    "zero_based": false,
+    "low": 0,
+    "high": 100,
+    "source": {
+     "book": "salvage_rules_book",
+     "page": 2
+    }
+   },
+   {
+    "id": "reflex",
+    "name": "Reflex",
+    "description": "Speed, aim and balance.",
+    "generation": "2d10+20",
+    "zero_based": false,
+    "low": 0,
+    "high": 100,
+    "source": {
+     "book": "salvage_rules_book",
+     "page": 2
+    }
+   }
+  ],
+  "saves": [
+   {
+    "id": "nerve",
+    "name": "Nerve",
+    "description": "Resisting fear and shock.",
+    "generation": "2d10+10",
+    "zero_based": false,
+    "low": 0,
+    "high": 100,
+    "source": {
+     "book": "salvage_rules_book",
+     "page": 2
+    }
+   },
+   {
+    "id": "body",
+    "name": "Body",
+    "description": "Resisting toxins, cold and vacuum.",
+    "generation": "2d10+10",
+    "zero_based": false,
+    "low": 0,
+    "high": 100,
+    "source": {
+     "book": "salvage_rules_book",
+     "page": 2
+    }
+   }
+  ],
+  "resources": [
+   {
+    "id": "health",
+    "name": "Health",
+    "description": "",
+    "low": 0,
+    "max": "10 + floor(stats.grit / 10)",
+    "start": "10 + floor(stats.grit / 10)",
+    "source": {
+     "book": "salvage_rules_book",
+     "page": 3
+    }
+   },
+   {
+    "id": "strain",
+    "name": "Strain",
+    "description": "Accumulated fear and fatigue.",
+    "low": 0,
+    "max": "20",
+    "start": "2",
+    "source": {
+     "book": "salvage_rules_book",
+     "page": 3
+    }
+   }
+  ],
+  "resolutions": [
+   {
+    "id": "check",
+    "name": "Check",
+    "die": "d100",
+    "zero_based": true,
+    "method": "roll_under_or_equal",
+    "target": "input.target + input.bonus",
+    "critical": "doubles",
+    "auto_success": [],
+    "auto_failure": [
+     99
+    ],
+    "advantage_dice": 2,
+    "notes": "d100 reads 0-99 (00 = 0). Doubles that succeed are critical successes; doubles that fail are critical failures.",
+    "source": {
+     "book": "salvage_rules_book",
+     "page": 3
+    }
+   }
+  ],
+  "skills": [
+   {
+    "id": "scavenging",
+    "name": "Scavenging",
+    "bonus": 10,
+    "requires_any": [],
+    "description": "",
+    "source": {
+     "book": "salvage_rules_book",
+     "page": 5
+    }
+   },
+   {
+    "id": "rigging",
+    "name": "Rigging",
+    "bonus": 10,
+    "requires_any": [],
+    "description": "",
+    "source": {
+     "book": "salvage_rules_book",
+     "page": 5
+    }
+   },
+   {
+    "id": "demolitions",
+    "name": "Demolitions",
+    "bonus": 15,
+    "requires_any": [
+     "rigging"
+    ],
+    "description": "",
+    "source": {
+     "book": "salvage_rules_book",
+     "page": 5
+    }
+   }
+  ],
+  "crunch_default": "balanced"
+ }
+}

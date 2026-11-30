@@ -1,0 +1,10 @@
+{
+  "tier": "small",
+  "prompt": "test/agent.md",
+  "task_prompt": "test/nope.md",
+  "input_budget_tokens": 1000,
+  "output_budget_tokens": 500,
+  "estimate_output_tokens": 100,
+  "output_schema": "page_classification",
+  "batch": true
+}

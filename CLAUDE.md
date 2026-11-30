@@ -66,7 +66,7 @@ docs/           spec.md, decisions.md, devlog.md, scoping.md, art/, briefs/
 - Python: type hints everywhere, pydantic models for data and agent I/O, `async` for I/O paths, ruff for lint and format.
 - TypeScript: `strict` mode; Svelte 5 runes (`$state`, `$derived`, `$effect`), not legacy stores, for new components.
 - snake_case for Python files, functions and variables; PascalCase for classes and Svelte components; camelCase in TypeScript.
-- Data units: token budgets in tokens; costs in US dollars; d100 values 1–100; cadences in turns; timeouts in seconds.
+- Data units: token budgets in tokens; costs in US dollars; d100 values 0–99 (00 = 0); cadences in turns; timeouts in seconds.
 - Data IDs are lowercase snake_case strings and match the file name.
 - Prefer events (SSE, typed messages) over polling.
 

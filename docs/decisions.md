@@ -35,7 +35,7 @@ Rejected: one big model doing everything per turn (cost, latency, drift); many m
 ## 2026-11-29 — Tests and checks never call a live model; one client with a fake/recorded backend (H9, D8)
 Why: `tools/check.py` must be free, fast and deterministic, and cloud sessions have no API keys. Recorded responses also make saves replayable (S2).
 
-## 2026-11-29 — First system Mothership, first module *Another Bug Hunt*; theatre of mind; solo
+## 2026-11-29 — First system Mothership, first module *Another Bug Hunt*; theatre of mind; solo — module superseded by 2026-11-30 / first module Ypsilon 14
 Why: Mothership's core mechanics are small enough to enforce fully in the engine, so the hard parts are tone and dread, where the Narrator is strongest. Jarrad owns the PDFs. Its lo-fi look also hides compositing seams.
 Rejected: D&D 5e first (much larger rules surface; grid combat pressure).
 
@@ -64,6 +64,61 @@ Why: each phase already ends in something checkable; text loop and cost telemetr
 
 ## 2026-11-29 — Machines: Windows PC(s) plus Claude Code cloud sessions from the phone; repo at `C:\Dev\Candlelight`
 Why: same workflow as Terminal Velocity. Cloud sessions have no `library/` and no API keys, so they work against `data/scenarios/` and the fake backend.
+
+## 2026-11-30 — First module is *The Haunting of Ypsilon 14*, not *Another Bug Hunt*; modules drop in via manifests (success criterion 7, C14)
+Ypsilon 14 replaces Another Bug Hunt across Phase 1 (m3 ingestion, m6 assets, m7 playthrough). The MVP must not be scoped around one module: a module is added by writing a source manifest and running the Codex, with no module-specific code.
+Why: Ypsilon 14 is much smaller, which suits a solo MVP session and a cheaper first ingestion; a drop-in design keeps later modules free.
+Rejected: Ypsilon 14 for m3 testing with Another Bug Hunt kept as the m7 playthrough (two modules to ingest and tune in one phase).
+
+## 2026-11-30 — Mothership is ingested from a manifest of four books with roles (C14) — equipment rule superseded by 2026-11-30 / equipment from whichever book holds it
+`data/sources/mothership.json` lists `player_survival_guide.pdf` (`core_rules`: stats, saves, resolution, stress/panic, wounds, conditions, action map, creation), `data_table.pdf` (`tables`: main source for item, cost and equipment stats; the guide's equipment pages are not re-extracted; a rules table found in both books keeps the guide's version and the duplicate is flagged), `warden_operations_manual.pdf` (`gm_guide`: rules index only in m1, distilled into Narrator guidance when the Narrator is built in m2) and `mothership_character_sheet.pdf` (`creation_sheet`, listed but unused while the guide covers creation). The manifest holds file names and roles only, never book content.
+Why: one name to type; roles tell the Codex what each book is for, so the same pipeline takes any system or module.
+Rejected: PDF paths on the command line (easy to get wrong, nothing records which books built a schema).
+
+## 2026-11-30 — Ingestion is paid for once: step cache, estimate → approve → run, ingest cap (C15, C16)
+Each model step's result is cached under a fingerprint of page text, prompt file, output schema version and model; reruns only call the API for changed steps, and modules reuse the compiled system. Splitting, the blank/art-page filter and the rules index are local and free. Pages go as text, plus the page image only for tables, stat blocks or pages with too little readable text. Classify and extract use the Batch API with a cached shared prefix; compile is a normal call. `codex estimate` writes a plan; `codex run <plan> --approve` runs only that plan, refuses if anything changed, and stops at `ingest_cap_usd` (US$10 per run). A model change in `tiers/` counts as a change and re-runs at full price, shown in the estimate first.
+Why: Jarrad wants an initial build that informs the Codex and the Narrator and is never re-parsed through the API; no surprise spend.
+Rejected: keeping old results after a model change until a manual refresh (you couldn't tell which model built what); per-run ingestion with no cache (US$3–8 each time).
+
+## 2026-11-30 — Codex m1 choices: Mid compiles the schema into a declarative format; Codex agents only; recordings git-ignored (C5, C7, H2, D7)
+The system schema is filled by a Mid call into a small versioned declarative vocabulary (dice expressions, roll-under/over, advantage, criticals, table lookups) that the m2 engine runs; pydantic validates it. m1 defines only the Codex agents it uses; game agents arrive with the milestone that runs them. Recorded live responses go to git-ignored `library/recordings/` because they contain book text; test fixtures are hand-written. In m1, data reload is the `reload` debug command only (no file watcher). The schema review is a Markdown sheet in `library/compiled/<system>/review.md` with page references.
+Why: keeps Mothership's numbers in data (success criterion 6) and owned text out of the repo.
+Rejected: hand-coding Mothership mechanics with extraction only filling tables (breaks criterion 6).
+
+## 2026-11-30 — The compiler fills a flat, all-required "wire" shape, converted to the schema in code (C7)
+Anthropic structured outputs allow at most 24 optional and 16 union-typed properties per request; the system schema has far more. Agent output schemas therefore have every field required and no unions (empty string, page 0 or an empty list means "not set"; every step is one model whatever its `op`), and `codex/wire.py` converts them to `SystemSchema`, where pydantic and the validator catch malformed output and feed the repair call. A unit test keeps every output schema at zero optional and zero union properties.
+Why: found in code review before the first live run; the original schema would have returned 400 on every compile call.
+Rejected: compiling in several sections (more calls, cross-section references harder to validate); relaxing the schema to free-form JSON (loses the API's shape guarantee).
+
+## 2026-11-30 — Percentile dice read 0-99: 00 counts as zero (E2, data units)
+d100 values in data and the engine run 0-99, with 00 the lowest roll. Compiled rolls carry `zero_based`, so a system that reads 1-100 can still say so per roll without a format change.
+Why: matches how Mothership reads percentile dice; Jarrad's call.
+Rejected: 1-100 with 00 = 100 (the kickoff unit note; would invert Mothership's lowest roll).
+
+## 2026-11-30 — Compile the system schema in three sections (C7)
+The first live Mothership run failed at compile with API 400 "compiled grammar is too large": the whole-schema output was within the documented optional/union limits but over an undocumented grammar-size limit. Compile now runs as three calls with their own small output schemas: core (stats, saves, resources, resolutions, skills, crunch default), mechanics (mechanics, conditions) and creation (creation, action map). All three share one cached system prompt holding the records; each gets its task prompt and the earlier sections in the user content. Each section is cached on its own; validation errors are traced to the section that owns them, and only that section is repaired (later sections re-run if an earlier one changed).
+Why: keeps the API's shape guarantee while staying under the grammar limit; a failure in one section doesn't cost the others. Jarrad picked this option.
+Rejected: one call without structured outputs (more repair calls, no shape guarantee); steps as parsed text lines (larger rewrite, weaker typing).
+
+## 2026-11-30 — Reference (look-up) tables in the system schema; extraction skips worked examples (C3, C7)
+The schema gains `reference_tables`: named entries with key/value fields and optional effect steps, for tables you look things up in rather than roll on (cover and armour, radiation levels, services and prices). The extractor gets a `reference_table` record kind with `entries`, and is told not to extract records from worked examples of play or sample dialogue. Backward compatible: `schema_version` stays 1.
+Why: the first Mothership compile dropped cover, radiation and medical treatments as "no dice / no rows", and picked up prices from play examples. Jarrad approved both changes in one re-extraction (classify stays cached).
+Rejected: hand-entering those tables in a corrections file (doesn't help the next system or module).
+
+## 2026-11-30 — Invalid compiled steps become flagged GM notes; repairs no longer cascade (C5, C7)
+When the compiled schema has a rule step the validator rejects (an `adjust` with no amount, an unknown ID in a `when`), the step is replaced by a `note` step that keeps what it said, and a review flag is raised, instead of failing the schema or paying for a repair. Other errors still go to the repair call. Compile sections are now keyed on the records the compiler reads (item records excluded: code attaches them) and on the IDs of earlier sections rather than their full text, so repairing a value in an earlier section doesn't re-run later ones; results under the old keys are found and migrated. Resources may have no `max` (no upper limit, e.g. credits).
+Why: the third Mothership run cost US$1.72, mostly a core repair cascading into mechanics and creation, and ended on one bad step. Jarrad picked this (option 1) to avoid another paid run.
+Rejected: a paid repair of the mechanics section (US$0.60-0.90, with creation re-running).
+
+## 2026-11-30 — Equipment is extracted from whichever book holds it; compile ignores new data records (C3, C7, C15, C16)
+The rule "skip the core book's equipment pages when a `tables` book exists" is dropped: the Mothership Data Tables are the Warden's quick-reference sheets and hold no weapon, armour or gear lists, so no items were extracted at all. Compile sections are now keyed on the rule records only: items, tables and reference tables are attached by code, so pages that add only those don't re-run compile (older keys are migrated before new pages are extracted). If a plan expected compile to be fully cached and a run finds otherwise, the run stops before compile and asks for a new estimate.
+Why: found with the `codex-pages` summary on the first full Mothership compile; Jarrad approved extracting the 7 skipped guide pages and keeping compile cached.
+Rejected: keeping compile keyed on every record (a new table would re-run compile, about US$0.60-1.00).
+
+## 2026-11-30 — `codex run --keep-compile`: attach new tables and items without recompiling (C7, C16)
+A run can reuse the last schema's compiled rules (stats, saves, resolution, mechanics, conditions, skills, creation, action map) and attach the current tables, reference tables and items, with no compile calls. `review.md` lists the rule records the kept compile has not seen; a normal run compiles them.
+Why: the 7 newly extracted equipment pages added rule records, which would re-run all three compile sections (about US$0.60-1.00). The m1 done criterion was already met, and m2 will change compile inputs anyway (corrections file, Narrator guidance), so one paid compile in m2 covers both. Jarrad picked this (option B).
+Rejected: recompiling now (pays twice once m2 changes the inputs).
 
 <!-- Template:
 ## YYYY-MM-DD — <Decision in one line> (IDs)

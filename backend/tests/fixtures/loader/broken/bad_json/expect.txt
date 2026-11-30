@@ -1,0 +1,1 @@
+data/tiers/broken.json: (file): invalid JSON

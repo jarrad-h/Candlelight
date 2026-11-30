@@ -1,0 +1,1 @@
+a module manifest must name its system manifest

@@ -1,0 +1,11 @@
+{
+  "tier": "mid",
+  "prompt": "codex/schema_compiler.md",
+  "task_prompt": "codex/compile_mechanics.md",
+  "input_budget_tokens": 200000,
+  "output_budget_tokens": 64000,
+  "estimate_output_tokens": 32000,
+  "output_schema": "system_compile_mechanics",
+  "effort": "high",
+  "batch": false
+}

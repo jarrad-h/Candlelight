@@ -1,0 +1,8 @@
+{
+  "provider": "anthropic",
+  "model": "model-small-a",
+  "input_usd_per_mtok": 1.0,
+  "output_usd_per_mtok": 5.0,
+  "cache_read_usd_per_mtok": 0.1,
+  "cache_write_usd_per_mtok": 1.25
+}

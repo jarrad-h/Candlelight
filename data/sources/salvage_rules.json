@@ -1,0 +1,9 @@
+{
+  "name": "Salvage Rules (homebrew test system)",
+  "kind": "system",
+  "sources_dir": "library/sources/homebrew",
+  "books": [
+    {"id": "salvage_rules_book", "title": "Salvage Rules", "file": "salvage_rules_book.pdf", "role": "core_rules"},
+    {"id": "salvage_warden_notes", "title": "Salvage Warden Notes", "file": "salvage_warden_notes.pdf", "role": "gm_guide"}
+  ]
+}

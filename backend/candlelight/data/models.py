@@ -1,0 +1,152 @@
+"""Pydantic models for every tunable definition in ``data/`` (fields and defaults: data/README.md).
+
+Unknown fields are errors (``extra="forbid"``), which catches typos in hand-edited JSON.
+Cross-file references (agent -> tier, module -> system, ...) are checked by the loader.
+"""
+
+from __future__ import annotations
+
+from typing import Literal
+
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+from candlelight.data.system_schema import SystemSchema
+
+
+class Definition(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+    id: str | None = Field(None, description="Optional; must match the file name if present")
+
+
+class GameSettings(BaseModel):
+    """``data/game.json``. ``mods/game.json`` overrides only the fields it lists."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    spend_cap_usd: float = Field(5.00, gt=0)
+    spend_warn_usd: float = Field(3.50, gt=0)
+    ingest_cap_usd: float = Field(10.00, gt=0)
+    codex_blank_page_chars: int = Field(40, ge=0)
+    codex_image_below_chars: int = Field(400, ge=0)
+    codex_image_max_edge_px: int = Field(1568, ge=200)
+    codex_flag_below_confidence: float = Field(0.7, ge=0, le=1)
+    codex_rules_chunk_chars: int = Field(1200, ge=200)
+    codex_compile_repairs: int = Field(1, ge=0)
+    estimate_chars_per_token: float = Field(4.0, gt=0)
+    batch_poll_seconds: int = Field(30, ge=1)
+    batch_timeout_seconds: int = Field(86400, ge=60)
+    fake_responses_dir: str = "backend/tests/fixtures/fake_responses"
+
+    @model_validator(mode="after")
+    def _warn_below_cap(self) -> GameSettings:
+        if self.spend_warn_usd >= self.spend_cap_usd:
+            raise ValueError("spend_warn_usd must be below spend_cap_usd")
+        return self
+
+
+class Tier(Definition):
+    """``data/tiers/<id>.json`` (H1): the model behind a tier, and its prices for the cost log."""
+
+    provider: Literal["anthropic", "gemini"]
+    model: str = Field(min_length=1)
+    input_usd_per_mtok: float = Field(ge=0)
+    output_usd_per_mtok: float = Field(ge=0)
+    cache_read_usd_per_mtok: float = Field(ge=0)
+    cache_write_usd_per_mtok: float = Field(ge=0)
+    batch_discount: float = Field(0.5, gt=0, le=1, description="Price multiplier for Batch API calls")
+
+
+class Escalation(BaseModel):
+    """H7 (used from m2): retry at ``to_tier`` on low confidence or repeated schema failures."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+    to_tier: str | None = None
+    min_confidence: float = Field(0.0, ge=0, le=1)
+    max_schema_failures: int = Field(2, ge=1)
+
+
+class Agent(Definition):
+    """``data/agents/<id>.json`` (H2)."""
+
+    tier: str
+    prompt: str = Field(description="Path under prompts/")
+    input_budget_tokens: int = Field(gt=0)
+    output_budget_tokens: int = Field(gt=0, description="max_tokens sent with the call (thinking included)")
+    estimate_output_tokens: int = Field(gt=0, description="Typical output, used by cost estimates")
+    output_schema: str
+    task_prompt: str | None = Field(None, description="Prompt file sent first in the user content, after the "
+                                    "cached prefix (lets agents share one cached system prompt)")
+    effort: Literal["low", "medium", "high", "xhigh", "max"] | None = None
+    batch: bool = Field(False, description="Send through the Batch API (K5)")
+    escalation: Escalation = Field(default_factory=Escalation)
+
+
+class DialPreset(Definition):
+    """``data/dial_presets/<id>.json`` (E7; adjudication fields arrive in m2)."""
+
+    name: str
+    description: str = ""
+
+
+class Theme(Definition):
+    """``data/themes/<id>.json`` (V8; visual fields arrive in m5)."""
+
+    name: str
+    description: str = ""
+
+
+class StyleBible(Definition):
+    """``data/style_bibles/<id>.json`` (A2; fields arrive in m6)."""
+
+    name: str
+    description: str = ""
+
+
+class Scenario(Definition):
+    """``data/scenarios/<id>.json``: hand-written test content. The module graph arrives in m2/m3."""
+
+    name: str
+    description: str = ""
+    system: SystemSchema
+
+
+class Book(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    id: str = Field(pattern=r"^[a-z][a-z0-9_]*$")
+    title: str
+    file: str = Field(min_length=1, description="File name under the manifest's sources_dir")
+    role: Literal["core_rules", "tables", "gm_guide", "creation_sheet", "module"]
+    use: bool = Field(True, description="false = listed for the record but not ingested")
+
+
+class SourceManifest(Definition):
+    """``data/sources/<id>.json`` (C14): which books make up a system or module. File names only."""
+
+    name: str
+    kind: Literal["system", "module"]
+    system: str | None = Field(None, description="For modules: the system manifest ID")
+    sources_dir: str = "library/sources"
+    books: list[Book] = Field(min_length=1)
+
+    @model_validator(mode="after")
+    def _shape(self) -> SourceManifest:
+        ids = [b.id for b in self.books]
+        if len(ids) != len(set(ids)):
+            raise ValueError("books: duplicate book id")
+        if self.kind == "module" and not self.system:
+            raise ValueError("system: a module manifest must name its system manifest")
+        if self.kind == "system" and self.system:
+            raise ValueError("system: only module manifests name a system")
+        return self
+
+
+DEFINITION_TYPES: dict[str, type[Definition]] = {
+    "tiers": Tier,
+    "agents": Agent,
+    "dial_presets": DialPreset,
+    "themes": Theme,
+    "style_bibles": StyleBible,
+    "scenarios": Scenario,
+    "sources": SourceManifest,
+}

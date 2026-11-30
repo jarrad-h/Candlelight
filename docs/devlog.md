@@ -4,6 +4,88 @@ One entry per milestone: what was built (by requirement ID), deviations from the
 
 ---
 
+## Milestone 1: Codex v0 (2026-11-30, merged 2026-11-30)
+
+### Stopped at / Next step
+Stopped at: m1 merged to `main` (GREEN, 156 tests). Mothership compiled live and validated, with equipment items attached via `--keep-compile`; Jarrad reviewed stats, saves, resolution and panic and confirmed m1.
+Next step: m2 (engine + harness, text only), starting with the git-ignored corrections file (drop the `credits` stat; the `toxic_atmosphere` damage step), then a single paid recompile that also picks up the uncompiled equipment rules listed in `review.md`.
+Open questions carried forward:
+- Corrections file format and the first paid recompile (m2 start).
+- Rules and stats checking tool (after the MVP); ship and economy rules (after the MVP).
+- Gemini MCP server choice (m6); Google AI Pro credits for API-key usage (before m6).
+- *The Haunting of Ypsilon 14* structure vs solo session length (m3).
+
+### Built
+- **Data requirements, H1, H2, D7:** DataLoader for every type (`game.json`, `tiers/`, `agents/`, `dial_presets/`, `themes/`, `style_bibles/`, `scenarios/`, new `sources/`). Unknown fields, folders and references are errors listed with file and field; `mods/` replace by ID; `mods/game.json` merges fields; `DataStore.reload` keeps old data on failure. `python -m candlelight.data.validate` lights up check stage 2.
+- **C7, C5:** compiled system schema format v1 (`data/system_schema.py`): stats, saves, resources, resolutions, mechanics as flat steps, tables, conditions, skills, items, creation, action map, crunch default; dice and expression parser (`data/expr.py`); semantic validator (refs, dice, ranges, table coverage). Hand-written homebrew Salvage Rules in `data/scenarios/derelict_station.json`.
+- **H9, K1, K5, D8:** one model client (`llm/`): agent -> tier -> model from data; `fake` (default), `recorded` and `live` backends; live uses structured outputs, a cached system prefix and the Batch API when the agent says so; live responses recorded to `library/recordings/`; a cost-log row per call in `var/candlelight.db`.
+- **C1-C3, C8, C12, C14-C16:** `python -m candlelight.codex estimate|run|status|search`. Source manifests (`data/sources/mothership.json`, `salvage_rules.json`); local split and FTS5 rules index (all books, Warden's manual included, free); classify (Small, batch) and extract (Mid, batch) with a fingerprinted step cache; compile (Mid) with one repair call on validation failure; tables and items attached by code from extracted records; outputs and `review.md` in `library/compiled/<manifest>/`.
+- **D2:** `debug_commands` (`help`, `reload`, `tier`, `tiers`, `backend`, `cost`, `codex-status`) and a console (`python -m candlelight.debug`).
+- **Prompts:** `prompts/codex/page_classifier.md`, `record_extractor.md`, `schema_compiler.md` (system-agnostic).
+- **Tests:** 156 pytest tests (loader rules with 20 broken fixtures, mods, reload, schema validator, wire round trip and API schema limits, client and tier switching, fake backend, cost arithmetic, live backend batch handling against a stub client, record validation and diff, split, rules index, pipeline approval/staleness/cache/cap/failure/repair, debug commands). Smoke: full Codex run on a hand-written fixture book with the fake backend.
+
+### Deviations and why
+- C5's diff code is built and fixture-tested but has no second pass to compare until C4 (m3), as agreed.
+- Equipment pages in the Player's Survival Guide are not extracted when the manifest has a `tables` book, so they are not cross-checked against the Data Tables in m1 (I said they would be flagged). Rules tables found in both books keep the guide's version and items keep the Data Tables' version; the duplicate is flagged. A cheap cross-check can come with C4's diff in m3.
+- The compiler's structured output is a flat "wire" shape converted in code (`codex/wire.py`), because the API caps optional and union properties (decisions 2026-11-30).
+- Single commit for the build rather than one per slice: the loader, client and Codex import each other's models, and the hard rule is GREEN before every commit.
+- `pillow` added (pypdfium2 needs it to save page images); `fpdf2` is a dev-only dependency for rendering the fixture book.
+
+### Review (code-reviewer) fixes
+- Fix first: compile output that breaks the schema (bad IDs, page 0, `crunch_default` casing) now goes to the repair call instead of being lost and re-paid; schema build errors are caught.
+- Fix first: compile is skipped (and says why) when any classify or extract call failed; failed pages retry on the next run, finished pages stay cached.
+- Fix first: output schemas were over the structured-output limits (48 optional, 29 union properties on compile; limit 24 and 16) and would have 400'd; now zero and zero, with a test.
+- Fix first: batches are resumable. The batch ID is saved under `library/batches/` until results are collected, so a timeout or Ctrl-C resumes the paid batch instead of resubmitting; a timed-out batch is cancelled and its finished results kept and logged.
+- Later, done now: fingerprints hash the output schema as sent and the PDF for image pages, and ignore budgets/escalation/batching; compile fingerprint includes the schema version; non-plain item costs (`1.5kcr`) kept as text and flagged; skipped blank/art pages listed in the plan and review; `vars.<x>.<field>` checked against the step type; duplicate action-map intents flagged; absolute prompt paths rejected; a live call on a non-Anthropic tier is refused; batch error details readable; cost summary split by backend; repair instruction moved to `prompts/codex/schema_compiler_repair.md`.
+- Second review (changes since cafd6fc), fix first, all fixed: an invalid cached compile deadlocked (estimate said cached, run needed a repair) → estimates now validate the merged cached schema and plan the repair with its cost; the plan guard now checks each compile section (repair passes stay allowed, as the plan note says); `parse_cost` read ranges and alternatives (`2-5kcr`, `2 or 3kcr`) as one wrong number → now not a number, flagged. Later items done: downgrade notes kept when the schema stays invalid; downgrade repeats until stable and never drops an unmapped error; broken loader fixture for `task_prompt`.
+- Left for later (second review): `--keep-compile` baseline seeding when no valid compile ran last; a renamed or dropped table only shows as a downgraded step (add table IDs to the compile key); spend guard checks typical rather than maximum output for compile; newer schemas read by older code fail without a version hint (note for m2).
+- Left for later: batch chunking (one batch per step; fine under the 256 MB limit for these books), the spend guard uses typical output sizes so one batch can overshoot the cap a little, minor type-hint and connection-closing clean-ups.
+
+### What to look at (playtest)
+- See the checklist in the handover message; everything except the live ingest can be checked with the fake backend.
+
+### Known gaps and questions
+- The live backend has not been run against the API (no key in the cloud); first live run is the real test. Steps run cheapest first (classify, then extract, then compile) and each is cached, so a rejected request on the first run costs little and loses nothing.
+- Estimates before classification are upper bounds (every page assumed extracted with its image).
+- K3 budget enforcement and H7 escalation are data fields only until m4 / m2.
+
+### Key tuning values
+- Tiers: small `claude-haiku-5-5`, mid `claude-sonnet-5-5`, top `claude-opus-5-5` with list prices; batch discount 0.5.
+- `ingest_cap_usd` 10.00; blank page under 40 chars; image sent under 400 chars or for table/stat-block/equipment/creation pages; images 1568 px long edge; flag below confidence 0.7; one compile repair.
+- Agents: classifier small/batch/effort low/2048 max tokens; extractor mid/batch/effort medium/16000; compiler mid/effort high/64000.
+
+### Cost (from the cost log)
+- No live calls this milestone (fake backend only). Fake smoke run on the 7-page fixture: 9 calls, US$0.03 at list prices (no real spend).
+
+
+### 2026-11-30 — Playtest notes (Jarrad)
+- First live run on the Mothership manifest: estimate US$1.14 (upper bound), spent US$0.39 (cost log US$0.3935). Classify and extract succeeded and are cached.
+- Compile failed: API 400 "compiled grammar is too large" → bug against the m1 done criterion; not quick (the schema is within the documented optional/union limits but over an undocumented grammar-size limit). Jarrad picked option A: compile now runs in three sections (core, mechanics, creation), each with its own small output schema (3.4-4.5k chars, was 9k), sharing one cached system prompt; per-section cache and targeted repairs. New agent field `task_prompt`; agents `codex_compile_core|mechanics|creation` replace `codex_schema_compiler`. Classify and extract stay cached; the next run pays only for compile.
+- Estimate after the sectioned compile showed classify and extract uncached again → bug: the new `task_prompt` key was added to every agent's fingerprint. Fixed: optional keys join only when set; fingerprints verified identical to the live run's code (63ee2a5) on the fixture book; regression test on the key shape.
+- Live compile run: core succeeded (cached), mechanics stopped at max_tokens, creation not reached; spent US$0.61; 41 flags → tuning: `data/agents/codex_compile_mechanics.json` output_budget_tokens 32000 → 64000, estimate_output_tokens 8000 → 32000; `codex_compile_creation.json` output_budget_tokens 32000 → 64000, estimate_output_tokens 6000 → 16000 (thinking counts towards max_tokens). Core left at 32000 so its cached result stays valid.
+- Second compile run: all sections ran, one repair pass (core, which re-ran mechanics and creation), spent US$1.20; one error left: creation `roll_credits` dice `2d10x10` → bug: dice notation had no multiplier. Fixed: `NdMxK` (also `*`, `×`) applied before the modifier; backward compatible, so schema_version stays 1 and every cached section stays valid (keys verified identical to 007cd45). Each run's repair passes are now listed in `review.md`.
+- Jarrad asked where to give corrections for the 41 flags → he picked option A (corrections in chat; a git-ignored corrections file only if value corrections remain).
+- Flag review (41 flags; corrections given in chat, book text not copied here):
+  - Costs with `k`/`m` suffixes (`24kcr`, `100k credits`) flagged as not numbers → bug, fixed: `parse_cost` reads k = thousand, m = million; trailing words keep the text alongside.
+  - Ship class, megadamage, space travel, fuel, bankruptcy, shore leave tables → deferred past the MVP (spec review list).
+  - Reference tables with no dice (medical treatments, cover, radiation) dropped as "no rows/no dice" → schema format gap: only rollable tables exist. Proposal put to Jarrad.
+  - Records extracted from worked play examples (two treatments, a run-away example) → extraction prompt gap. Proposal put to Jarrad (bundle with the re-extraction).
+  - Low-confidence rules (wounds, range bands) look right per Jarrad; `starting_credits` cited on a page that doesn't mention it; skill-training page is a diagram → value corrections, after the re-extraction.
+  - Prices are guidelines the Narrator may vary with in-fiction justification → design note for m2 (spec review list).
+- Jarrad approved reference tables plus the skip-examples prompt rule in one re-extraction; the schema was VALID after the dice fix. Built: `reference_tables` in the schema, `reference_table` records with `entries`, assembly by code, review section; extractor prompt updated (also `dice` empty-string wording and the multiplier). Cache keys checked against b58fad8: only the extractor changed, so classify stays cached.
+- Third live run (reference tables): spent US$1.72; one core repair (resources without max) cascaded into mechanics and creation; ended NOT VALID on one empty `adjust` step in a condition; 25 tables, 24 reference tables, 0 items → Jarrad picked option 1 (free): invalid steps become flagged GM notes, resources may have no max, compile keys use compiler-visible records and earlier-section IDs (legacy keys migrated); keys verified identical to 9d0e228, so the next run is free.
+- No weapons, armour or gear came out as items (only Loadouts and Price tiers tables) → under investigation: new `codex-pages` debug command lists per page how it was classified, whether it was extracted (and why not), and the record kinds and IDs found.
+- Fourth run: schema VALID, US$0.00 (all cached). `codex-pages` showed the Data Tables hold no equipment lists and the guide's equipment pages (p.2, p.10-15) were skipped by the tables-book rule → bug in my assumption: rule removed; compile keyed on rule records only (items/tables/reference tables excluded, older keys migrated); a plan that expected cached compile stops before any unplanned compile call. Keys verified identical to 00e7885 for classify and extract.
+- Fifth run: the 7 equipment pages extracted (cached); the run stopped before compile as designed (the pages added rule records; the plan expected compile cached). Page summary now written before compile. Jarrad picked option B → `--keep-compile` attaches new tables and items without compile calls and lists the uncompiled rule records; the paid recompile moves to the start of m2.
+- Corrections file → m2 (Jarrad).
+- Sixth run (`--keep-compile`): schema VALID with items, US$0.00. Jarrad: "m1 is good" → merged to `main`.
+- Remaining record notes from Jarrad (no book text here): `credits` stat on p.17 has no ruling behind it (drop); `range_bands_extreme` parsed correctly; `toxic_atmosphere` damage step: Jarrad supplied the rule (damage per round, Body Save for half) → value correction, pending the corrections-file proposal.
+- `pages/*.json` single-line, hard to read → fixed: page and step caches now written indented (existing files rewrite on the next split; deleting `library/compiled/mothership/pages/` is free).
+- Control characters in `rules_index.sqlite` in Notepad++ → not a bug: it is a binary SQLite file; read it with `codex search`.
+- Rules look okay on a first look; deeper check later → design note: a rules and stats checking tool after the MVP, added to the spec's later list and review list.
+- Windows smoke failure (unclosed SQLite handles blocking temp-folder cleanup) → fixed in 63ee2a5; `check.py` now prints the traceback tail.
+---
+
 ## Project kickoff (2026-11-29)
 
 ### Stopped at / Next step
@@ -15,7 +97,7 @@ Next step: run SETUP.md on the Windows PC (Python 3.12, uv, Node 24 LTS, API key
 Open questions carried forward:
 - Gemini MCP server choice (decide at the start of m6).
 - Whether Google AI Pro Cloud credits cover Gemini API-key usage (check before m6).
-- *Another Bug Hunt* structure vs solo session length (m3).
+- *The Haunting of Ypsilon 14* structure vs solo session length (m3).
 
 <!-- Milestone entry template:
 

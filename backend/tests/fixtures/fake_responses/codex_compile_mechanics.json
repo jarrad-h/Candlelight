@@ -1,0 +1,140 @@
+{
+ "_comment": "Fake compile section 'mechanics' for the Salvage Rules fixture book (wire format).",
+ "default": {
+  "mechanics": [
+   {
+    "id": "strain_check",
+    "name": "Strain check",
+    "trigger": "After a frightening event or a critical failure.",
+    "inputs": [],
+    "steps": [
+     {
+      "op": "check",
+      "dice": "",
+      "zero_based": false,
+      "store_as": "hold",
+      "resolution": "check",
+      "target": "saves.nerve",
+      "advantage": "",
+      "table": "",
+      "roll": "",
+      "modifier": "",
+      "by": "",
+      "value": "",
+      "condition": "",
+      "text": "",
+      "when": ""
+     },
+     {
+      "op": "adjust",
+      "dice": "",
+      "zero_based": false,
+      "store_as": "",
+      "resolution": "",
+      "target": "resources.strain",
+      "advantage": "",
+      "table": "",
+      "roll": "",
+      "modifier": "",
+      "by": "1",
+      "value": "",
+      "condition": "",
+      "text": "",
+      "when": "not vars.hold.success"
+     },
+     {
+      "op": "table",
+      "dice": "",
+      "zero_based": false,
+      "store_as": "shaken",
+      "resolution": "",
+      "target": "",
+      "advantage": "",
+      "table": "shaken",
+      "roll": "",
+      "modifier": "resources.strain",
+      "by": "",
+      "value": "",
+      "condition": "",
+      "text": "",
+      "when": "not vars.hold.success"
+     }
+    ],
+    "source": {
+     "book": "salvage_rules_book",
+     "page": 4
+    }
+   },
+   {
+    "id": "take_damage",
+    "name": "Take damage",
+    "trigger": "When an attack or hazard deals damage.",
+    "inputs": [
+     "damage"
+    ],
+    "steps": [
+     {
+      "op": "adjust",
+      "dice": "",
+      "zero_based": false,
+      "store_as": "",
+      "resolution": "",
+      "target": "resources.health",
+      "advantage": "",
+      "table": "",
+      "roll": "",
+      "modifier": "",
+      "by": "0 - input.damage",
+      "value": "",
+      "condition": "",
+      "text": "",
+      "when": ""
+     },
+     {
+      "op": "apply_condition",
+      "dice": "",
+      "zero_based": false,
+      "store_as": "",
+      "resolution": "",
+      "target": "",
+      "advantage": "",
+      "table": "",
+      "roll": "",
+      "modifier": "",
+      "by": "",
+      "value": "",
+      "condition": "down",
+      "text": "",
+      "when": "resources.health <= 0"
+     }
+    ],
+    "source": {
+     "book": "salvage_rules_book",
+     "page": 4
+    }
+   }
+  ],
+  "conditions": [
+   {
+    "id": "rattled",
+    "name": "Rattled",
+    "effect": "Disadvantage on checks until the scene ends.",
+    "steps": [],
+    "source": {
+     "book": "salvage_rules_book",
+     "page": 4
+    }
+   },
+   {
+    "id": "down",
+    "name": "Down",
+    "effect": "Unconscious and dying; needs help within a few minutes.",
+    "steps": [],
+    "source": {
+     "book": "salvage_rules_book",
+     "page": 4
+    }
+   }
+  ]
+ }
+}

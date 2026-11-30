@@ -1,0 +1,224 @@
+{
+ "_comment": "Fake compile section 'creation' for the Salvage Rules fixture book (wire format).",
+ "default": {
+  "creation": [
+   {
+    "id": "roll_grit",
+    "name": "Roll Grit",
+    "kind": "roll",
+    "target": "stats.grit",
+    "dice": "2d10+20",
+    "value": "",
+    "table": "",
+    "options": [],
+    "choose": 1,
+    "text": "",
+    "source": {
+     "book": "salvage_rules_book",
+     "page": 2
+    }
+   },
+   {
+    "id": "roll_wits",
+    "name": "Roll Wits",
+    "kind": "roll",
+    "target": "stats.wits",
+    "dice": "2d10+20",
+    "value": "",
+    "table": "",
+    "options": [],
+    "choose": 1,
+    "text": "",
+    "source": {
+     "book": "salvage_rules_book",
+     "page": 2
+    }
+   },
+   {
+    "id": "roll_reflex",
+    "name": "Roll Reflex",
+    "kind": "roll",
+    "target": "stats.reflex",
+    "dice": "2d10+20",
+    "value": "",
+    "table": "",
+    "options": [],
+    "choose": 1,
+    "text": "",
+    "source": {
+     "book": "salvage_rules_book",
+     "page": 2
+    }
+   },
+   {
+    "id": "roll_nerve",
+    "name": "Roll Nerve",
+    "kind": "roll",
+    "target": "saves.nerve",
+    "dice": "2d10+10",
+    "value": "",
+    "table": "",
+    "options": [],
+    "choose": 1,
+    "text": "",
+    "source": {
+     "book": "salvage_rules_book",
+     "page": 2
+    }
+   },
+   {
+    "id": "roll_body",
+    "name": "Roll Body",
+    "kind": "roll",
+    "target": "saves.body",
+    "dice": "2d10+10",
+    "value": "",
+    "table": "",
+    "options": [],
+    "choose": 1,
+    "text": "",
+    "source": {
+     "book": "salvage_rules_book",
+     "page": 2
+    }
+   },
+   {
+    "id": "choose_role",
+    "name": "Choose a role",
+    "kind": "choice",
+    "target": "",
+    "dice": "",
+    "value": "",
+    "table": "",
+    "options": [
+     {
+      "id": "salvager",
+      "name": "Salvager",
+      "description": "Strips wrecks for parts.",
+      "effects": [
+       {
+        "op": "adjust",
+        "dice": "",
+        "zero_based": false,
+        "store_as": "",
+        "resolution": "",
+        "target": "stats.grit",
+        "advantage": "",
+        "table": "",
+        "roll": "",
+        "modifier": "",
+        "by": "5",
+        "value": "",
+        "condition": "",
+        "text": "",
+        "when": ""
+       }
+      ],
+      "grants_skills": [
+       "scavenging"
+      ]
+     },
+     {
+      "id": "rigger",
+      "name": "Rigger",
+      "description": "Keeps failing machines alive.",
+      "effects": [
+       {
+        "op": "adjust",
+        "dice": "",
+        "zero_based": false,
+        "store_as": "",
+        "resolution": "",
+        "target": "stats.wits",
+        "advantage": "",
+        "table": "",
+        "roll": "",
+        "modifier": "",
+        "by": "5",
+        "value": "",
+        "condition": "",
+        "text": "",
+        "when": ""
+       }
+      ],
+      "grants_skills": [
+       "rigging"
+      ]
+     }
+    ],
+    "choose": 1,
+    "text": "",
+    "source": {
+     "book": "salvage_rules_book",
+     "page": 2
+    }
+   },
+   {
+    "id": "derive_health",
+    "name": "Health",
+    "kind": "derived",
+    "target": "resources.health",
+    "dice": "",
+    "value": "10 + floor(stats.grit / 10)",
+    "table": "",
+    "options": [],
+    "choose": 1,
+    "text": "",
+    "source": {
+     "book": "salvage_rules_book",
+     "page": 3
+    }
+   }
+  ],
+  "action_map": [
+   {
+    "intent": "sneak",
+    "description": "Move unseen or unheard.",
+    "resolution": "check",
+    "target": "stats.reflex",
+    "mechanic": "",
+    "notes": "",
+    "source": {
+     "book": "",
+     "page": 0
+    }
+   },
+   {
+    "intent": "force",
+    "description": "Break, lift or pry something by force.",
+    "resolution": "check",
+    "target": "stats.grit",
+    "mechanic": "",
+    "notes": "",
+    "source": {
+     "book": "",
+     "page": 0
+    }
+   },
+   {
+    "intent": "repair",
+    "description": "Fix, hack or jury-rig a machine.",
+    "resolution": "check",
+    "target": "stats.wits",
+    "mechanic": "",
+    "notes": "",
+    "source": {
+     "book": "",
+     "page": 0
+    }
+   },
+   {
+    "intent": "keep_calm",
+    "description": "Hold steady in the face of horror.",
+    "resolution": "",
+    "target": "",
+    "mechanic": "strain_check",
+    "notes": "",
+    "source": {
+     "book": "",
+     "page": 0
+    }
+   }
+  ]
+ }
+}

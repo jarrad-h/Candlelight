@@ -8,7 +8,7 @@ Compiled book content (system schemas, rules indexes, module graphs, asset manif
 
 **Validation.** On start (and on debug reload, D7), every file is validated by its pydantic model: types, ranges, and every reference to another ID must exist. Unknown fields are errors, which catches typos. If anything is wrong the backend does not start and lists each error with its file and field (exit 1 headless). A failed debug reload keeps the old data. Each rule has a broken fixture in `backend/tests/fixtures/loader/broken/`.
 
-**Units.** Token budgets in tokens; costs in US dollars; d100 values 1–100 (00 = 100); cadences in turns; timeouts in seconds. Ranges are `[min, max]` (a single number means min = max). Colours are `"#rrggbb"`.
+**Units.** Token budgets in tokens; costs in US dollars; d100 values 0–99 (00 = 0; rolls that start at 0 are marked `zero_based`); cadences in turns; timeouts in seconds. Ranges are `[min, max]` (a single number means min = max). Colours are `"#rrggbb"`.
 
 **Adding a field.** Add it to the pydantic model, a fixture test, and the table below with its default, in the same commit. Cite the requirement ID in the Meaning column.
 
@@ -18,51 +18,105 @@ Fields marked **required** have no default. Tables are filled in by the mileston
 
 | Field | Meaning | Default |
 | --- | --- | --- |
-| `spend_cap_usd` | Per-session hard cap (K2) | `5.00` |
-| `spend_warn_usd` | Warning threshold (K2) | `3.50` |
-| | | |
+| `spend_cap_usd` | Per-session hard cap (K2, enforced from m2) | `5.00` |
+| `spend_warn_usd` | Warning threshold; must be below the cap (K2) | `3.50` |
+| `ingest_cap_usd` | Most one approved Codex run may spend; the run stops before a step that would pass it (C16) | `10.00` |
+| `codex_blank_page_chars` | Pages with fewer readable characters are skipped locally as blank or art-only, no API call (C15) | `40` |
+| `codex_image_below_chars` | Pages with fewer characters also send the page image (tables, stat blocks, equipment and creation pages always do) | `400` |
+| `codex_image_max_edge_px` | Long edge of rendered page images, in pixels (the API downscales above 1568) | `1568` |
+| `codex_flag_below_confidence` | Extracted records below this confidence are flagged for review (C5) | `0.7` |
+| `codex_rules_chunk_chars` | Approximate size of rules-index chunks, in characters (C8) | `1200` |
+| `codex_compile_repairs` | Extra compile calls allowed when the compiled schema fails validation (C7) | `1` |
+| `estimate_chars_per_token` | Characters per token for estimates and the fake backend's token counts | `4.0` |
+| `batch_poll_seconds` | How often a Batch API job is polled (K5) | `30` |
+| `batch_timeout_seconds` | A batch still running after this is cancelled | `86400` |
+| `fake_responses_dir` | Canned responses for the fake backend (D8), relative to the repo root | `backend/tests/fixtures/fake_responses` |
 
 ## `tiers/` — model tier mapping (H1)
+
+Tier IDs used by agents: `small`, `mid`, `top` (`image` arrives in m6). Prices are US$ per million tokens and only feed the cost log and estimates; changing a price never re-runs cached Codex steps, changing `model` does.
 
 | Field | Meaning | Default |
 | --- | --- | --- |
 | `provider` | `anthropic` or `gemini` | **required** |
 | `model` | Model ID sent to the provider | **required** |
-| | | |
+| `input_usd_per_mtok` | Uncached input price (K1) | **required** |
+| `output_usd_per_mtok` | Output price, thinking included (K1) | **required** |
+| `cache_read_usd_per_mtok` | Prompt-cache read price (K1) | **required** |
+| `cache_write_usd_per_mtok` | Prompt-cache write price, 5-minute TTL (K1) | **required** |
+| `batch_discount` | Multiplier on all prices for Batch API calls (K5) | `0.5` |
 
 ## `agents/` — agent definitions (H2)
 
 | Field | Meaning | Default |
 | --- | --- | --- |
 | `tier` | Tier ID from `tiers/` | **required** |
-| `prompt` | Path under `prompts/` | **required** |
-| `input_budget_tokens` | Hard input budget (K3) | **required** |
-| | | |
+| `prompt` | System prompt file under `prompts/` (the cached stable prefix, H10) | **required** |
+| `input_budget_tokens` | Hard input budget (K3, enforced from m4) | **required** |
+| `output_budget_tokens` | `max_tokens` sent with each call; thinking counts towards it | **required** |
+| `estimate_output_tokens` | Typical output size, used by cost estimates; not above `output_budget_tokens` | **required** |
+| `output_schema` | Structured-output schema ID registered in code (`page_classification`, `page_extraction`, `system_compile_core`, `system_compile_mechanics`, `system_compile_creation`) | **required** |
+| `task_prompt` | Prompt file under `prompts/` sent first in the user content, after the cached prefix, so several agents can share one cached system prompt (H10) | `null` |
+| `effort` | `low`, `medium`, `high`, `xhigh` or `max`; omitted = the model's default | `null` |
+| `batch` | Send through the Batch API (K5) | `false` |
+| `escalation.to_tier` | Tier to retry at on low confidence or repeated schema failures (H7, used from m2) | `null` |
+| `escalation.min_confidence` | Below this, escalate (H7) | `0.0` |
+| `escalation.max_schema_failures` | Schema failures before escalating (H7) | `2` |
+
+## `sources/` — source manifests (C14)
+
+Which owned books make up a system or module. File names and roles only, never book content. `codex estimate <id>` takes a manifest ID.
+
+| Field | Meaning | Default |
+| --- | --- | --- |
+| `name` | Display name | **required** |
+| `kind` | `system` or `module` (module compilation arrives in m3) | **required** |
+| `system` | For modules: the system manifest ID they compile against | `null` |
+| `sources_dir` | Folder holding the PDFs, relative to the repo root | `library/sources` |
+| `books[].id` | Book ID used in citations | **required** |
+| `books[].title` | Display title | **required** |
+| `books[].file` | PDF file name in `sources_dir` | **required** |
+| `books[].role` | `core_rules` (rules, stats, mechanics, creation), `tables` (a book of tables; equipment is extracted from whichever book holds it, and a table or item found in two books keeps one copy, flagged), `gm_guide` (rules index only in m1; Narrator guidance later), `creation_sheet`, `module` | **required** |
+| `books[].use` | `false` lists a book without ingesting it | `true` |
 
 ## `dial_presets/` — crunch dial settings (E7)
 
 | Field | Meaning | Default |
 | --- | --- | --- |
 | `name` | Display name | **required** |
-| | | |
+| `description` | What the setting does (adjudication fields arrive in m2) | `""` |
 
 ## `themes/` — UI theme skins (V8)
 
 | Field | Meaning | Default |
 | --- | --- | --- |
 | `name` | Display name | **required** |
-| | | |
+| `description` | Notes (visual fields arrive in m5) | `""` |
 
 ## `style_bibles/` — image style guides (A2)
 
 | Field | Meaning | Default |
 | --- | --- | --- |
 | `name` | Display name | **required** |
-| | | |
+| `description` | Notes (fields arrive in m6) | `""` |
 
-## `scenarios/` — hand-written test content in module-graph format
+## `scenarios/` — hand-written test content
 
 | Field | Meaning | Default |
 | --- | --- | --- |
 | `name` | Display name | **required** |
-| | | |
+| `description` | Notes | `""` |
+| `system` | A full system schema in the compiled format (C7, below), validated on load | **required** |
+
+The module graph fields arrive with m2/m3.
+
+## Compiled system schema format (C7)
+
+Written by the Codex to `library/compiled/<system>/system_schema.json`, and hand-written in `data/scenarios/`. Defined in `backend/candlelight/data/system_schema.py` (field-level docs there); `schema_version` is `1`, and a mismatch asks for a re-compile.
+
+- **Dice:** `NdM`, `NdM+K`, `NdM-K`, and a multiplier `NdMxK` (also `*` or `×`) applied before the modifier, e.g. `2d10x10` (`d100` = `1d100`). Faces run 1..M; `zero_based: true` reads 0..M-1 (e.g. percentile dice read 00-99).
+- **Expressions:** numbers, `+ - * /`, comparisons, `and or not`, parentheses, `min max floor ceil abs`. Names: `stats.<id>`, `saves.<id>`, `resources.<id>`, `skills.<id>`, `conditions.<id>`, `input.<name>`, `vars.<store_as>.roll|success|critical`.
+- **Resources:** `max` may be omitted (no upper limit).
+- **Invalid steps:** a compiled step the validator rejects is kept as a `note` step (the GM rules it) and flagged in `review.md`.
+- **Reference tables:** look-up tables (cover, radiation levels, services) with named entries, each holding key/value `fields` and optional `effects` steps. Built by code from extracted `reference_table` records; rollable tables stay in `tables`.
+- **Steps** (flat lists, optional `when`): `roll`, `check`, `table`, `adjust`, `set`, `apply_condition`, `remove_condition`, `note`. Richer rules add step ops or optional fields and bump `schema_version`.

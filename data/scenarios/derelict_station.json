@@ -1,0 +1,496 @@
+{
+  "name": "Derelict Station (homebrew test)",
+  "description": "Hand-written test content for cloud sessions and tests. The system below is an original d100 ruleset, not copied from any book. The module graph (4-6 nodes, 2 NPCs, one clue chain) arrives in m2.",
+  "system": {
+    "schema_version": 1,
+    "id": "salvage_rules",
+    "name": "Salvage Rules (homebrew)",
+    "sources": [
+      {
+        "id": "homebrew",
+        "title": "Candlelight homebrew test rules",
+        "role": "homebrew"
+      }
+    ],
+    "stats": [
+      {
+        "id": "grit",
+        "name": "Grit",
+        "description": "Toughness and brute force.",
+        "generation": "2d10+20",
+        "low": 0,
+        "high": 100,
+        "source": {
+          "book": "homebrew",
+          "page": 1
+        }
+      },
+      {
+        "id": "wits",
+        "name": "Wits",
+        "description": "Perception, reasoning and technical skill.",
+        "generation": "2d10+20",
+        "low": 0,
+        "high": 100,
+        "source": {
+          "book": "homebrew",
+          "page": 1
+        }
+      },
+      {
+        "id": "reflex",
+        "name": "Reflex",
+        "description": "Speed, aim and balance.",
+        "generation": "2d10+20",
+        "low": 0,
+        "high": 100,
+        "source": {
+          "book": "homebrew",
+          "page": 1
+        }
+      }
+    ],
+    "saves": [
+      {
+        "id": "nerve",
+        "name": "Nerve",
+        "description": "Resisting fear and shock.",
+        "generation": "2d10+10",
+        "low": 0,
+        "high": 100,
+        "source": {
+          "book": "homebrew",
+          "page": 1
+        }
+      },
+      {
+        "id": "body",
+        "name": "Body",
+        "description": "Resisting toxins, cold and vacuum.",
+        "generation": "2d10+10",
+        "low": 0,
+        "high": 100,
+        "source": {
+          "book": "homebrew",
+          "page": 1
+        }
+      }
+    ],
+    "resources": [
+      {
+        "id": "health",
+        "name": "Health",
+        "low": 0,
+        "max": "10 + floor(stats.grit / 10)",
+        "start": "10 + floor(stats.grit / 10)",
+        "source": {
+          "book": "homebrew",
+          "page": 2
+        }
+      },
+      {
+        "id": "strain",
+        "name": "Strain",
+        "description": "Accumulated fear and fatigue.",
+        "low": 0,
+        "max": "20",
+        "start": "2",
+        "source": {
+          "book": "homebrew",
+          "page": 2
+        }
+      }
+    ],
+    "resolutions": [
+      {
+        "id": "check",
+        "name": "Check",
+        "die": "d100",
+        "zero_based": true,
+        "method": "roll_under_or_equal",
+        "target": "input.target + input.bonus",
+        "critical": "doubles",
+        "auto_failure": [
+          99
+        ],
+        "advantage_dice": 2,
+        "notes": "d100 reads 0-99 (00 = 0). Doubles that succeed are critical successes; doubles that fail are critical failures.",
+        "source": {
+          "book": "homebrew",
+          "page": 2
+        }
+      }
+    ],
+    "mechanics": [
+      {
+        "id": "strain_check",
+        "name": "Strain check",
+        "trigger": "After a frightening event or a critical failure.",
+        "steps": [
+          {
+            "op": "check",
+            "resolution": "check",
+            "target": "saves.nerve",
+            "store_as": "hold"
+          },
+          {
+            "op": "adjust",
+            "target": "resources.strain",
+            "by": "1",
+            "when": "not vars.hold.success"
+          },
+          {
+            "op": "table",
+            "table": "shaken",
+            "modifier": "resources.strain",
+            "store_as": "shaken",
+            "when": "not vars.hold.success"
+          }
+        ],
+        "source": {
+          "book": "homebrew",
+          "page": 3
+        }
+      },
+      {
+        "id": "take_damage",
+        "name": "Take damage",
+        "trigger": "When an attack or hazard deals damage.",
+        "inputs": [
+          "damage"
+        ],
+        "steps": [
+          {
+            "op": "adjust",
+            "target": "resources.health",
+            "by": "0 - input.damage"
+          },
+          {
+            "op": "apply_condition",
+            "condition": "down",
+            "when": "resources.health <= 0"
+          }
+        ],
+        "source": {
+          "book": "homebrew",
+          "page": 3
+        }
+      }
+    ],
+    "tables": [
+      {
+        "id": "shaken",
+        "name": "Shaken",
+        "dice": "1d10",
+        "rows": [
+          {
+            "low": 1,
+            "high": 4,
+            "result": "A shiver passes; no lasting effect."
+          },
+          {
+            "low": 5,
+            "high": 7,
+            "result": "Rattled until the scene ends.",
+            "effects": [
+              {
+                "op": "apply_condition",
+                "condition": "rattled"
+              }
+            ]
+          },
+          {
+            "low": 8,
+            "high": 9,
+            "result": "Frozen for a moment; lose your next action."
+          },
+          {
+            "low": 10,
+            "high": 10,
+            "result": "Bolt for the nearest exit.",
+            "effects": [
+              {
+                "op": "apply_condition",
+                "condition": "rattled"
+              }
+            ]
+          }
+        ],
+        "source": {
+          "book": "homebrew",
+          "page": 3
+        }
+      }
+    ],
+    "conditions": [
+      {
+        "id": "rattled",
+        "name": "Rattled",
+        "effect": "Disadvantage on checks until the scene ends.",
+        "source": {
+          "book": "homebrew",
+          "page": 3
+        }
+      },
+      {
+        "id": "down",
+        "name": "Down",
+        "effect": "Unconscious and dying; needs help within a few minutes.",
+        "source": {
+          "book": "homebrew",
+          "page": 3
+        }
+      }
+    ],
+    "skills": [
+      {
+        "id": "scavenging",
+        "name": "Scavenging",
+        "bonus": 10,
+        "source": {
+          "book": "homebrew",
+          "page": 4
+        }
+      },
+      {
+        "id": "rigging",
+        "name": "Rigging",
+        "bonus": 10,
+        "source": {
+          "book": "homebrew",
+          "page": 4
+        }
+      },
+      {
+        "id": "demolitions",
+        "name": "Demolitions",
+        "bonus": 15,
+        "requires_any": [
+          "rigging"
+        ],
+        "source": {
+          "book": "homebrew",
+          "page": 4
+        }
+      }
+    ],
+    "items": [
+      {
+        "id": "cutting_torch",
+        "name": "Cutting torch",
+        "category": "tool",
+        "cost": 40,
+        "fields": [
+          {
+            "key": "damage",
+            "value": "1d10"
+          },
+          {
+            "key": "uses",
+            "value": "6"
+          }
+        ],
+        "source": {
+          "book": "homebrew",
+          "page": 4
+        }
+      },
+      {
+        "id": "hand_lamp",
+        "name": "Hand lamp",
+        "category": "tool",
+        "cost": 5,
+        "source": {
+          "book": "homebrew",
+          "page": 4
+        }
+      }
+    ],
+    "creation": [
+      {
+        "id": "roll_grit",
+        "name": "Roll Grit",
+        "kind": "roll",
+        "target": "stats.grit",
+        "dice": "2d10+20",
+        "source": {
+          "book": "homebrew",
+          "page": 1
+        }
+      },
+      {
+        "id": "roll_wits",
+        "name": "Roll Wits",
+        "kind": "roll",
+        "target": "stats.wits",
+        "dice": "2d10+20",
+        "source": {
+          "book": "homebrew",
+          "page": 1
+        }
+      },
+      {
+        "id": "roll_reflex",
+        "name": "Roll Reflex",
+        "kind": "roll",
+        "target": "stats.reflex",
+        "dice": "2d10+20",
+        "source": {
+          "book": "homebrew",
+          "page": 1
+        }
+      },
+      {
+        "id": "roll_nerve",
+        "name": "Roll Nerve",
+        "kind": "roll",
+        "target": "saves.nerve",
+        "dice": "2d10+10",
+        "source": {
+          "book": "homebrew",
+          "page": 1
+        }
+      },
+      {
+        "id": "roll_body",
+        "name": "Roll Body",
+        "kind": "roll",
+        "target": "saves.body",
+        "dice": "2d10+10",
+        "source": {
+          "book": "homebrew",
+          "page": 1
+        }
+      },
+      {
+        "id": "choose_role",
+        "name": "Choose a role",
+        "kind": "choice",
+        "options": [
+          {
+            "id": "salvager",
+            "name": "Salvager",
+            "description": "Strips wrecks for parts.",
+            "effects": [
+              {
+                "op": "adjust",
+                "target": "stats.grit",
+                "by": "5"
+              }
+            ],
+            "grants_skills": [
+              "scavenging"
+            ]
+          },
+          {
+            "id": "rigger",
+            "name": "Rigger",
+            "description": "Keeps failing machines alive.",
+            "effects": [
+              {
+                "op": "adjust",
+                "target": "stats.wits",
+                "by": "5"
+              }
+            ],
+            "grants_skills": [
+              "rigging"
+            ]
+          }
+        ],
+        "source": {
+          "book": "homebrew",
+          "page": 1
+        }
+      },
+      {
+        "id": "derive_health",
+        "name": "Health",
+        "kind": "derived",
+        "target": "resources.health",
+        "value": "10 + floor(stats.grit / 10)",
+        "source": {
+          "book": "homebrew",
+          "page": 2
+        }
+      }
+    ],
+    "action_map": [
+      {
+        "intent": "sneak",
+        "description": "Move unseen or unheard.",
+        "resolution": "check",
+        "target": "stats.reflex"
+      },
+      {
+        "intent": "force",
+        "description": "Break, lift or pry something by force.",
+        "resolution": "check",
+        "target": "stats.grit"
+      },
+      {
+        "intent": "repair",
+        "description": "Fix, hack or jury-rig a machine.",
+        "resolution": "check",
+        "target": "stats.wits"
+      },
+      {
+        "intent": "keep_calm",
+        "description": "Hold steady in the face of horror.",
+        "mechanic": "strain_check"
+      }
+    ],
+    "crunch_default": "balanced",
+    "reference_tables": [
+      {
+        "id": "cover",
+        "name": "Cover",
+        "entries": [
+          {
+            "id": "crates",
+            "name": "Crates",
+            "fields": [
+              {
+                "key": "armor_points",
+                "value": "5"
+              }
+            ]
+          },
+          {
+            "id": "bulkheads",
+            "name": "Bulkheads",
+            "fields": [
+              {
+                "key": "armor_points",
+                "value": "15"
+              }
+            ]
+          },
+          {
+            "id": "vacuum_exposure",
+            "name": "Exposed to vacuum",
+            "description": "No cover at all; the void itself is the hazard.",
+            "effects": [
+              {
+                "op": "check",
+                "resolution": "check",
+                "target": "saves.body",
+                "store_as": "breath"
+              },
+              {
+                "op": "adjust",
+                "target": "resources.health",
+                "by": "0 - 2",
+                "when": "not vars.breath.success"
+              }
+            ]
+          }
+        ],
+        "source": {
+          "book": "homebrew",
+          "page": 4
+        }
+      }
+    ]
+  }
+}

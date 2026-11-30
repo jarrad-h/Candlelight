@@ -4,7 +4,7 @@ The art bible: what things should look like, the one scale rule, and how art get
 
 ## Style
 <!-- Mood and references in a few lines. What it is, and what it is not. -->
-Not chosen yet: A1 renders one *Another Bug Hunt* test scene in three or four styles (candidates: lo-fi grainy photo, illustrated, terminal/blueprint) and Jarrad picks one. The pick becomes `data/style_bibles/<id>.json` (A2).
+Not chosen yet: A1 renders one *The Haunting of Ypsilon 14* test scene in three or four styles (candidates: lo-fi grainy photo, illustrated, terminal/blueprint) and Jarrad picks one. The pick becomes `data/style_bibles/<id>.json` (A2).
 - Look:
 - Palette: <hex values per faction/material/UI>
 - Light: <direction, flat or lit, light maps?>

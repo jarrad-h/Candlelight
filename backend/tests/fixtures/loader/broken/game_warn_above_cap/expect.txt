@@ -1,0 +1,1 @@
+spend_warn_usd must be below spend_cap_usd

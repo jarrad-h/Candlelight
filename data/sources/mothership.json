@@ -1,0 +1,11 @@
+{
+  "name": "Mothership",
+  "kind": "system",
+  "sources_dir": "library/sources",
+  "books": [
+    {"id": "player_survival_guide", "title": "Player's Survival Guide", "file": "player_survival_guide.pdf", "role": "core_rules"},
+    {"id": "data_table", "title": "Data Tables", "file": "data_table.pdf", "role": "tables"},
+    {"id": "warden_operations_manual", "title": "Warden's Operations Manual", "file": "warden_operations_manual.pdf", "role": "gm_guide"},
+    {"id": "mothership_character_sheet", "title": "Character Sheet", "file": "mothership_character_sheet.pdf", "role": "creation_sheet", "use": false}
+  ]
+}

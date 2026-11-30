@@ -1,0 +1,12 @@
+{
+  "name": "M",
+  "kind": "module",
+  "books": [
+    {
+      "id": "m",
+      "title": "M",
+      "file": "m.pdf",
+      "role": "module"
+    }
+  ]
+}

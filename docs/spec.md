@@ -6,16 +6,17 @@ Background and reasoning: [docs/scoping.md](scoping.md). Settled calls and why: 
 
 ## Purpose and success criteria
 
-Phase 1 proves that an LLM-run table can play a published module well and cheaply: Jarrad plays Mothership's *Another Bug Hunt* solo in the browser, from character creation to an ending, without reading the module first. Prototype-quality UI is fine; the engine, harness, data shapes and cost telemetry are keep-quality, because later systems and modules build on them.
+Phase 1 proves that an LLM-run table can play a published module well and cheaply: Jarrad plays Mothership's *The Haunting of Ypsilon 14* solo in the browser, from character creation to an ending, without reading the module first. Prototype-quality UI is fine; the engine, harness, data shapes and cost telemetry are keep-quality, because later systems and modules build on them.
 
 This phase is done when:
 
-1. Jarrad plays *Another Bug Hunt* from character creation to an ending in the browser, solo, without having read the module, and the session feels like a real GM ran it (tone, fair rulings, no spoiled secrets).
+1. Jarrad plays *The Haunting of Ypsilon 14* from character creation to an ending in the browser, solo, without having read the module, and the session feels like a real GM ran it (tone, fair rulings, no spoiled secrets).
 2. On the critical path a turn makes at most one Small call plus one Mid (or Top) call, shown by the cost log; a 3-hour session stays under the spend cap.
 3. Changing a tunable in `data/` (tier mapping, agent budget, dial preset, spend cap, theme) changes behaviour on the next run with no code change.
 4. No `gm_only` content or `unknown` map node reaches the player-facing API, enforced by tests.
 5. Any reported bug can be replayed from a named save: same seed, same recorded model responses, same result.
 6. Mothership's numbers and tables come from the compiled system schema, not from engine code.
+7. Modules drop in: a new module is added by writing its source manifest and running the Codex; no code names or special-cases a module (C14).
 
 ## Scope
 
@@ -24,11 +25,11 @@ One system, one module, one player, text-first; visuals only after the text loop
 | Area | In this phase | Out (later) |
 | --- | --- | --- |
 | System | Mothership core rules (owned PDFs) | D&D 5e and other systems via the same schema |
-| Module | *Another Bug Hunt*; one hand-written homebrew test scenario | Other modules; multi-module campaigns |
+| Module | *The Haunting of Ypsilon 14*; one hand-written homebrew test scenario; any module droppable in via a source manifest | *Another Bug Hunt* and other modules played end to end; multi-module campaigns |
 | Players | Solo | Multiplayer |
 | Combat | Theatre of mind, engine-resolved rolls | Tactical / grid mode |
 | Characters | Guided creation following the compiled creation procedure | Importing existing sheets |
-| Ingestion | Codex pipeline with double extraction and spoiler-safe review | Fully unattended ingestion of arbitrary books |
+| Ingestion | Codex pipeline with double extraction and spoiler-safe review | Fully unattended ingestion of arbitrary books; a rules and stats checking tool for verifying a newly compiled system or module against its books (requested 2026-11-30) |
 | Narration | Narrator (Mid, Top step-up), small-model agents, ledger, precedents | Voice/TTS |
 | Presentation | Plain chat UI (m2), then visual-novel stage, journal, SVG map (m5) | Animations beyond the dice moment; mobile layout |
 | Art | Pre-generated library and composited scenes (m6) | Live generation as the normal path |
@@ -54,6 +55,9 @@ Groups: C = Codex (ingestion), E = Engine, H = Harness, N = Narrator, V = Presen
 - C11: Draft an asset plan (Small): a backdrop per location, an expression set per named NPC, recurring props.
 - C12: Write compiled outputs to `library/compiled/` with a schema version; never commit them.
 - C13: Re-verify an entity's record against its source page (Small) the first time it matters in play (combat starts, a key item is used).
+- C14: Each system and module is described by a source manifest in `data/sources/` listing its books by file name and role (`core_rules`, `tables`, `gm_guide`, `creation_sheet`, `module`); `codex` takes a manifest ID. Modules compile against an already-compiled system and never re-run it.
+- C15: Every model step (classify, extract, compile) caches its result in `library/compiled/` under a fingerprint of page text, prompt file, output schema version and model; a run calls the API only for steps whose fingerprint changed. Splitting, local page filtering (blank or art-only pages) and the rules index cost no API calls.
+- C16: `codex estimate <manifest>` writes a plan (per book and step: pages to run, pages cached, tokens, US$); `codex run <plan> --approve` runs only that plan, refuses if anything changed since the estimate, and stops when the run's spend reaches `ingest_cap_usd`. Nothing calls a live model without an approved plan.
 
 **Engine (E)**
 
@@ -106,7 +110,7 @@ Groups: C = Codex (ingestion), E = Engine, H = Harness, N = Narrator, V = Presen
 
 **Assets (A)**
 
-- A1: Style exploration: render one *Another Bug Hunt* test scene in three or four styles; Jarrad picks one.
+- A1: Style exploration: render one test scene from *The Haunting of Ypsilon 14* in three or four styles; Jarrad picks one.
 - A2: Style bible in data, used by every image prompt.
 - A3: Pre-generate the asset plan through Gemini in a background queue (Nano Banana 2 by default; Nano Banana Pro for hero portraits and key backdrops).
 - A4: Each character keeps a reference portrait passed into later generations for consistency.
@@ -143,13 +147,13 @@ Groups: C = Codex (ingestion), E = Engine, H = Harness, N = Narrator, V = Presen
 
 ## Data requirements
 
-- Tunable definitions are JSON files named after their ID, in `data/<type>/`. Types: `game.json` (global settings), `tiers/`, `agents/`, `dial_presets/`, `themes/`, `style_bibles/`, `scenarios/` (hand-written test content, no published text). Prompt templates live in `prompts/`, referenced by agent definitions.
+- Tunable definitions are JSON files named after their ID, in `data/<type>/`. Types: `game.json` (global settings), `sources/` (source manifests: book file names and roles, never book content), `tiers/`, `agents/`, `dial_presets/`, `themes/`, `style_bibles/`, `scenarios/` (hand-written test content, no published text). Prompt templates live in `prompts/`, referenced by agent definitions.
 - Compiled book content (system schemas, rules indexes, module graphs, asset manifests) and source PDFs live in `library/`, which is git-ignored: the books are Jarrad's own and are never committed. Cloud sessions without `library/` use `data/scenarios/` and test fixtures.
 - References between definitions use string IDs and are validated on load; a bad reference names the file and field.
 - Unknown fields are errors. Invalid data stops the backend with a list of errors (exit 1 headless).
 - Files in `mods/` with the same ID replace `data/` ones completely; `mods/game.json` overrides only the fields it lists.
 - Compiled outputs carry a `schema_version`; a version mismatch is an error asking for a re-compile.
-- Units: token budgets in tokens; costs in US dollars; d100 values 1–100 (00 = 100); cadences in turns; timeouts in seconds. Field tables and defaults live in `data/README.md`.
+- Units: token budgets in tokens; costs in US dollars; d100 values 0–99 (00 = 0; compiled rolls that start at 0 are marked `zero_based`); cadences in turns; timeouts in seconds. Field tables and defaults live in `data/README.md`.
 
 ## Technical architecture
 
@@ -181,12 +185,12 @@ Browser (frontend, Svelte) ◄─SSE/HTTP─► API (FastAPI) ──► Harness:
 
 | Content | Count | Items |
 | --- | --- | --- |
-| System | 1 | Mothership core rules (compiled from owned PDFs) |
-| Module | 1 | *Another Bug Hunt* (compiled from owned PDF) |
+| System | 1 | Mothership, from a source manifest of owned PDFs: Player's Survival Guide (`core_rules`), Data Tables (`tables`: the Warden's quick-reference tables; equipment comes from the Player's Survival Guide), Warden's Operations Manual (`gm_guide`: rules index in m1, Narrator guidance later), character sheet (`creation_sheet`, listed but unused while the guide covers creation) |
+| Module | 1 | *The Haunting of Ypsilon 14* (compiled from owned PDF) |
 | Test scenario | 1 | Homebrew: a short derelict-station scenario, 4–6 nodes, 2 NPCs, one clue chain, one ending; hand-written in `data/scenarios/` so cloud sessions and tests have content |
 | Dial presets | 3 | `crunchy`, `balanced`, `story` |
 | Themes | 1 | `mothership_crt` |
-| Agents | 10 | Narrator, Intent Parser, Rules Clerk, Lorekeeper, Scribe, Scene Composer, Art Director, Recapper, Continuity Auditor, Creation Guide |
+| Agents | 10 (+ Codex agents) | Narrator, Intent Parser, Rules Clerk, Lorekeeper, Scribe, Scene Composer, Art Director, Recapper, Continuity Auditor, Creation Guide |
 
 Placeholder art: none until m5; m5 uses flat themed placeholders (blueprint outlines) until the m6 asset pipeline.
 
@@ -194,13 +198,13 @@ Placeholder art: none until m5; m5 uses flat themed placeholders (blueprint outl
 
 Each ends in something Jarrad can run and check. The data loader and model client come first so nothing after them is hard-coded or calls a model directly.
 
-1. **Codex v0:** data loader (all types above, validation, mod override, hot reload), tier mapping and agent definitions, model client with live and fake backends, minimal cost log, then ingestion of the Mothership core rules into a system schema and rules index. Debug: D2, D7, D8. Done when `codex ingest` on the core rules produces a schema and rules index that pass validation, Jarrad's hand review finds stats, saves, resolution and panic correct, and changing a tier mapping in data changes which model is called (C1–C3, C5, C7, C8, C12, H1, H2, H9, K1, K5).
+1. ✅ (merged 2026-11-30) **Codex v0:** data loader (all types above, validation, mod override, hot reload), tier mapping and agent definitions, model client with live and fake backends, minimal cost log, then ingestion of the Mothership source manifest into a system schema and rules index, with estimate → approve → run and a step cache. Debug: D2, D7, D8. Done when an approved `codex run` on the Mothership manifest produces a schema and rules index that pass validation, Jarrad's hand review finds stats, saves, resolution and panic correct, and changing a tier mapping in data changes which model is called (C1–C3, C5, C7, C8, C12, C14–C16, H1, H2, H9, K1, K5). In m1, C5 validates every record and the diff code is built and fixture-tested; the second pass that feeds it arrives with C4 in m3.
 2. **Engine + harness, text only:** dice, rules, state, beats, ledger, secrets filter; the turn pipeline with Intent Parser, Rules Clerk, packet builder, Narrator, Scribe; character creation; named saves; spend cap; plain chat UI. Debug: D1, D3–D6. Done when Jarrad creates a character and plays the homebrew scenario to its ending in the browser, a fake-model smoke run completes a scripted 10-turn session, and the secrets test passes (E1–E9, H3–H8, H10, N1–N5, N9, V1, V2, S1–S3, K2).
-3. **Module ingestion:** module graph for *Another Bug Hunt* with double extraction, conflict settling, spoiler-safe report, lazy re-verification and clue relocation. Done when the module compiles with a review report Jarrad can clear without spoilers, and the first scene plays in the chat UI (C4, C6, C9, C10, C13, N6).
+3. **Module ingestion:** module graph for *The Haunting of Ypsilon 14* with double extraction, conflict settling, spoiler-safe report, lazy re-verification and clue relocation. Done when the module compiles with a review report Jarrad can clear without spoilers, and the first scene plays in the chat UI (C4, C6, C9, C10, C13, N6).
 4. **Cost telemetry:** per-agent budgets and the cost dashboard; tune budgets and tiers on real sessions. Done when the dashboard shows a real session's cost per turn and agent, and a 3-hour session stays under the cap (K3, K4).
 5. **Visual-novel UI:** stage from layout specs (placeholders), dialogue box, dice moment, journal with notes and suspicions, SVG map with knowledge states, Mothership theme. Done when a full session of the homebrew scenario plays in the VN UI with the map filling in and notes saving (V3–V8).
-6. **Asset pipeline:** style exploration and style bible, Gemini pre-generation with reference portraits, background removal, manifest, Scene Composer, prefetch and placeholders, fallback generation. Decide the Gemini MCP server at the start. Done when *Another Bug Hunt*'s locations and NPCs render as composited scenes with no visible loading gaps on the critical path (A1–A9, C11).
-7. **Polish:** Recapper, Continuity Auditor, set-piece step-ups; then the full *Another Bug Hunt* playthrough. Done when success criterion 1 is met (N7, N8, N10).
+6. **Asset pipeline:** style exploration and style bible, Gemini pre-generation with reference portraits, background removal, manifest, Scene Composer, prefetch and placeholders, fallback generation. Decide the Gemini MCP server at the start. Done when *The Haunting of Ypsilon 14*'s locations and NPCs render as composited scenes with no visible loading gaps on the critical path (A1–A9, C11).
+7. **Polish:** Recapper, Continuity Auditor, set-piece step-ups; then a full playthrough of *The Haunting of Ypsilon 14*. Done when success criterion 1 is met (N7, N8, N10).
 
 Tick with `✅ (merged YYYY-MM-DD)` when merged.
 
@@ -220,5 +224,8 @@ Settled before milestone 1 (reasons in `docs/decisions.md`):
 
 - Which Gemini MCP server (community vs a thin custom client in the backend): decide at the start of m6.
 - Confirm Google AI Pro Cloud credits apply to Gemini API-key usage before m6 (some users report needing prepaid credits first).
-- Map *Another Bug Hunt*'s structure into the module graph and check it fits a solo MVP session length (m3).
+- Map *The Haunting of Ypsilon 14*'s structure into the module graph and check it fits a solo MVP session length (m3).
 - Spend cap of US$5 is a starting guess; revisit with m4 telemetry.
+- After the MVP: compile and enforce the ship and economy rules flagged in the first Mothership compile (ship classes, megadamage, space travel and fuel costs, shore leave, bankruptcy). Deferred by Jarrad 2026-11-30; not needed for *The Haunting of Ypsilon 14*.
+- m2 (Narrator, N3/N5): listed item and service costs are guidelines, not fixed prices. The Narrator may vary a price when there is an in-universe reason (location, scarcity, who is selling); the varied price becomes a precedent in the ledger. Jarrad 2026-11-30.
+- After the MVP: design a rules and stats checking tool, so verifying a new system or module against its books is quick (hand review of `review.md` is slow for large books).

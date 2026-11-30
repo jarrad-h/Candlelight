@@ -1,0 +1,5 @@
+{
+  "spend_cap_usd": 5.0,
+  "spend_warn_usd": 3.5,
+  "ingest_cap_usd": 10.0
+}

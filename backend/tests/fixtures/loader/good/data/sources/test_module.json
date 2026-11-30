@@ -1,0 +1,13 @@
+{
+  "name": "Test module",
+  "kind": "module",
+  "system": "test_system",
+  "books": [
+    {
+      "id": "mod",
+      "title": "Mod",
+      "file": "mod.pdf",
+      "role": "module"
+    }
+  ]
+}

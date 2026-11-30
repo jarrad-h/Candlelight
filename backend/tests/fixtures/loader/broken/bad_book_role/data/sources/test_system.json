@@ -1,0 +1,12 @@
+{
+  "name": "S",
+  "kind": "system",
+  "books": [
+    {
+      "id": "a",
+      "title": "A",
+      "file": "a.pdf",
+      "role": "novel"
+    }
+  ]
+}

@@ -1,0 +1,12 @@
+{
+  "name": "Test system",
+  "kind": "system",
+  "books": [
+    {
+      "id": "core",
+      "title": "Core",
+      "file": "core.pdf",
+      "role": "core_rules"
+    }
+  ]
+}
