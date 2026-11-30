@@ -35,7 +35,7 @@ Rejected: one big model doing everything per turn (cost, latency, drift); many m
 ## 2026-11-29 — Tests and checks never call a live model; one client with a fake/recorded backend (H9, D8)
 Why: `tools/check.py` must be free, fast and deterministic, and cloud sessions have no API keys. Recorded responses also make saves replayable (S2).
 
-## 2026-11-29 — First system Mothership, first module *Another Bug Hunt*; theatre of mind; solo
+## 2026-11-29 — First system Mothership, first module *Another Bug Hunt*; theatre of mind; solo — module superseded by 2026-11-30 / first module Ypsilon 14
 Why: Mothership's core mechanics are small enough to enforce fully in the engine, so the hard parts are tone and dread, where the Narrator is strongest. Jarrad owns the PDFs. Its lo-fi look also hides compositing seams.
 Rejected: D&D 5e first (much larger rules surface; grid combat pressure).
 
@@ -64,6 +64,26 @@ Why: each phase already ends in something checkable; text loop and cost telemetr
 
 ## 2026-11-29 — Machines: Windows PC(s) plus Claude Code cloud sessions from the phone; repo at `C:\Dev\Candlelight`
 Why: same workflow as Terminal Velocity. Cloud sessions have no `library/` and no API keys, so they work against `data/scenarios/` and the fake backend.
+
+## 2026-11-30 — First module is *The Haunting of Ypsilon 14*, not *Another Bug Hunt*; modules drop in via manifests (success criterion 7, C14)
+Ypsilon 14 replaces Another Bug Hunt across Phase 1 (m3 ingestion, m6 assets, m7 playthrough). The MVP must not be scoped around one module: a module is added by writing a source manifest and running the Codex, with no module-specific code.
+Why: Ypsilon 14 is much smaller, which suits a solo MVP session and a cheaper first ingestion; a drop-in design keeps later modules free.
+Rejected: Ypsilon 14 for m3 testing with Another Bug Hunt kept as the m7 playthrough (two modules to ingest and tune in one phase).
+
+## 2026-11-30 — Mothership is ingested from a manifest of four books with roles (C14)
+`data/sources/mothership.json` lists `player_survival_guide.pdf` (`core_rules`: stats, saves, resolution, stress/panic, wounds, conditions, action map, creation), `data_table.pdf` (`tables`: main source for item, cost and equipment stats; the guide's duplicate tables are not re-extracted, disagreements are flagged), `warden_operations_manual.pdf` (`gm_guide`: rules index only in m1, distilled into Narrator guidance when the Narrator is built in m2) and `mothership_character_sheet.pdf` (`creation_sheet`, listed but unused while the guide covers creation). The manifest holds file names and roles only, never book content.
+Why: one name to type; roles tell the Codex what each book is for, so the same pipeline takes any system or module.
+Rejected: PDF paths on the command line (easy to get wrong, nothing records which books built a schema).
+
+## 2026-11-30 — Ingestion is paid for once: step cache, estimate → approve → run, ingest cap (C15, C16)
+Each model step's result is cached under a fingerprint of page text, prompt file, output schema version and model; reruns only call the API for changed steps, and modules reuse the compiled system. Splitting, the blank/art-page filter and the rules index are local and free. Pages go as text, plus the page image only for tables, stat blocks or pages with too little readable text. Classify and extract use the Batch API with a cached shared prefix; compile is a normal call. `codex estimate` writes a plan; `codex run <plan> --approve` runs only that plan, refuses if anything changed, and stops at `ingest_cap_usd` (US$10 per run). A model change in `tiers/` counts as a change and re-runs at full price, shown in the estimate first.
+Why: Jarrad wants an initial build that informs the Codex and the Narrator and is never re-parsed through the API; no surprise spend.
+Rejected: keeping old results after a model change until a manual refresh (you couldn't tell which model built what); per-run ingestion with no cache (US$3–8 each time).
+
+## 2026-11-30 — Codex m1 choices: Mid compiles the schema into a declarative format; Codex agents only; recordings git-ignored (C5, C7, H2, D7)
+The system schema is filled by a Mid call into a small versioned declarative vocabulary (dice expressions, roll-under/over, advantage, criticals, table lookups) that the m2 engine runs; pydantic validates it. m1 defines only the Codex agents it uses; game agents arrive with the milestone that runs them. Recorded live responses go to git-ignored `library/recordings/` because they contain book text; test fixtures are hand-written. In m1, data reload is the `reload` debug command only (no file watcher). The schema review is a Markdown sheet in `library/compiled/<system>/review.md` with page references.
+Why: keeps Mothership's numbers in data (success criterion 6) and owned text out of the repo.
+Rejected: hand-coding Mothership mechanics with extraction only filling tables (breaks criterion 6).
 
 <!-- Template:
 ## YYYY-MM-DD — <Decision in one line> (IDs)

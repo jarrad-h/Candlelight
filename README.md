@@ -2,7 +2,7 @@
 
 A solo, LLM-run tabletop RPG that plays published modules as an illustrated visual novel, in the spirit of a good human GM at the table. Give it a ruleset and an adventure module you own; **The Codex** compiles them, and **The Narrator** runs the session.
 
-Current stage: Phase 1 — Mothership MVP (*Another Bug Hunt*). See [docs/spec.md](docs/spec.md) for scope, requirements and milestones.
+Current stage: Phase 1 — Mothership MVP (*The Haunting of Ypsilon 14*). See [docs/spec.md](docs/spec.md) for scope, requirements and milestones.
 
 ## Running
 

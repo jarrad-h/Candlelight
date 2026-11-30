@@ -15,7 +15,7 @@ Next step: run SETUP.md on the Windows PC (Python 3.12, uv, Node 24 LTS, API key
 Open questions carried forward:
 - Gemini MCP server choice (decide at the start of m6).
 - Whether Google AI Pro Cloud credits cover Gemini API-key usage (check before m6).
-- *Another Bug Hunt* structure vs solo session length (m3).
+- *The Haunting of Ypsilon 14* structure vs solo session length (m3).
 
 <!-- Milestone entry template:
 
