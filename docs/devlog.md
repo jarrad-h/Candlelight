@@ -4,10 +4,10 @@ One entry per milestone: what was built (by requirement ID), deviations from the
 
 ---
 
-## Milestone 1: Codex v0 (2026-11-30, not merged)
+## Milestone 1: Codex v0 (2026-11-30, merged 2026-11-30)
 
 ### Stopped at / Next step
-Stopped at: m1 on `m1-codex-v0`, GREEN (156 tests). Mothership compiled live and validated; Jarrad reviewed stats, saves, resolution and panic. Last step: re-run plan `mothership-20261130-075922-e55c` with `--keep-compile` on the Windows PC to attach the 7 equipment pages' items for free, then confirm m1 and merge to `main`.
+Stopped at: m1 merged to `main` (GREEN, 156 tests). Mothership compiled live and validated, with equipment items attached via `--keep-compile`; Jarrad reviewed stats, saves, resolution and panic and confirmed m1.
 Next step: m2 (engine + harness, text only), starting with the git-ignored corrections file (drop the `credits` stat; the `toxic_atmosphere` damage step), then a single paid recompile that also picks up the uncompiled equipment rules listed in `review.md`.
 Open questions carried forward:
 - Corrections file format and the first paid recompile (m2 start).
@@ -78,6 +78,7 @@ Open questions carried forward:
 - Fourth run: schema VALID, US$0.00 (all cached). `codex-pages` showed the Data Tables hold no equipment lists and the guide's equipment pages (p.2, p.10-15) were skipped by the tables-book rule → bug in my assumption: rule removed; compile keyed on rule records only (items/tables/reference tables excluded, older keys migrated); a plan that expected cached compile stops before any unplanned compile call. Keys verified identical to 00e7885 for classify and extract.
 - Fifth run: the 7 equipment pages extracted (cached); the run stopped before compile as designed (the pages added rule records; the plan expected compile cached). Page summary now written before compile. Jarrad picked option B → `--keep-compile` attaches new tables and items without compile calls and lists the uncompiled rule records; the paid recompile moves to the start of m2.
 - Corrections file → m2 (Jarrad).
+- Sixth run (`--keep-compile`): schema VALID with items, US$0.00. Jarrad: "m1 is good" → merged to `main`.
 - Remaining record notes from Jarrad (no book text here): `credits` stat on p.17 has no ruling behind it (drop); `range_bands_extreme` parsed correctly; `toxic_atmosphere` damage step: Jarrad supplied the rule (damage per round, Body Save for half) → value correction, pending the corrections-file proposal.
 - `pages/*.json` single-line, hard to read → fixed: page and step caches now written indented (existing files rewrite on the next split; deleting `library/compiled/mothership/pages/` is free).
 - Control characters in `rules_index.sqlite` in Notepad++ → not a bug: it is a binary SQLite file; read it with `codex search`.
