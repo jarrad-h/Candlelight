@@ -3,8 +3,8 @@
   "prompt": "codex/schema_compiler.md",
   "task_prompt": "codex/compile_creation.md",
   "input_budget_tokens": 200000,
-  "output_budget_tokens": 32000,
-  "estimate_output_tokens": 6000,
+  "output_budget_tokens": 64000,
+  "estimate_output_tokens": 16000,
   "output_schema": "system_compile_creation",
   "effort": "high",
   "batch": false
