@@ -82,7 +82,7 @@ Open questions carried forward:
 
 ### 2026-11-30 — session wrap-up (cloud session)
 Branch: `main` (m1 merged from `m1-codex-v0`, merge commit dff1ef0)
-Done: m1 Codex v0 (C1-C3, C5, C7, C8, C12, C14-C16, H1, H2, H9, K1, K5, D2, D7, D8); spec: Ypsilon 14 replaces Another Bug Hunt, drop-in modules, d100 reads 0-99; live Mothership compile VALID with items (total live spend about US$4.3 across six runs); two code reviews, all fix-first items fixed.
+Done: m1 Codex v0 (C1-C3, C5, C7, C8, C12, C14-C16, H1, H2, H9, K1, K5, D2, D7, D8); spec: Ypsilon 14 replaces Another Bug Hunt, drop-in modules, d100 reads 0-99; live Mothership compile VALID with items (total live spend about US$4.10 across six runs: 0.39, 0.61, 1.20, 1.72, about 0.15 for the equipment pages, and 0.00 twice); two code reviews, all fix-first items fixed.
 Stopped at: nothing mid-change. Compiled Mothership output lives in `library/compiled/mothership/` on the Windows PC only.
 Next step: say "start", then plan m2 (`/milestone 2`) on a new branch `m2-engine-harness`; first slice: the git-ignored corrections file (drop the `credits` stat, fix the `toxic_atmosphere` damage step), then one paid recompile that also compiles the equipment rules listed under "Compile kept" in `review.md`.
 Open questions: corrections file format (m2 plan); Narrator guidance from the Warden's manual (m2); m2 engine reads d100 as 0-99 (`zero_based`); later: rules-check tool, ship/economy rules, Gemini MCP choice (m6).
