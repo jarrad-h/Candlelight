@@ -150,7 +150,7 @@ def render(
         lines += ["Nothing flagged.", ""]
     lines += [
         "To see the whole compiled module (spoilers), run "
-        f"`uv run python -m candlelight.codex full-review {manifest.id}`.",
+        f"`uv run python -m candlelight.codex full-review {report.manifest}`.",
         "",
     ]
     return "\n".join(lines)

@@ -87,6 +87,7 @@ def test_module_compiles_settles_and_reviews_without_spoilers(ctx):
     # C10: the review names no one and nothing.
     review = (out / "review.md").read_text()
     assert "**VALID**" in review and "spoiler-safe" in review
+    assert "full-review lantern_wreck" in review
     for secret in ("Oda", "Renn", "drone", "Drone", "bridge", "Bridge", "captain", "core", "Lantern Wreck book"):
         assert secret not in review.replace("The Lantern Wreck (spoiler-safe)", ""), secret
 
