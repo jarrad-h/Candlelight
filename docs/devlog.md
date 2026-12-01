@@ -4,11 +4,11 @@ One entry per milestone: what was built (by requirement ID), deviations from the
 
 ---
 
-## Milestone 2: Engine + harness, text only (2026-11-30, in playtest)
+## Milestone 2: Engine + harness, text only (2026-11-30 to 2026-12-01, merged 2026-12-01)
 
 ### Stopped at / Next step
-Stopped at: m2 built on `m2-engine-harness`, first live playtest done, playtest fixes and additions built (GREEN: 240 pytest tests, 6 vitest tests, smoke plays 12 turns to an ending and replays identically); code review done; waiting for Jarrad's playtest. Nothing merged.
-Next step: Jarrad's playtest on the Windows PC: first the free fake-backend playthrough, then one live homebrew session (about US$0.50-1.50), then the corrections file and the single paid Mothership recompile (estimate first). Merge to `main` after he confirms.
+Stopped at: m2 merged to `main` (GREEN: 243 pytest tests, 6 vitest tests; smoke plays 12 turns to an ending with an out-of-game question and replays identically). Live homebrew session played; Mothership recompiled live with guidance, two corrections applied, schema VALID; Jarrad reviewed `review.md` and confirmed m2.
+Next step: say "start", then plan m3 (module ingestion: *The Haunting of Ypsilon 14*) on a new branch `m3-module-ingestion`.
 Open questions carried forward:
 - First live Narrator run: prose quality, beat discipline, latency (nothing live has run yet).
 - Corrections file contents for Mothership (`credits`, `toxic_atmosphere`), written by Jarrad on the PC.
@@ -64,7 +64,9 @@ Open questions carried forward:
 - `game.json`: warn tier mid, clarify below 0.4, 4 recent turns, 30 ledger entries, Lorekeeper from 8 candidates, Scribe 5 facts per turn, Creation Guide on, 3 rules-index hits.
 
 ### Cost (from the cost log)
-- No live calls (fake backend only). Smoke game: 12 turns, 35 calls, US$0.06 at list prices on estimated tokens (no real spend). Expected live: about US$0.015 per turn on Mid, US$0.03 on Top.
+- Live homebrew session (balanced): 30 turns, 73 calls, US$0.57, about US$0.019 a turn; Narrator US$0.563 (30 calls), Scribe US$0.009, Intent Parser 5 calls, Creation Guide 7; cache hit rate 37%; 0 escalations; 0 Top step-ups. Critical path held at one Mid call per turn.
+- Mothership recompile (one paid run): US$0.83: compile sections about US$0.75 (core 0.18, creation 0.23, mechanics 0.34), guidance US$0.08; classify and extract cached.
+- Fake smoke game: 12 turns at list prices on estimated tokens (no real spend).
 
 ---
 
@@ -85,6 +87,15 @@ Open questions carried forward:
   - **E10:** `npc_harm` (damage as dice or a number against stat-block health; hurt, down or dead; dead NPCs can't be targeted or change mood, and their body stays listed) and `apply_mechanic` (a system mechanic on the character with engine-rolled inputs, e.g. damage from an NPC's attack). The homebrew system gained an `attack` action (Reflex check). NPC state gained `health` and `status` (save format compatible).
   - **V9 (plain list):** the sheet's gear list shows item stats; starting gear arrives with creation in m3.
   - Mediscan readout → V8 in m5; prompt-cache reorder → m4 review list.
+
+### 2026-12-01 — Playtest notes (Jarrad)
+- Jarrad accepted the playtest additions without another live session, to save cost.
+- Subscription-plan backend (Agent SDK on his Claude plan, API as fallback) → spec review list, revisit after m4.
+- Step D: the m1 `credits` stat had already become a resource (nothing to remove). The m1 `toxic_atmosphere` condition had an empty failed-save amount. New debug commands `schema-ids` and `schema-entry` to look up IDs for corrections.
+- The paid recompile (US$0.83) renamed IDs the first corrections file used (`save_check` → `save`, `body_save` → `body`) → bug in usability, fixed: a correction naming a missing ID now lists the IDs in the compile. The corrections file may start with a BOM.
+- The new compile got `toxic_atmosphere` right and trimmed stats and saves to Mothership's four and three. Final corrections (git-ignored, on the PC): add `mechanics.toxic_atmosphere_exposure` (per-round damage the Narrator can apply) and remove the credits upper limit. Schema VALID. Jarrad reviewed `review.md`: looks right. m2 confirmed.
+
+---
 
 ## Milestone 1: Codex v0 (2026-11-30, merged 2026-11-30)
 
