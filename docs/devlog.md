@@ -41,6 +41,8 @@ Open questions carried forward:
 
 - Answers to the review questions → built: C13 attack intents are data (`verify_on_intents`); N6 fails forward (stranded now also means out of reach; `missed_clues` in the packet; destinations must be reachable or a living NPC, off-stage allowed); a reusable Narrator skill `prompts/game/skills/gm_craft.md` via a new agent field `skills` (cached prefix). Design for later: modules adding their own items, conditions and mechanics (spec review list).
 
+- First live Ypsilon 14 compile (US$1.57, 2 PDF pages, 17 disagreements settled): NOT VALID, eight "timers: unknown node ''" → bug in the converter: `anywhere` timers needn't name a node (the compiler left it empty, as the field description allowed); they are now filed under the start node. The error had also been routed to the map section, so the one repair pass re-ran the map for nothing (about US$0.35) → timer and hazard errors go to the rules section; wire errors are reported one per problem. Also: a plan with every compile section cached makes no paid repair calls (straight to the free downgrade); `full-review` shows the latest compile even when it was rejected. Re-run: estimate should be US$0 (all cached).
+
 ### Review (code-reviewer) fixes
 - Fix first, fixed: the creation compiler was never shown item IDs or table row ranges (the live Mothership recompile would have guessed gear IDs) → `compile_prompt` lists items by ID and each table's row ranges (prefix text only: no extra recompile).
 - Fix first, fixed: a table row's unknown gear sent the repair to the core section → routed to creation.

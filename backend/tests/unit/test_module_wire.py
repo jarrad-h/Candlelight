@@ -55,6 +55,8 @@ def test_validation_errors_map_to_their_section():
     assert module_section_of("clues.c1: points to unknown conclusion 'x'") == "clues"
     assert module_section_of("triggers.t.effects[0]: unknown flag 'x'") == "rules"
     assert module_section_of("endings.e: text is gm_only") == "rules"
+    assert module_section_of("timers.t: unknown node ''") == "rules"  # first Ypsilon 14 compile
+    assert module_section_of("hazards.h: unknown node 'x'") == "rules"
 
 
 def test_thin_conclusions_lists_conclusions_with_fewer_than_three_clues():
@@ -63,3 +65,17 @@ def test_thin_conclusions_lists_conclusions_with_fewer_than_three_clues():
     wire["clues"]["conclusions"].append({"id": "lonely", "text": "Nothing points here"})
     g = wire_to_graph(wire, graph.id, graph.name, graph.system)
     assert any("'lonely' has 0 clue(s)" in w for w in thin_conclusions(g))
+
+
+def test_anywhere_timer_needs_no_node():
+    """First Ypsilon 14 compile: anywhere timers came with node '' and the graph failed."""
+    _, graph = _scenario()
+    wire = graph_to_wire(graph)
+    t = next(t for t in wire["rules"]["timers"] if t["anywhere"])
+    t["node"] = ""
+    rebuilt = wire_to_graph(wire, graph.id, graph.name, graph.system)
+    start = next(n for n in rebuilt.nodes if n.id == graph.start_node)
+    assert t["id"] in [x.id for x in start.timers]
+    t["anywhere"] = False
+    with pytest.raises(ValueError, match="set a node, or anywhere true"):
+        wire_to_graph(wire, graph.id, graph.name, graph.system)

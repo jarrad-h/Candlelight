@@ -29,8 +29,8 @@ from pathlib import Path
 from pydantic import BaseModel, ConfigDict, ValidationError
 
 from candlelight.codex import corrections as corr
-from candlelight.codex.module_wire import MODULE_SECTIONS, module_section_of, wire_to_graph
-from candlelight.codex.outputs import raw_source, write_compiled
+from candlelight.codex.module_wire import MODULE_SECTIONS, WireError, module_section_of, wire_to_graph
+from candlelight.codex.outputs import raw_source, rejected, write_compiled
 from candlelight.codex.pipeline import (
     CLASSIFIER,
     IMAGE_TYPES,
@@ -486,6 +486,8 @@ def build_graph(
         graph = wire_to_graph(sections, manifest_id, manifest.name, system.id)
     except ValidationError as e:
         return None, _pydantic_lines(e)
+    except WireError as e:
+        return None, e.errors
     except ValueError as e:
         return None, [str(e)]
     return graph, check_module_graph(graph, system, presets)
@@ -510,7 +512,9 @@ async def compile_module(
     presets = set(ctx.defs.dial_presets)
     outputs: dict[str, dict] = {}
     pending: dict[str, tuple[list[str], str]] = {}
-    passes_left = ctx.defs.game.codex_compile_repairs
+    # A plan with every section cached promised no compile spend: no paid repairs then (straight
+    # to the free downgrade); estimate again after fixing data or prompts to plan new calls.
+    passes_left = ctx.defs.game.codex_compile_repairs if planned else 0
     attempt = 0
     names = [n for n, _ in MODULE_SECTIONS]
     while True:
@@ -1019,7 +1023,10 @@ def full_review(ctx: CodexContext, manifest_id: str) -> Path:
 
     manifest = ctx.manifest(manifest_id, "module")
     out = ctx.out_dir(manifest_id)
-    path = out / GRAPH_FILE
+    path = rejected(out / GRAPH_FILE)  # the latest compile, if it failed validation
+    is_rejected = path.is_file()
+    if not is_rejected:
+        path = out / GRAPH_FILE
     if not path.is_file():
         raise CodexError(f"no compiled graph for '{manifest_id}' yet; run the Codex first")
     graph = ModuleGraph.model_validate_json(path.read_text(encoding="utf-8"))
@@ -1027,7 +1034,10 @@ def full_review(ctx: CodexContext, manifest_id: str) -> Path:
     settled = read_flags(out / "settled.json")
     target = out / FULL_REVIEW
     notes = read_flags(out / "settle_notes.json")
-    target.write_text(module_review.render_full(manifest, graph, flags, settled, notes), encoding="utf-8")
+    text = module_review.render_full(manifest, graph, flags, settled, notes)
+    if is_rejected:
+        text = text.replace("\n", "\n\n**This is the latest compile, which failed validation (see review.md).**\n", 1)
+    target.write_text(text, encoding="utf-8")
     return target
 
 

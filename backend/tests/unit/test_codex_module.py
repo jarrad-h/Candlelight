@@ -223,3 +223,16 @@ def test_nothing_extracted_means_no_compile_calls(ctx):
         for r in ctx.client.cost_log.rows()
         if r["agent"].startswith("codex_module_") and r["agent"] != "codex_module_extractor"
     ]
+
+
+def test_anywhere_timers_with_no_node_compile_without_a_repair(ctx):
+    """First Ypsilon 14 compile: the rules section left anywhere timers' node empty; that is valid."""
+    compile_system(ctx)
+    fake = ctx.root / "backend/tests/fixtures/fake_responses/codex_module_rules.json"
+    data = json.loads(fake.read_text())
+    for t in data["default"]["timers"]:
+        if t["anywhere"]:
+            t["node"] = ""
+    fake.write_text(json.dumps(data))
+    report = run(ctx, estimate(ctx, "lantern_wreck").plan_id)
+    assert report.graph_valid and report.repairs == [], (report.graph_errors, report.repairs)

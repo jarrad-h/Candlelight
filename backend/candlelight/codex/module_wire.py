@@ -187,12 +187,22 @@ MODULE_SECTIONS: tuple[tuple[str, type[WOut]], ...] = (
 )
 
 
+class WireError(ValueError):
+    """Wire output that can't become a graph; one message per problem."""
+
+    def __init__(self, errors: list[str]):
+        super().__init__("; ".join(errors))
+        self.errors = errors
+
+
 def module_section_of(error: str) -> str:
     """Which section owns a module-graph validation error, from its leading path."""
     head = error.split(":", 1)[0].strip()
     if ".hazards." in head or ".timers." in head:
         return "rules"
     root = head.split(".", 1)[0].split("[", 1)[0]
+    if root in ("hazards", "timers"):  # written by the rules section, wherever they sit
+        return "rules"
     if root in ("npcs", "attitudes"):
         return "npcs"
     if root in ("clues", "conclusions"):
@@ -240,9 +250,13 @@ def wire_to_graph(sections: dict[str, dict], module_id: str, name: str, system: 
                 "when": _opt(h["when"]),
             }
         )
+    node_ids = {x["id"] for x in m["nodes"]}
     timers: dict[str, list] = {}
     for t in r["timers"]:
-        timers.setdefault(t["node"], []).append(
+        # An ``anywhere`` timer counts on every turn, so its node doesn't matter: the compiler may
+        # leave it empty (found on the first Ypsilon 14 compile); it is filed under the start node.
+        node = m["start_node"] if t["anywhere"] and t["node"] not in node_ids else t["node"]
+        timers.setdefault(node, []).append(
             {
                 "id": t["id"],
                 "name": t["name"],
@@ -253,11 +267,14 @@ def wire_to_graph(sections: dict[str, dict], module_id: str, name: str, system: 
                 "visibility": t["visibility"],
             }
         )
-    node_ids = {x["id"] for x in m["nodes"]}
     errors = [f"hazards.{h['id']}: unknown node '{h['node']}'" for h in r["hazards"] if h["node"] not in node_ids]
-    errors += [f"timers.{t['id']}: unknown node '{t['node']}'" for t in r["timers"] if t["node"] not in node_ids]
+    errors += [
+        f"timers.{t['id']}: unknown node '{t['node']}' (set a node, or anywhere true)"
+        for t in r["timers"]
+        if t["node"] not in node_ids and not t["anywhere"]
+    ]
     if errors:
-        raise ValueError("; ".join(errors))
+        raise WireError(errors)
     nodes = [
         {
             "id": x["id"],
