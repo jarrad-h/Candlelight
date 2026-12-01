@@ -198,18 +198,46 @@ def clue_available(world: World, state: GameState, clue_id: str) -> bool:
     return (node is not None and node == state.node) or (npc is not None and npc in present_npcs(world, state))
 
 
+def reachable_nodes(world: World, state: GameState) -> set[str]:
+    """Nodes the character could still get to from here: every exit except gm_only ones, locks
+    included (a lock can still be opened in play)."""
+    seen = {state.node}
+    todo = [state.node]
+    while todo:
+        for x in world.nodes[todo.pop()].exits:
+            if x.visibility != "gm_only" and x.to not in seen:
+                seen.add(x.to)
+                todo.append(x.to)
+    return seen
+
+
 def stranded_clues(world: World, state: GameState) -> list[str]:
-    """N6: clues not found yet that can no longer be found where the module put them, because the
-    NPC holding them is dead (and no node holds them too)."""
+    """N6: clues not found yet that can no longer be found where they are: the NPC holding them is
+    dead and no reachable place holds them, or their place can't be reached any more."""
+    reach = reachable_nodes(world, state)
     out = []
     for clue in world.graph.clues:
         if clue.id in state.clues_found:
             continue
         node, npc = clue_place(world, state, clue.id)
-        if npc is not None and node is None:
-            st = state.npcs.get(npc)
-            if st is not None and not st.alive:
-                out.append(clue.id)
+        npc_ok = npc is not None and (st := state.npcs.get(npc)) is not None and st.alive
+        node_ok = node is not None and node in reach
+        if not (npc_ok or node_ok):
+            out.append(clue.id)
+    return out
+
+
+def missed_clues(world: World, state: GameState) -> list[str]:
+    """N6 (fail forward): clues not found at places the character has been to and left. The
+    Narrator judges whether the player is likely to come back for them."""
+    stranded = set(stranded_clues(world, state))
+    out = []
+    for clue in world.graph.clues:
+        if clue.id in state.clues_found or clue.id in stranded:
+            continue
+        node, _ = clue_place(world, state, clue.id)
+        if node is not None and node != state.node and state.knowledge.get(node) in ("visited", "cleared"):
+            out.append(clue.id)
     return out
 
 

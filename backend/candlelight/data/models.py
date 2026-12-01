@@ -38,6 +38,10 @@ class GameSettings(BaseModel):
         description="C4: module page types the numbers-only second pass re-reads",
     )
     codex_clue_paths: int = Field(3, ge=1, description="C9: clues each conclusion should have")
+    verify_on_intents: list[str] = Field(
+        default_factory=lambda: ["attack", "shoot", "melee", "fight", "grapple", "ranged_attack", "melee_attack"],
+        description="C13: action-map intents that make the NPCs they target matter (hit or miss)",
+    )
 
     @field_validator("codex_second_pass_types")
     @classmethod
@@ -110,6 +114,11 @@ class Agent(Definition):
         None,
         description="Prompt file sent first in the user content, after the "
         "cached prefix (lets agents share one cached system prompt)",
+    )
+    skills: list[str] = Field(
+        default_factory=list,
+        description="Prompt files under prompts/ appended to the system prompt, inside the cached prefix "
+        "(e.g. the Narrator's game-mastering craft)",
     )
     effort: Literal["low", "medium", "high", "xhigh", "max"] | None = None
     batch: bool = Field(False, description="Send through the Batch API (K5)")

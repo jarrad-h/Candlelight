@@ -210,6 +210,8 @@ def agent_fingerprint(ctx: CodexContext, agent_id: str) -> dict:
     }
     # Optional settings join the key only when set: adding a key for every agent would change every
     # cached step's fingerprint and re-run (and re-pay for) the whole book.
+    if agent.skills:
+        fp["skills"] = [hashlib.sha256((ctx.defs.prompts_dir / k).read_bytes()).hexdigest()[:16] for k in agent.skills]
     if agent.task_prompt:
         fp["task_prompt"] = hashlib.sha256((ctx.defs.prompts_dir / agent.task_prompt).read_bytes()).hexdigest()[:16]
     return fp

@@ -17,8 +17,10 @@ from dataclasses import dataclass
 from candlelight.data.module_graph import Fact
 from candlelight.engine.game import (
     clue_available,
+    clue_place,
     exit_known,
     exit_open,
+    missed_clues,
     noticed_npcs,
     npcs_at,
     stranded_clues,
@@ -238,6 +240,16 @@ def scene_packet(
                 "relocate_hint": world.clues[c].relocate_hint,
             }
             for c in stranded_clues(world, state)
+        ],
+        "missed_clues": [
+            {
+                "id": c,
+                "text": world.clues[c].fact.text,
+                "at": world.nodes[clue_place(world, state, c)[0] or ""].name,
+                "points_to": world.conclusions[world.clues[c].points_to].text,
+                "relocate_hint": world.clues[c].relocate_hint,
+            }
+            for c in missed_clues(world, state)
         ],
         "pending_check": state.pending_check.model_dump() if state.pending_check else None,
         "ending": state.ending,

@@ -44,6 +44,7 @@ Fields marked **required** have no default. Tables are filled in by the mileston
 | `scribe_max_journal` | Most journal entries the Scribe adds per turn (H8) | `3` |
 | `scribe_max_entities` | Most entity notes the Scribe adds per turn (H8) | `5` |
 | `verify_min_confidence` | C13: a re-read NPC stat block that disagrees with the compiled one fixes the session's NPC health only at or above this confidence; below it, it is only listed | `0.8` |
+| `verify_on_intents` | C13: action-map intent IDs that make the NPCs they target matter (re-verified, hit or miss). Use the compiled system's IDs (debug `schema-ids`) | `["attack", "shoot", "melee", "fight", "grapple", "ranged_attack", "melee_attack"]` |
 | `packet_precedents` | Most precedents in a Narrator packet, matching ones first (N5) | `5` |
 | `rules_index_hits` | Rules-index passages given to the Rules Clerk, when the system has an index (H5) | `3` |
 
@@ -72,6 +73,7 @@ Tier IDs used by agents: `small`, `mid`, `top` (`image` arrives in m6). Prices a
 | `estimate_output_tokens` | Typical output size, used by cost estimates; not above `output_budget_tokens` | **required** |
 | `output_schema` | Structured-output schema ID registered in code (`page_classification`, `page_extraction`, `system_compile_core`, `system_compile_mechanics`, `system_compile_creation`, `narrator_guidance`, from m3 `module_page_extraction`, `numbers_extraction`, `settle_output`, `module_compile_map`, `module_compile_npcs`, `module_compile_clues`, `module_compile_rules`, and for game agents `intent`, `ruling`, `lore_ranking`, `scribe`, `flavour`, `narration`) | **required** |
 | `task_prompt` | Prompt file under `prompts/` sent first in the user content, after the cached prefix, so several agents can share one cached system prompt (H10) | `null` |
+| `skills` | Prompt files under `prompts/` appended to the system prompt after `prompt`, inside the cached prefix (H10): reusable craft, e.g. the Narrator's `game/skills/gm_craft.md` | `[]` |
 | `tools` | Tool set ID (`beats`): the agent streams prose and proposes beats as tool calls instead of a structured output (N1, N2) | `null` |
 | `effort` | `low`, `medium`, `high`, `xhigh` or `max`; omitted = the model's default | `null` |
 | `batch` | Send through the Batch API (K5) | `false` |

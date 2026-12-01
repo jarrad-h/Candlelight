@@ -1,6 +1,7 @@
 {
   "tier": "mid",
   "prompt": "game/narrator.md",
+  "skills": ["game/skills/gm_craft.md"],
   "input_budget_tokens": 24000,
   "output_budget_tokens": 2000,
   "estimate_output_tokens": 600,

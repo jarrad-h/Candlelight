@@ -425,7 +425,7 @@ class Harness:
         await emit("state", view.model_dump())
         await emit("done", {"audit": audit})
         attacked: list[str] = []
-        if intent is not None and intent.action == "attack" and not meta:
+        if intent is not None and intent.action in defs.game.verify_on_intents and not meta:
             here = [n for n in noticed_npcs(world, state) if n in present_npcs(world, state)]
             attacked = [t for t in intent.targets if t in here] or here[:1]
         return TurnResult(

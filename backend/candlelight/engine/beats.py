@@ -25,6 +25,7 @@ from candlelight.engine.game import (
     exit_open,
     noticed_npcs,
     present_npcs,
+    reachable_nodes,
     reveal,
     run_mechanic_on_state,
     settle,
@@ -275,6 +276,8 @@ def validate_beat(world: World, state: GameState, b: BeatModel) -> str:
                 return "give exactly one of node or npc"
             if b.node and b.node not in world.nodes:
                 return f"unknown node '{b.node}'"
+            if b.node and b.node not in reachable_nodes(world, state):
+                return f"'{b.node}' can't be reached from here: move the clue into the player's path"
             if b.npc:
                 if b.npc not in world.npcs:
                     return f"unknown npc '{b.npc}'"

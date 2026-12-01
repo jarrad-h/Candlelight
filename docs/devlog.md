@@ -39,6 +39,8 @@ Open questions carried forward:
 
 - Ypsilon 14 estimate: 2 PDF pages (pamphlet sheets), US$1.63 upper bound → before the run: every module page with text is extracted unless classified pure art (a map sheet carries the room key; the classifier's `needs_extraction` and the map skip no longer apply to module books); `map` added to `codex_second_pass_types`; a module run with no records stops before compile (no Top calls on nothing).
 
+- Answers to the review questions → built: C13 attack intents are data (`verify_on_intents`); N6 fails forward (stranded now also means out of reach; `missed_clues` in the packet; destinations must be reachable or a living NPC, off-stage allowed); a reusable Narrator skill `prompts/game/skills/gm_craft.md` via a new agent field `skills` (cached prefix). Design for later: modules adding their own items, conditions and mechanics (spec review list).
+
 ### Review (code-reviewer) fixes
 - Fix first, fixed: the creation compiler was never shown item IDs or table row ranges (the live Mothership recompile would have guessed gear IDs) → `compile_prompt` lists items by ID and each table's row ranges (prefix text only: no extra recompile).
 - Fix first, fixed: a table row's unknown gear sent the repair to the core section → routed to creation.
@@ -48,7 +50,7 @@ Open questions carried forward:
 - Fix first, fixed: settling could make Top calls the plan didn't count (pages outside the second-pass types, or not extracted yet) → every page whose records aren't known yet counts in the settle upper bound, and a run refuses more settle calls than its plan listed.
 - Later, done now: the Scribe sees player-visible events only (no relocation or verify notes in future journal entries); `codex_second_pass_types` is checked against the classifier's page types (broken fixture).
 - Later, not done: the clue prompt and `WClue.added` say "three" while `codex_clue_paths` is data; the module compile base includes dial preset IDs and mechanic trigger text, so editing either re-runs all four Top sections; the settle fingerprint leaves out the image edge size; a repair pass can re-call a later section whose earlier IDs changed (cap still applies); blocking file reads in `_verify_npcs` and `LibraryModules.scan`; the smoke run doesn't exercise a relocation or a C13 fix that changes health (unit tests do).
-- Questions for Jarrad: (1) C13 fires on the intent ID `attack` (from the compiled action map); if Mothership names it differently, C13 only fires on harm. Make the trigger intents a data list? (2) N6 is broader than the spec text: `relocate_clue` doesn't require the clue to be stranded or the node reachable, and accepts an off-stage NPC; stranded detection covers dead holders only. Tighten now or keep for m3?
+- Questions for Jarrad (answered 2026-12-01, see playtest notes): (1) C13 fires on the intent ID `attack` (from the compiled action map); if Mothership names it differently, C13 only fires on harm. Make the trigger intents a data list? (2) N6 is broader than the spec text: `relocate_clue` doesn't require the clue to be stranded or the node reachable, and accepts an off-stage NPC; stranded detection covers dead holders only. Tighten now or keep for m3?
 
 ### What to look at (playtest)
 - See the checklist in the handover message.

@@ -145,6 +145,16 @@ Jarrad accepted all eight proposed defaults. A module compiles against its syste
 Why: troubleshooting the first module compile needs the real content side by side with the book; keeping the spoiler-safe path as the default keeps later modules blind. Top for the module compile because visibility and clue paths are the judgement-heavy part and Top is only about twice Mid.
 Rejected: a per-manifest `review: full` setting (easy to leave on for a module meant to be blind); automatic clue moves to precomputed fallbacks (a fixed list can't follow how play actually broke the plan); second pass for Mothership now (its schema is already hand-reviewed).
 
+## 2026-12-01 — Clues fail forward; GM craft is a Narrator skill; C13 attack intents in data (N6, C13, H2)
+Jarrad's answers to the m3 review questions. N6: critical clues fail forward. A stranded clue (holder dead, place out of reach) is moved into reach; a missed clue may be moved into the player's path when their course makes coming back unlikely; nothing the player knows the whereabouts of moves without a shown in-world cause; off-stage NPCs may receive a clue when that moves the story on. The engine checks the destination (reachable node or living NPC); the judgement lives in a new "game-mastering craft" skill (`prompts/game/skills/gm_craft.md`) that agent definitions can list under `skills`, appended inside the cached prefix. C13: the intents that make an NPC matter are a data list (`verify_on_intents`), not the hard-coded `attack`.
+Why: a GM's job is to keep the story moving; teleporting known items breaks trust; the craft is reusable and belongs in data, not code.
+Rejected: relocating only stranded clues (missed clues would dead-end the story); an engine rule for "the player knows where it is" (state can't tell reliably; left to the Narrator).
+
+## 2026-12-01 — Fake-backend results are cached apart; failing compiles never replace good output (C12, C15, C16)
+A fake Codex run on the real Mothership books cached a canned answer under the live key and overwrote the valid schema. Fake results now go to `cache_fake/`; a schema or module graph that fails validation goes to `*.rejected.json` beside the last good file (`codex correct` starts from it); `codex run` refuses the fake backend on real books.
+Why: a test convenience must never be able to corrupt paid, hand-reviewed output.
+Rejected: putting the backend in every step fingerprint (would have re-priced every cached live step).
+
 <!-- Template:
 ## YYYY-MM-DD — <Decision in one line> (IDs)
 <What was decided, in a sentence or two.>

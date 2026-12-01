@@ -122,3 +122,19 @@ def test_hand_written_scenarios_are_never_re_verified(tmp_path):
     for line in ["", "attack"]:
         run(h.post_turn(gs, run(h.take_turn(gs, PlayerInput(kind="start") if not line else text(line)))))
     assert not [c for c in h.client.cost_log.rows() if c["agent"] == "stat_verifier"]
+
+
+def test_re_verify_intents_come_from_data(tmp_path):
+    """C13: which intents count as an attack is data (game.verify_on_intents), not code."""
+    install(tmp_path)
+    h = make_harness(tmp_path, copy_repo=True)
+    game = tmp_path / "repo/data/game.json"
+    data = json.loads(game.read_text())
+    data["verify_on_intents"] = ["shoot"]
+    game.write_text(json.dumps(data))
+    h.data.reload()
+    gs = h.new_session("lantern_wreck", seed=3)
+    create_character(h, gs)
+    for line in ["", "go to the cargo hold", "attack the drone"]:
+        r = run(h.take_turn(gs, PlayerInput(kind="start") if not line else text(line)))
+    assert r.attacked == []  # "attack" is no longer a verify intent

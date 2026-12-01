@@ -99,3 +99,48 @@ def packet(w, state) -> dict:
         max_ledger=30,
     )
     return _json.loads(p.text)
+
+
+def cut_off_bridge() -> World:
+    """The Lantern Wreck with the ladder to the bridge made gm_only: the bridge can't be reached."""
+    w = world()
+    g = w.graph.model_dump()
+    for n in g["nodes"]:
+        for x in n["exits"]:
+            if x["to"] == "bridge":
+                x["visibility"] = "gm_only"
+    return World(w.system, ModuleGraph.model_validate(g))
+
+
+def test_a_clue_at_a_place_that_cant_be_reached_is_stranded_and_cant_be_moved_there():
+    w = cut_off_bridge()
+    state = created(w)
+    assert "captains_log" in stranded_clues(w, state)
+    _, _, out = apply_beats(w, state, [beat(clue="manifest_mismatch", node="bridge")])
+    assert not out[0].ok and "can't be reached" in out[0].reason
+    _, _, out = apply_beats(w, state, [beat(clue="captains_log", node="cargo_hold")])
+    assert out[0].ok
+
+
+def test_clues_left_behind_are_listed_as_missed_for_the_narrator():
+    from candlelight.engine.game import enter_node, missed_clues
+
+    w = world()
+    state = created(w)
+    state, _ = enter_node(w, state, "cargo_hold")
+    assert missed_clues(w, state) == []  # still here: not missed
+    state, _ = enter_node(w, state, "airlock")
+    assert missed_clues(w, state) == ["manifest_mismatch"]
+    (m,) = packet(w, state)["missed_clues"]
+    assert m["at"] == "Cargo hold" and m["relocate_hint"].startswith("Oda keeps")
+
+
+def test_narrator_system_prompt_carries_the_gm_craft_skill():
+    from candlelight.data.loader import load_repo_definitions
+    from candlelight.llm.client import make_client
+
+    defs = load_repo_definitions()
+    client = make_client(lambda: defs, REPO, REPO / "library", REPO / "var" / "unused.db", backend="fake")
+    text = client.system_text("narrator", "PREFIX")
+    assert "# Game-mastering craft" in text and "Things don't teleport" in text
+    assert text.index("Game-mastering craft") < text.index("PREFIX")  # stable part first (H10)
