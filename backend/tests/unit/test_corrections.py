@@ -72,3 +72,9 @@ def test_load_missing_and_malformed(tmp_path: Path):
     bad.write_text('[{"target": "stats.x", "op": "delete"}]')
     with pytest.raises(corr.CorrectionsError):
         corr.load(bad)
+
+
+def test_load_tolerates_a_bom(tmp_path: Path):
+    f = tmp_path / "c.json"
+    f.write_bytes('﻿[{"target": "crunch_default", "op": "replace", "value": "story"}]'.encode())
+    assert corr.load(f)[0].value == "story"
