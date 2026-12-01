@@ -52,6 +52,7 @@ Open questions carried forward:
 - "Mike's old bunk has been cleaned out" shown on entering the quarters → compile judgement (C9): the detail was `known`. Holistic fix, no spot correction (Jarrad): `prompts/codex/module_compile_map.md` makes details `discoverable` by default, `known` only if unmissable on entering. Ypsilon 14's map section re-runs (about US$0.48).
 - Credits: Jarrad to check whether they show under Condition (compiled as a resource).
 - Paid re-runs needed: Mothership creation section (about US$0.25-0.40), then Ypsilon 14 map section.
+- Mothership creation recompile: API 400 "compiled grammar is too large" (nothing spent) → the creation section's output schema grew past the API's grammar limit with step conditions and loose gear. Split as in m1 (decision 2026-11-30, compile in sections): `creation` (steps), `gear` (loadout `table_items`), `actions` (action map); schema sizes 4.5k / 1.0k / 1.3k characters against 6.1k that failed (Ypsilon 14's accepted rules section is 4.7k). Core and mechanics stay cached (their shared prompt is untouched; it still says "three sections", to fix with the next full recompile).
 
 ### Review (code-reviewer) fixes
 - Fix first, fixed: the creation compiler was never shown item IDs or table row ranges (the live Mothership recompile would have guessed gear IDs) → `compile_prompt` lists items by ID and each table's row ranges (prefix text only: no extra recompile).

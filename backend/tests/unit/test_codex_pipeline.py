@@ -143,10 +143,16 @@ def _compile_calls(ctx) -> list[str]:
     return [r["agent"] for r in ctx.client.cost_log.rows() if r["agent"].startswith("codex_compile_")]
 
 
-def test_compile_runs_in_three_sections_with_a_shared_prefix(ctx):
+def test_compile_runs_in_sections_with_a_shared_prefix(ctx):
     report = run(ctx, estimate(ctx, "salvage_rules").plan_id)
     assert report.schema_valid
-    assert _compile_calls(ctx) == ["codex_compile_core", "codex_compile_mechanics", "codex_compile_creation"]
+    assert _compile_calls(ctx) == [
+        "codex_compile_core",
+        "codex_compile_mechanics",
+        "codex_compile_creation",
+        "codex_compile_gear",
+        "codex_compile_actions",
+    ]
     prompts = {ctx.defs.agents[a].prompt for a in _compile_calls(ctx)}
     assert prompts == {"codex/schema_compiler.md"}  # one cached system prompt for all sections
 
@@ -163,20 +169,23 @@ def test_compile_repair_fixes_only_the_broken_section(ctx):
     ctx.client.backend._rules.clear()
     report = run(ctx, estimate(ctx, "salvage_rules").plan_id)
     assert report.schema_valid, report.schema_errors
-    # core, mechanics, creation, then core again as a repair; mechanics and creation re-run because
-    # they were written against the broken core section (their inputs changed).
-    assert _compile_calls(ctx) == [
-        "codex_compile_core",
-        "codex_compile_mechanics",
-        "codex_compile_creation",
-        "codex_compile_core",
-        "codex_compile_mechanics",
-        "codex_compile_creation",
-    ]
+    # every section, then core again as a repair; the later sections re-run because they were
+    # written against the broken core section (their inputs changed).
+    assert (
+        _compile_calls(ctx)
+        == [
+            "codex_compile_core",
+            "codex_compile_mechanics",
+            "codex_compile_creation",
+            "codex_compile_gear",
+            "codex_compile_actions",
+        ]
+        * 2
+    )
 
 
 def test_compile_repair_targets_later_section(ctx):
-    path = _fakes(ctx) / "codex_compile_creation.json"
+    path = _fakes(ctx) / "codex_compile_actions.json"
     data = json.loads(path.read_text())
     good = data["default"]
     bad = json.loads(json.dumps(good))
@@ -187,8 +196,8 @@ def test_compile_repair_targets_later_section(ctx):
     ctx.client.backend._rules.clear()
     report = run(ctx, estimate(ctx, "salvage_rules").plan_id)
     assert report.schema_valid, report.schema_errors
-    assert _compile_calls(ctx)[3:] == ["codex_compile_creation"]  # only the section with the error
-    assert report.repairs and report.repairs[0].startswith("pass 1: creation (1 errors)")
+    assert _compile_calls(ctx)[5:] == ["codex_compile_actions"]  # only the section with the error
+    assert report.repairs and report.repairs[0].startswith("pass 1: actions (1 errors)")
     assert "Repair passes this run" in (ctx.out_dir("salvage_rules") / "review.md").read_text()
 
 
@@ -266,7 +275,7 @@ def test_compile_sections_share_one_cached_prefix(ctx):
     ]
     assert len({c.system_text for c in calls}) == 1  # identical system prefix -> cache reads after the first
     assert "RECORDS" in calls[0].system_text
-    assert all(c.request.parts[0].text.startswith("Write section") for c in calls)  # task prompt after prefix
+    assert all(c.request.parts[0].text.startswith("Write ") for c in calls)  # task prompt after prefix
 
 
 def test_fingerprint_shape_is_stable_for_existing_caches(ctx):
@@ -288,7 +297,7 @@ def test_invalid_step_becomes_flagged_gm_note_without_repair(ctx):
     ctx.client.backend._rules.clear()
     report = run(ctx, estimate(ctx, "salvage_rules").plan_id)
     assert report.schema_valid and not report.repairs, report.schema_errors
-    assert len(_compile_calls(ctx)) == 3  # no repair call
+    assert len(_compile_calls(ctx)) == 5  # one call per section, no repair call
     schema = SystemSchema.model_validate_json((ctx.out_dir("salvage_rules") / "system_schema.json").read_text())
     (step,) = next(c for c in schema.conditions if c.id == "down").steps
     assert step.op == "note" and "empty expression" in step.text
@@ -460,8 +469,9 @@ def test_plan_guard_checks_each_section(ctx):
     cache = ctx.cache_dir("salvage_rules")
     for f in (cache / "compile_creation").glob("*.json"):
         f.unlink()
-    plan = estimate(ctx, "salvage_rules")  # plans creation only
-    assert [s.step for s in plan.steps if s.step.startswith("compile_") and s.pages_to_run] == ["compile_creation"]
+    plan = estimate(ctx, "salvage_rules")  # plans creation and the sections after it, not core or mechanics
+    planned = [s.step for s in plan.steps if s.step.startswith("compile_") and s.pages_to_run]
+    assert planned == ["compile_creation", "compile_gear", "compile_actions"]
     for f in (cache / "compile_core").glob("*.json"):
         f.unlink()  # core goes missing after the estimate
     calls = len(_compile_calls(ctx))

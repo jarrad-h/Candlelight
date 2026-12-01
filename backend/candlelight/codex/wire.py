@@ -203,20 +203,35 @@ class CompileMechanics(W):
 
 
 class CompileCreation(W):
-    """Compile section 3: character creation and the action map."""
+    """Compile section 3: character creation steps."""
+
+    schema_version: ClassVar[int] = 2
+    creation: list[WCreationStep]
+
+
+class CompileGear(W):
+    """Compile section 4: starting gear on rolled tables (loadouts), per row (V9)."""
 
     schema_version: ClassVar[int] = 1
-    creation: list[WCreationStep]
-    action_map: list[WAction]
     table_items: list[WTableItems] = Field(description="Starting gear from rolled tables (loadouts), per row")
 
 
+class CompileActions(W):
+    """Compile section 5: the action map (player intents to resolutions or mechanics)."""
+
+    schema_version: ClassVar[int] = 1
+    action_map: list[WAction]
+
+
 # Sections in compile order. Each is one call with its own (small) output schema, because the
-# API rejects a single grammar for the whole schema as too large.
+# API rejects a grammar that is too large: first for the whole schema (m1), then for creation with
+# its action map and gear once creation steps gained conditions and loose gear (2026-12-01).
 COMPILE_SECTIONS: tuple[tuple[str, type[W]], ...] = (
     ("core", CompileCore),
     ("mechanics", CompileMechanics),
     ("creation", CompileCreation),
+    ("gear", CompileGear),
+    ("actions", CompileActions),
 )
 
 
@@ -224,7 +239,7 @@ def section_of(error: str) -> str:
     """Which section a validation error belongs to, from its leading path."""
     head = error.split(".", 1)[0].split("[", 1)[0].split(":", 1)[0].strip()
     if head == "tables" and "grants unknown item" in error:
-        return "creation"  # row gear comes from the creation section's table_items (V9)
+        return "gear"  # row gear comes from the gear section's table_items (V9)
     for name, model in COMPILE_SECTIONS:
         if head in model.model_fields:
             return name

@@ -77,9 +77,11 @@ def test_wire_errors_surface_as_validation_errors():
     assert "stats.0.id" in text and "store_as" in text
 
 
-def test_row_gear_errors_go_to_the_creation_section():
+def test_row_gear_errors_go_to_the_gear_section():
     from candlelight.codex.wire import section_of
 
-    assert section_of("tables.loadout.rows[2]: grants unknown item 'laser'") == "creation"
-    assert section_of("table_items[0]: unknown table 'x'") == "creation"
+    assert section_of("tables.loadout.rows[2]: grants unknown item 'laser'") == "gear"
+    assert section_of("table_items[0]: unknown table 'x'") == "gear"
+    assert section_of("action_map[3] (attack): unknown resolution 'x'") == "actions"
+    assert section_of("creation.roll_kit.when: unknown name 'x'") == "creation"
     assert section_of("tables.loadout: no rows") == "core"

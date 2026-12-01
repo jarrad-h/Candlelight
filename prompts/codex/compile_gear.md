@@ -1,0 +1,3 @@
+Write the `gear` section: starting gear from rolled tables (V9).
+
+For every table a character rolls on during creation that hands out gear (loadout tables, kit tables), write one `table_items` entry per row: the table ID, the row's `low` roll, the item IDs it gives in `items` (attached item IDs only, listed below) and every other piece of gear by name in `loose` (a pet, a keepsake, a photo, gear the items list doesn't have). Match items by meaning, not exact spelling ("Vaccsuit" is the vaccsuit item). Leave out tables that give no gear (trinkets and patches are loose gear if the rules say the character carries them).

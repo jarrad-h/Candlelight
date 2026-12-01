@@ -1,4 +1,4 @@
-Write section 3 of 3: `creation` (character creation steps in order) and `action_map` (common player intents mapped to a resolution and target, or to a mechanic).
+Write the `creation` section: character creation steps in order. (The system is compiled in several sections; starting gear on loadout tables and the action map are separate sections after this one.)
 
 Use the IDs from sections 1 and 2 (given below) and the attached tables. Classes and similar choices are `choice` steps whose options carry their stat and save adjustments as steps and the skills they grant.
 
@@ -9,4 +9,4 @@ Creation is played by an engine, step by step: everything the player must decide
 - Skill picks are `choice` steps whose options each grant one skill (`grants_skills`), with `choose` set to how many to pick. Alternatives ("1 Expert Skill OR 2 Trained Skills") become a `choice` step for the path, then one skill-pick step per path with `when` for that path. Offer only skills of the right tier for each step; the engine checks each skill's `requires_any` prerequisites against skills already held or picked in the same step.
 - Use `text` steps only for things with nothing to decide or roll (writing down a trauma response).
 
-Starting gear (V9): give every item a character starts with. Gear tied to a choice (a class's kit) goes in that option's `grants_items` (attached item IDs) or `loose_items` (by name, for gear the items list doesn't have: a pet, a keepsake, a photo). Gear everyone gets goes in the step's `grants_items` / `loose_items`. Gear from a rolled table (a loadout table) goes in `table_items`, one entry per row: the table ID, the row's `low` roll, the item IDs it gives in `items` and the rest by name in `loose`. Use only attached item IDs in `grants_items` and `items`; everything else is loose.
+Starting gear (V9) tied to a choice (a class's kit) goes in that option's `grants_items` (attached item IDs) or `loose_items` (by name, for gear the items list doesn't have: a pet, a keepsake, a photo). Gear everyone gets goes in the step's `grants_items` / `loose_items`. Use only attached item IDs in `grants_items`; everything else is loose. Gear from rolled tables is written in the next section, not here.

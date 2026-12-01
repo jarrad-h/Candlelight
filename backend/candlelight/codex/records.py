@@ -13,7 +13,7 @@ from typing import ClassVar, Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 from candlelight.codex.module_wire import CompileClues, CompileMap, CompileNpcs, CompileRules
-from candlelight.codex.wire import CompileCore, CompileCreation, CompileMechanics
+from candlelight.codex.wire import CompileActions, CompileCore, CompileCreation, CompileGear, CompileMechanics
 from candlelight.data.expr import ExprError, parse_dice
 
 PAGE_TYPES = (
@@ -159,6 +159,8 @@ OUTPUT_SCHEMAS: dict[str, type[BaseModel]] = {
     "system_compile_core": CompileCore,
     "system_compile_mechanics": CompileMechanics,
     "system_compile_creation": CompileCreation,
+    "system_compile_gear": CompileGear,
+    "system_compile_actions": CompileActions,
     "narrator_guidance": NarratorGuidance,
     "module_page_extraction": ModulePageExtraction,
     "numbers_extraction": NumbersExtraction,
