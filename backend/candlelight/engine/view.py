@@ -13,7 +13,7 @@ from pydantic import BaseModel, Field
 from candlelight.data.module_graph import Fact
 from candlelight.engine.creation import current_step
 from candlelight.engine.game import exit_known, exit_open, noticed_npcs, present_npcs
-from candlelight.engine.mechanics import resource_max
+from candlelight.engine.mechanics import max_holders, resource_max
 from candlelight.engine.state import Choice, Event, GameState
 from candlelight.engine.world import World
 
@@ -150,7 +150,7 @@ def _sheet(world: World, state: GameState) -> SheetView:
         name=c.name,
         stats=values(world.stats, c.stats),
         saves=values(world.saves, c.saves),
-        resources=values(world.resources, c.resources, with_max=True),
+        resources=[r for r in values(world.resources, c.resources, with_max=True) if r.id not in max_holders(world)],
         skills=[world.skills[s].name for s in c.skills if s in world.skills],
         conditions=[
             VisibleFact(id=k, text=f"{world.conditions[k].name}: {world.conditions[k].effect}")

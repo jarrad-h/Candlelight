@@ -63,6 +63,16 @@ def resource_max(world: World, sheet: CharacterSheet, resource: str) -> int | No
     return evaluate_int(r.max, sheet_lookup(world, sheet))
 
 
+def max_holders(world: World) -> set[str]:
+    """Resources that only hold another resource's maximum (e.g. ``max_health`` when health's
+    ``max`` is ``resources.max_health``). Sheets fold them into that resource's "value / max"."""
+    return {
+        r.max.strip().removeprefix("resources.")
+        for r in world.system.resources
+        if r.max and r.max.strip().startswith("resources.") and r.max.strip()[10:] in world.resources
+    }
+
+
 def _clamp(world: World, sheet: CharacterSheet, root: str, key: str, value: int) -> int:
     if root in ("stats", "saves"):
         d = (world.stats if root == "stats" else world.saves).get(key)

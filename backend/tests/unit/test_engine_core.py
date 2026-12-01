@@ -225,3 +225,29 @@ def test_stat_re_read_never_revives_or_knocks_out_an_npc():
     assert drone.health == 1 and drone.alive
     drone.health, drone.status, drone.alive = 0, "dead", False
     assert fix_npc_health(w, state, "loader_drone", 20, "x") == [] and drone.health == 0
+
+
+def test_a_resource_that_only_holds_a_maximum_is_folded_into_its_resource():
+    """Playtest 2026-12-01: Mothership compiled max_health as its own resource; the sheet showed
+    "Max health 15/20" beside "Health 15/15". Now only "Health 15/15" shows, and the Narrator's
+    sheet carries rolled notes (loadout) and item names."""
+    from candlelight.data.system_schema import ResourceDef
+    from candlelight.engine.view import player_view
+    from candlelight.engine.world import World
+    from candlelight.harness.packet import sheet_summary
+    from engine_helpers import created, make_world
+
+    w = make_world()
+    health = next(r for r in w.system.resources if r.id == "health")
+    holder = ResourceDef(id="max_health", name="Max health", low=0, max="20", start="15")
+    resources = [holder] + [
+        r if r.id != "health" else health.model_copy(update={"max": "resources.max_health"}) for r in w.system.resources
+    ]
+    w = World(w.system.model_copy(update={"resources": resources}), w.graph)
+    state = created(w)
+    state.character.fields["loadout"] = "Vaccsuit, pet cat"
+    shown = [r.id for r in player_view(w, state).sheet.resources]
+    assert "max_health" not in shown and "health" in shown
+    summary = sheet_summary(w, state)
+    assert "Max health" not in summary["resources"] and summary["notes"]["loadout"] == "Vaccsuit, pet cat"
+    assert "Cutting torch" in summary["items"]

@@ -25,7 +25,7 @@ from candlelight.engine.game import (
     npcs_at,
     stranded_clues,
 )
-from candlelight.engine.mechanics import resource_max
+from candlelight.engine.mechanics import max_holders, resource_max
 from candlelight.engine.state import Event, GameState, LedgerEntry
 from candlelight.engine.world import World
 from candlelight.harness.outputs import IntentOutput
@@ -89,6 +89,7 @@ def _fact(f: Fact, state: GameState) -> dict:
 
 def sheet_summary(world: World, state: GameState) -> dict:
     c = state.character
+    items = {i.id: i for i in world.system.items}
 
     def named(defs: dict, store: dict[str, int]) -> dict[str, int]:
         return {defs[k].name: v for k, v in store.items() if k in defs}
@@ -100,11 +101,16 @@ def sheet_summary(world: World, state: GameState) -> dict:
         "resources": {
             world.resources[k].name: (f"{v}/{m}" if (m := resource_max(world, c, k)) is not None else v)
             for k, v in c.resources.items()
-            if k in world.resources
+            if k in world.resources and k not in max_holders(world)
         },
         "skills": [world.skills[k].name for k in c.skills if k in world.skills],
         "conditions": [world.conditions[k].name for k in c.conditions if k in world.conditions],
-        "items": [i.id for i in c.items],
+        "items": [
+            (items[i.id].name if i.id in items else i.id) + (f" x{i.qty}" if i.qty != 1 else "") for i in c.items
+        ],
+        # Rolled table results and other sheet notes (loadout, trinket, patch): the Narrator must
+        # see them too (playtest 2026-12-01: it said "no items" while the loadout was on the sheet).
+        "notes": dict(c.fields),
     }
 
 
