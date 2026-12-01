@@ -1,0 +1,6 @@
+{
+  "_comment": "Fake Lorekeeper (H6): no ranking, so recency decides.",
+  "default": {
+    "keep": []
+  }
+}

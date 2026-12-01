@@ -1,0 +1,8 @@
+{
+  "tier": "small",
+  "prompt": "game/creation_guide.md",
+  "input_budget_tokens": 3000,
+  "output_budget_tokens": 300,
+  "estimate_output_tokens": 60,
+  "output_schema": "flavour"
+}

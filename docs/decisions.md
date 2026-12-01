@@ -120,6 +120,26 @@ A run can reuse the last schema's compiled rules (stats, saves, resolution, mech
 Why: the 7 newly extracted equipment pages added rule records, which would re-run all three compile sections (about US$0.60-1.00). The m1 done criterion was already met, and m2 will change compile inputs anyway (corrections file, Narrator guidance), so one paid compile in m2 covers both. Jarrad picked this (option B).
 Rejected: recompiling now (pays twice once m2 changes the inputs).
 
+## 2026-11-30 — m2 plan defaults: corrections overlay, Codex guidance step, module graph v1, streamed Narrator with tool-call beats (C7, C9, E7, H3, H8, K2, N1, N2, N4, N9, S1–S3, D8)
+Jarrad accepted all eleven proposed defaults for m2 (listed under milestone 2 in the spec). The main ones: corrections are an overlay applied after every compile, so a recompile never loses them and applying them is free; the Warden's manual becomes paraphrased GM guidance in `library/` via one Mid call in the same paid run as the recompile; the module graph format is defined now so the hand-written scenario and m3's compiler share it; narration streams as text with beats as tool calls; the engine rolls before narration; the spend cap counts live spend only; every turn auto-saves and each session keeps its model responses for replay; a rule-driven fake Narrator makes the loop playable without spend.
+Why: one paid Codex run covers both the corrections' companion recompile and guidance; streaming prose with structured beats keeps latency low while the engine keeps authority; free fake play keeps iteration cheap.
+Rejected: corrections applied as input to the compiler (lost or re-paid on every recompile); a structured `{prose, beats}` JSON Narrator output (cannot stream prose cleanly); skipping the Warden's manual for m2 (the Narrator would run on a generic persona only); counting fake costs towards the cap (smoke runs would trip it).
+
+## 2026-11-30 — Saves carry their lineage; loading a save abandons the later line of play (S1-S3)
+Each save records which turn-log and model-response rows led to it. Loading a named save marks exactly those rows active; turns played after it on the old line stay in the file but drop out of the Narrator's recent turns, the resumed story and replays. Replays start from a named save, compare state after every row, and re-apply debug edits, which are logged as turns. A turn that fails part-way sets its logged responses aside.
+Why: found in the m2 code review: after a load, the Narrator was told about turns that never happened and replays diverged.
+Rejected: cutting the turn log on load (loses the abandoned line for debugging); a "load marker" row (breaks when loading a save taken on an abandoned line).
+
+## 2026-11-30 — Intent Parser and Rules Clerk never step up to Mid; guidance per system is fine for now (H7, H3, N3)
+Both agents retry schema failures on Small and do not escalate on low confidence; a low-confidence intent becomes a clarifying question to the player (H4). `escalation.to_tier` is removed from their data files, so the escalation code stays available for other agents and mods.
+Why: keeps the critical path at one Small plus one Mid call (success criterion 2); a clarifying question is cheaper and fairer than a guess at Mid. Jarrad's answers to the review questions: retry on Small (Q1), lower the retry threshold so clarifying questions don't escalate first (Q2: moot once there is no step-up), and Narrator guidance looked up by system ID is fine for now (Q3).
+Rejected: stepping up to Mid on low confidence (a second Mid call on some turns).
+
+## 2026-11-30 — Playtest additions: out-of-game questions, NPC harm and mechanic beats, inventory list, mediscan, cache reorder in m4 (H11, E10, E6, V9, V8, H10)
+After the first live session Jarrad accepted these recommendations. Out-of-game questions (H11) and NPC harm with an `apply_mechanic` beat (E10) are built in m2, because play hit them at once and combat is in Phase 1 scope (the m3 clue relocation needs NPC deaths). The Narrator should not always pre-clarify; sometimes the player acts without knowing the outcome. Inventory is a plain list now, with starting gear in m3 and the full panel in m5 (V9). The mediscan body readout and heartbeat join the Mothership theme in m5 (V8). Reordering the prompt so recent turns cache is an m4 design item (append-only block plus rolling summary), measured before and after.
+Why: in the live playtest an attack on an NPC could only be described, not recorded (she would still be alive next turn); a rules question confused the Narrator; costs are fine but caching more of the prompt is the lever that doesn't touch prose.
+Rejected: trimming recent turns or ledger entries in the packet (risks a forgetful Narrator); a sliding window of recent turns before the packet (changes every turn, so it would not cache).
+
 <!-- Template:
 ## YYYY-MM-DD — <Decision in one line> (IDs)
 <What was decided, in a sentence or two.>

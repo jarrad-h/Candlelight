@@ -66,9 +66,10 @@ Groups: C = Codex (ingestion), E = Engine, H = Harness, N = Narrator, V = Presen
 - E3: Enforce the schema's hard mechanics: stress and panic, wounds, health, conditions.
 - E4: Run character creation from the schema's creation procedure (each step a roll, choice or derived value) and produce a character sheet.
 - E5: Hold game state: current node, flags, inventory, NPC attitudes, per-node knowledge state (unknown → rumoured → known → visited → cleared), clue discovery.
-- E6: Validate and apply beats (`reveal`, `move_to`, `npc_mood`, `set_flag`, `offer_choices`, `request_check`, `ruling`); invalid beats are dropped, logged and flag the turn for the Auditor.
+- E6: Validate and apply beats (`reveal`, `move_to`, `npc_mood`, `set_flag`, `offer_choices`, `request_check`, `ruling`, `apply_mechanic`, `npc_harm`); invalid beats are dropped, logged and flag the turn for the Auditor.
 - E7: Apply the crunch dial's adjudication policy in code (whether a roll is called, how strictly rules are looked up); the dial setting comes from system default, then module override, then player preference.
 - E8: Keep an append-only canon ledger of established facts, precedents, reveals and clue relocations.
+- E10: NPC harm: `npc_harm` rolls damage (dice or a number) against an NPC's health from their stat block; at 0 they are down or dead (dead NPCs stay dead and can't act or talk). `apply_mechanic` runs a system mechanic on the character (damage, a stress check) with inputs the engine rolls. Added 2026-11-30 (playtest).
 - E9: Partition secrets: the player-facing API never returns `gm_only` fields or `unknown` nodes; reveals only after a validated `reveal` beat.
 
 **Harness (H)**
@@ -82,6 +83,7 @@ Groups: C = Codex (ingestion), E = Engine, H = Harness, N = Narrator, V = Presen
 - H7: Small outputs carry `confidence`; low confidence or two schema failures means one retry at Mid; every escalation is logged.
 - H8: Scribe (Small) runs after each turn, off the critical path: new ledger facts, journal entries, entity updates.
 - H9: All model calls go through one client interface with a live backend and a fake/recorded backend; tests, smoke runs and `tools/check.py` never call a live API.
+- H11: Out-of-game questions: the Intent Parser marks a question to the GM about rules, odds or what the character would know (`meta`); the Narrator answers it out of character, nothing in the world changes (only `offer_choices` and `ruling` beats apply), the turn and timers don't advance, and the choices and any pending roll stay. The Narrator doesn't pre-clarify every action: sometimes the player acts without knowing the outcome. Added 2026-11-30 (playtest).
 - H10: Prompts put the stable prefix first (persona, beat definitions, schema summary, module overview without secrets) so it is prompt-cached; the changing packet comes last.
 
 **Narrator (N)**
@@ -106,7 +108,8 @@ Groups: C = Codex (ingestion), E = Engine, H = Harness, N = Narrator, V = Presen
 - V5: Dice moment: the player clicks to roll and the animation plays while the Narrator call runs.
 - V6: Journal: engine facts (people, places, items, clues), player notes (loose or attached to an entity), suspicions shown apart from facts, per-note share-with-Narrator toggle (off by default; the Recapper always sees notes).
 - V7: SVG map drawn from the module graph with knowledge states (rumoured = dotted outline, known, visited, cleared).
-- V8: Theme skin per system from data (Mothership: CRT scanlines, monospace terminal type, amber/green accents).
+- V8: Theme skin per system from data (Mothership: CRT scanlines, monospace terminal type, amber/green accents; a mediscan body silhouette that changes colour with injury and a heartbeat monitor, added 2026-11-30).
+- V9: Inventory: what the character carries, wears and wields, with item stats (a plain list in the sheet from m2; starting gear from creation with the first compiled system in m3; the full panel with m5's UI). Added 2026-11-30.
 
 **Assets (A)**
 
@@ -199,7 +202,20 @@ Placeholder art: none until m5; m5 uses flat themed placeholders (blueprint outl
 Each ends in something Jarrad can run and check. The data loader and model client come first so nothing after them is hard-coded or calls a model directly.
 
 1. ✅ (merged 2026-11-30) **Codex v0:** data loader (all types above, validation, mod override, hot reload), tier mapping and agent definitions, model client with live and fake backends, minimal cost log, then ingestion of the Mothership source manifest into a system schema and rules index, with estimate → approve → run and a step cache. Debug: D2, D7, D8. Done when an approved `codex run` on the Mothership manifest produces a schema and rules index that pass validation, Jarrad's hand review finds stats, saves, resolution and panic correct, and changing a tier mapping in data changes which model is called (C1–C3, C5, C7, C8, C12, C14–C16, H1, H2, H9, K1, K5). In m1, C5 validates every record and the diff code is built and fixture-tested; the second pass that feeds it arrives with C4 in m3.
-2. **Engine + harness, text only:** dice, rules, state, beats, ledger, secrets filter; the turn pipeline with Intent Parser, Rules Clerk, packet builder, Narrator, Scribe; character creation; named saves; spend cap; plain chat UI. Debug: D1, D3–D6. Done when Jarrad creates a character and plays the homebrew scenario to its ending in the browser, a fake-model smoke run completes a scripted 10-turn session, and the secrets test passes (E1–E9, H3–H8, H10, N1–N5, N9, V1, V2, S1–S3, K2).
+2. ✅ (merged 2026-12-01) **Engine + harness, text only:** dice, rules, state, beats, ledger, secrets filter; the turn pipeline with Intent Parser, Rules Clerk, packet builder, Narrator, Scribe; character creation; named saves; spend cap; plain chat UI. Debug: D1, D3–D6. Done when Jarrad creates a character and plays the homebrew scenario to its ending in the browser, a fake-model smoke run completes a scripted 10-turn session, and the secrets test passes (E1–E10, H3–H8, H10, H11, N1–N5, N9, V1, V2, S1–S3, K2; plain-list V9).
+   m2 design (settled 2026-11-30, reasons in `docs/decisions.md`):
+   - **Corrections (C7):** hand corrections for a compiled system live in git-ignored `library/compiled/<manifest>/corrections.json` as `{target, op: remove|replace|merge, value, reason, page}` entries, applied by code after every compile (no API cost) and listed in `review.md`.
+   - **Narrator guidance:** a Codex `guidance` step (one Mid call) distils the `gm_guide` book into short paraphrased GM guidance in `library/compiled/<manifest>/guidance.md`, added to the Narrator's cached prefix when present.
+   - **Module graph format v1 (C9):** defined in m2; the homebrew scenario's graph is hand-written in it and m3's compiler writes the same format. Every player-facing field carries `known`, `discoverable` or `gm_only`.
+   - **Narrator output (N1, N2):** one streamed call; prose streams as text, beats arrive as tool calls and are validated by the engine after the stream ends.
+   - **When rolls happen (H3, E7):** free-text actions go through the Intent Parser and action map before narration; the engine rolls and the Narrator narrates the given outcome. A `request_check` beat becomes a "Roll" choice on the next turn.
+   - **Crunch dial fields (E7, N4):** per preset `roll_at_risk` (lowest risk that calls for a roll), `rules_clerk` (`unmapped_and_edge`, `unmapped`, `never`), `narrator_tier`, `narrative_weight`. Setting: system default → module override → player choice at session start.
+   - **Spend cap (K2):** counts live spend only; fake-backend list-price costs are shown but never trip it. From the warning, Top step-ups stop; at the cap, live calls stop with a message.
+   - **Saves (S1–S3):** an `auto` save after every turn plus named saves; each session keeps its model responses in SQLite for replay.
+   - **Fake Narrator (D8):** a rule-driven stub (narrates node text, follows named exits, reveals clues on success), so the homebrew scenario is playable to its ending for free.
+   - **Scribe (H8):** journal entries stored in m2 and shown in the debug panel; the player journal is m5 (V6).
+   - **Creation Guide (N9):** one flavour line per creation step, requested non-blocking; the wizard works without it.
+   - **Playtest additions (2026-11-30):** H11 out-of-game questions and E10 NPC harm / `apply_mechanic` are built in m2; V9 inventory is a plain list in m2; the mediscan readout joins V8 in m5; the map stays V7 in m5.
 3. **Module ingestion:** module graph for *The Haunting of Ypsilon 14* with double extraction, conflict settling, spoiler-safe report, lazy re-verification and clue relocation. Done when the module compiles with a review report Jarrad can clear without spoilers, and the first scene plays in the chat UI (C4, C6, C9, C10, C13, N6).
 4. **Cost telemetry:** per-agent budgets and the cost dashboard; tune budgets and tiers on real sessions. Done when the dashboard shows a real session's cost per turn and agent, and a 3-hour session stays under the cap (K3, K4).
 5. **Visual-novel UI:** stage from layout specs (placeholders), dialogue box, dice moment, journal with notes and suspicions, SVG map with knowledge states, Mothership theme. Done when a full session of the homebrew scenario plays in the VN UI with the map filling in and notes saving (V3–V8).
@@ -226,6 +242,8 @@ Settled before milestone 1 (reasons in `docs/decisions.md`):
 - Confirm Google AI Pro Cloud credits apply to Gemini API-key usage before m6 (some users report needing prepaid credits first).
 - Map *The Haunting of Ypsilon 14*'s structure into the module graph and check it fits a solo MVP session length (m3).
 - Spend cap of US$5 is a starting guess; revisit with m4 telemetry.
+- After m4 telemetry: consider a subscription-plan backend (Claude Agent SDK signed in with Jarrad's Claude plan) with the API kept as a fallback and a toggle. It would be a new backend behind the one model client (H9); check first that the plan's terms allow it for this use, and how cost logging and the spend cap would work. Jarrad, 2026-12-01.
+- m4 (H10 change, design first): more of the Narrator's prompt cached by placing an append-only block of recent turns right after the cached prefix and before the per-turn packet, reset every ~10 turns into a rolling summary (pairs with N7's Recapper). Measure with the cost command before and after. Jarrad's idea, 2026-11-30.
 - After the MVP: compile and enforce the ship and economy rules flagged in the first Mothership compile (ship classes, megadamage, space travel and fuel costs, shore leave, bankruptcy). Deferred by Jarrad 2026-11-30; not needed for *The Haunting of Ypsilon 14*.
 - m2 (Narrator, N3/N5): listed item and service costs are guidelines, not fixed prices. The Narrator may vary a price when there is an in-universe reason (location, scarcity, who is selling); the varied price becomes a precedent in the ledger. Jarrad 2026-11-30.
 - After the MVP: design a rules and stats checking tool, so verifying a new system or module against its books is quick (hand review of `review.md` is slow for large books).

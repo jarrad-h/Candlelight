@@ -1,0 +1,11 @@
+{
+  "_comment": "Fake Narrator guidance for the Salvage Rules fixture (hand-written, no book text).",
+  "default": {
+    "sections": [
+      {"title": "Pacing", "points": ["Keep scenes short and end each one on a question for the player.",
+                                     "Let quiet moments breathe before danger arrives."]},
+      {"title": "Fair rulings", "points": ["Call for a roll only when failure would be interesting.",
+                                           "Say what is at stake before the dice are rolled."]}
+    ]
+  }
+}

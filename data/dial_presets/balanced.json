@@ -1,4 +1,8 @@
 {
   "name": "Balanced",
-  "description": "Rolls when failure is interesting; common rules applied, edge cases ruled."
+  "description": "Rolls when failure is interesting; common rules applied, edge cases ruled.",
+  "roll_at_risk": "medium",
+  "rules_clerk": "unmapped",
+  "narrator_tier": "mid",
+  "narrative_weight": "Balance story and rules: roll when failure would be interesting, otherwise let the fiction flow."
 }

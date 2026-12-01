@@ -3,6 +3,7 @@
   estimate <manifest>            work out what a run would call and cost; saves a plan (C16)
   run <plan_id> --approve        run exactly that plan; refuses if anything changed
       [--keep-compile]           reuse the last compiled rules instead of compiling (free)
+  correct <manifest>             re-apply corrections.json to the last compiled schema (free)
   status <manifest>              the last run's result
   search <manifest> <words...>   search the rules index, with citations (C8)
 
@@ -20,7 +21,7 @@ import sys
 from pathlib import Path
 
 from candlelight import paths
-from candlelight.codex.pipeline import CodexContext, CodexError, Plan, estimate, run_plan
+from candlelight.codex.pipeline import CodexContext, CodexError, Plan, estimate, reapply_corrections, run_plan
 from candlelight.codex.rules_index import search
 from candlelight.data.loader import DataError, load_repo_definitions
 from candlelight.llm.client import ModelClientError, make_client
@@ -29,15 +30,18 @@ from candlelight.llm.client import ModelClientError, make_client
 def format_plan(plan: Plan) -> str:
     lines = [
         f"Plan {plan.plan_id}  (manifest {plan.manifest}, backend {plan.backend})",
-        "Books: " + ", ".join(f"{b} {n} pages" for b, n in plan.books.items())
+        "Books: "
+        + ", ".join(f"{b} {n} pages" for b, n in plan.books.items())
         + f"; {len(plan.skipped_pages)} blank/art pages skipped locally",
         "",
         f"{'book':<28}{'step':<19}{'model':<20}{'batch':<7}{'run':>5}{'cached':>8}{'tokens in':>11}"
         f"{'out':>9}{'US$':>9}",
     ]
     for s in plan.steps:
-        lines.append(f"{s.book:<28}{s.step:<19}{s.model:<20}{'yes' if s.batch else 'no':<7}{s.pages_to_run:>5}"
-                     f"{s.pages_cached:>8}{s.input_tokens:>11,}{s.output_tokens:>9,}{s.cost_usd:>9.2f}")
+        lines.append(
+            f"{s.book:<28}{s.step:<19}{s.model:<20}{'yes' if s.batch else 'no':<7}{s.pages_to_run:>5}"
+            f"{s.pages_cached:>8}{s.input_tokens:>11,}{s.output_tokens:>9,}{s.cost_usd:>9.2f}"
+        )
         if s.note:
             lines.append(f"{'':<47}{s.note}")
     lines += [
@@ -52,8 +56,9 @@ def format_plan(plan: Plan) -> str:
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="candlelight.codex", description=__doc__,
-                                     formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser = argparse.ArgumentParser(
+        prog="candlelight.codex", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
     parser.add_argument("--sources-dir", type=Path, help="override the manifest's sources_dir")
     sub = parser.add_subparsers(dest="command", required=True)
     p = sub.add_parser("estimate")
@@ -61,8 +66,13 @@ def main(argv: list[str] | None = None) -> int:
     p = sub.add_parser("run")
     p.add_argument("plan_id")
     p.add_argument("--approve", action="store_true")
-    p.add_argument("--keep-compile", action="store_true",
-                   help="reuse the last schema's compiled rules (no compile calls); attach current tables and items")
+    p.add_argument(
+        "--keep-compile",
+        action="store_true",
+        help="reuse the last schema's compiled rules (no compile calls); attach current tables and items",
+    )
+    p = sub.add_parser("correct")
+    p.add_argument("manifest")
     p = sub.add_parser("status")
     p.add_argument("manifest")
     p = sub.add_parser("search")
@@ -88,12 +98,23 @@ def main(argv: list[str] | None = None) -> int:
 
         client = make_client(lambda: defs, paths.repo_root(), paths.library_dir(), paths.var_dir() / "candlelight.db")
         ctx = CodexContext(defs, client, paths.library_dir(), paths.repo_root(), args.sources_dir)
+        if args.command == "correct":
+            report = reapply_corrections(ctx, args.manifest)
+            print(
+                f"Corrections applied: {len(report.corrections)}; schema "
+                f"{'valid' if report.schema_valid else 'NOT valid'}."
+            )
+            for e in report.schema_errors:
+                print(f"  {e}")
+            return 0 if report.schema_valid else 1
         if args.command == "estimate":
             print(format_plan(estimate(ctx, args.manifest)))
             return 0
         report = asyncio.run(run_plan(ctx, args.plan_id, args.approve, args.keep_compile))
-        print(f"Run finished: schema {'valid' if report.schema_valid else 'NOT valid'}, "
-              f"spent US${report.spent_usd:.2f}, {report.flags} flags, {len(report.failed)} failed calls.")
+        print(
+            f"Run finished: schema {'valid' if report.schema_valid else 'NOT valid'}, "
+            f"spent US${report.spent_usd:.2f}, {report.flags} flags, {len(report.failed)} failed calls."
+        )
         print(f"Review sheet: {paths.library_dir() / 'compiled' / report.manifest / 'review.md'}")
         return 0 if report.schema_valid and not report.failed else 1
     except DataError as e:

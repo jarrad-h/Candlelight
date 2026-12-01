@@ -24,11 +24,19 @@ def setup(tmp_path: Path):
     tree = build_tree(tmp_path / "tree")
     fakes = tmp_path / "fakes"
     fakes.mkdir()
-    (fakes / "test_agent.json").write_text(json.dumps({
-        "rules": [{"match": ["TABLE PAGE"],
-                   "response": {**CLASSIFICATION, "page_type": "table", "topics": ["{{meta.book}}"]}}],
-        "default": CLASSIFICATION,
-    }))
+    (fakes / "test_agent.json").write_text(
+        json.dumps(
+            {
+                "rules": [
+                    {
+                        "match": ["TABLE PAGE"],
+                        "response": {**CLASSIFICATION, "page_type": "table", "topics": ["{{meta.book}}"]},
+                    }
+                ],
+                "default": CLASSIFICATION,
+            }
+        )
+    )
     store = DataStore(tree / "data", tree / "mods", tree / "prompts", tree)
     client = ModelClient(lambda: store.current, FakeBackend(fakes), CostLog(tmp_path / "cost.db"))
     return tree, store, client
@@ -57,7 +65,9 @@ def test_changing_tier_mapping_changes_model_called(setup):
     asyncio.run(client.call(req("hello"), session="s"))
     rows = client.cost_log.rows("s")
     assert [(r["tier"], r["model"]) for r in rows] == [
-        ("small", "model-small-a"), ("mid", "model-mid-a"), ("mid", "model-mid-b"),
+        ("small", "model-small-a"),
+        ("mid", "model-mid-a"),
+        ("mid", "model-mid-b"),
     ]
 
 
@@ -103,8 +113,15 @@ def test_custom_ids_checked(setup):
 
 
 def test_cost_arithmetic_and_batch_discount():
-    tier = Tier(provider="anthropic", model="m", input_usd_per_mtok=2, output_usd_per_mtok=10,
-                cache_read_usd_per_mtok=0.1, cache_write_usd_per_mtok=2.5, batch_discount=0.5)
+    tier = Tier(
+        provider="anthropic",
+        model="m",
+        input_usd_per_mtok=2,
+        output_usd_per_mtok=10,
+        cache_read_usd_per_mtok=0.1,
+        cache_write_usd_per_mtok=2.5,
+        batch_discount=0.5,
+    )
     usage = Usage(input_tokens=1_000_000, output_tokens=100_000, cache_read_tokens=1_000_000, cache_write_tokens=0)
     assert cost_usd(usage, tier, batch=False) == pytest.approx(2 + 1 + 0.1)
     assert cost_usd(usage, tier, batch=True) == pytest.approx((2 + 1 + 0.1) / 2)
@@ -112,8 +129,13 @@ def test_cost_arithmetic_and_batch_discount():
 
 def test_live_params_put_cached_prefix_first(setup):
     _, _, client = setup
-    call = client.resolve(ModelRequest(agent_id="test_agent", custom_id="r",
-                                       parts=(Part(text="page"), Part(image_png=b"\x89PNG", image_size=(10, 10)))))
+    call = client.resolve(
+        ModelRequest(
+            agent_id="test_agent",
+            custom_id="r",
+            parts=(Part(text="page"), Part(image_png=b"\x89PNG", image_size=(10, 10))),
+        )
+    )
     params = build_params(call)
     assert params["model"] == "model-small-a"
     assert params["system"][0]["cache_control"] == {"type": "ephemeral"}
@@ -127,3 +149,31 @@ def test_backend_defaults_to_fake(monkeypatch):
     monkeypatch.setenv("CANDLELIGHT_MODEL_BACKEND", "nonsense")
     with pytest.raises(ModelClientError):
         backend_name()
+
+
+def test_env_file_with_bom_crlf_and_empty_existing_var(tmp_path, monkeypatch):
+    from candlelight.llm.client import load_env_file
+
+    env = tmp_path / ".env"
+    env.write_bytes("﻿ANTHROPIC_API_KEY=sk-test-1\r\nexport OTHER_KEY='x'\r\n".encode())
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "")
+    monkeypatch.delenv("OTHER_KEY", raising=False)
+    load_env_file(env)
+    import os
+
+    assert os.environ["ANTHROPIC_API_KEY"] == "sk-test-1" and os.environ["OTHER_KEY"] == "x"
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "already-set")
+    load_env_file(env)
+    assert os.environ["ANTHROPIC_API_KEY"] == "already-set"
+
+
+def test_live_backend_without_key_is_a_clear_error(tmp_path, monkeypatch):
+    import pytest
+    from candlelight.data.loader import DataStore
+    from candlelight.llm.client import ModelClientError, make_backend
+    from conftest import REPO
+
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "")
+    store = DataStore(REPO / "data", REPO / "mods", REPO / "prompts", REPO)
+    with pytest.raises(ModelClientError, match="ANTHROPIC_API_KEY is not set"):
+        make_backend("live", store.current, tmp_path, tmp_path / "library")

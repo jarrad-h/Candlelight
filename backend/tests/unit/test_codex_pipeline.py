@@ -162,8 +162,14 @@ def test_compile_repair_fixes_only_the_broken_section(ctx):
     assert report.schema_valid, report.schema_errors
     # core, mechanics, creation, then core again as a repair; mechanics and creation re-run because
     # they were written against the broken core section (their inputs changed).
-    assert _compile_calls(ctx) == ["codex_compile_core", "codex_compile_mechanics", "codex_compile_creation",
-                                   "codex_compile_core", "codex_compile_mechanics", "codex_compile_creation"]
+    assert _compile_calls(ctx) == [
+        "codex_compile_core",
+        "codex_compile_mechanics",
+        "codex_compile_creation",
+        "codex_compile_core",
+        "codex_compile_mechanics",
+        "codex_compile_creation",
+    ]
 
 
 def test_compile_repair_targets_later_section(ctx):
@@ -201,22 +207,48 @@ def test_non_plain_item_cost_is_kept_as_text_and_flagged():
     from candlelight.data.system_schema import SourceBook
 
     book = Book(id="core", title="Core", file="core.pdf", role="tables")
-    recs = [ExtractedRecord(kind="item", id=i, name=i, summary="", dice="", zero_based=False, rows=[], entries=[],
-                            source_page=1, confidence=0.9, fields=[{"key": "cost", "value": c}]) for i, c in
-            [("pistol", "1,200cr"), ("suit", "1.5kcr")]]
+    recs = [
+        ExtractedRecord(
+            kind="item",
+            id=i,
+            name=i,
+            summary="",
+            dice="",
+            zero_based=False,
+            rows=[],
+            entries=[],
+            source_page=1,
+            confidence=0.9,
+            fields=[{"key": "cost", "value": c}],
+        )
+        for i, c in [("pistol", "1,200cr"), ("suit", "1.5kcr")]
+    ]
     asm = assemble([PageRecords(book, 1, recs)], [SourceBook(id="core", title="Core", role="tables")], 0.7)
     costs = {i.id: (i.cost, [f.value for f in i.fields]) for i in asm.items}
     assert costs == {"pistol": (1200, []), "suit": (1500, [])}
     assert not asm.flags
 
 
-@pytest.mark.parametrize("text, expected", [
-    ("40", (40, True)), ("1,200cr", (1200, True)), ("24kcr", (24000, True)), ("1.5kcr", (1500, True)),
-    ("100k credits", (100000, True)), ("2mcr", (2000000, True)), ("500kcr each", (500000, False)),
-    ("2d10x10", (None, False)), ("varies", (None, False)), ("", (None, False)),
-    ("2-5kcr", (None, False)), ("1,000-2,000cr", (None, False)), ("100\u2013200 cr", (None, False)),
-    ("2 or 3kcr", (None, False)), ("5 to 10kcr", (None, False)),
-])
+@pytest.mark.parametrize(
+    "text, expected",
+    [
+        ("40", (40, True)),
+        ("1,200cr", (1200, True)),
+        ("24kcr", (24000, True)),
+        ("1.5kcr", (1500, True)),
+        ("100k credits", (100000, True)),
+        ("2mcr", (2000000, True)),
+        ("500kcr each", (500000, False)),
+        ("2d10x10", (None, False)),
+        ("varies", (None, False)),
+        ("", (None, False)),
+        ("2-5kcr", (None, False)),
+        ("1,000-2,000cr", (None, False)),
+        ("100\u2013200 cr", (None, False)),
+        ("2 or 3kcr", (None, False)),
+        ("5 to 10kcr", (None, False)),
+    ],
+)
 def test_parse_cost(text, expected):
     from candlelight.codex.pipeline import parse_cost
 
@@ -226,8 +258,9 @@ def test_parse_cost(text, expected):
 def test_compile_sections_share_one_cached_prefix(ctx):
     from candlelight.codex.pipeline import COMPILE_AGENTS, section_request
 
-    calls = [ctx.client.resolve(section_request(ctx, name, "f" * 16, "RECORDS", {}, None, 0))
-             for name in COMPILE_AGENTS]
+    calls = [
+        ctx.client.resolve(section_request(ctx, name, "f" * 16, "RECORDS", {}, None, 0)) for name in COMPILE_AGENTS
+    ]
     assert len({c.system_text for c in calls}) == 1  # identical system prefix -> cache reads after the first
     assert "RECORDS" in calls[0].system_text
     assert all(c.request.parts[0].text.startswith("Write section") for c in calls)  # task prompt after prefix
@@ -278,9 +311,12 @@ def test_legacy_compile_keys_are_migrated_not_rerun(ctx):
     pages = json.loads((ctx.out_dir("salvage_rules") / "records.json").read_text())
     from candlelight.codex.pipeline import PageRecords, records_digest
     from candlelight.codex.records import ExtractedRecord
+
     books = {b.id: b for b in ctx.defs.sources["salvage_rules"].books}
-    prs = [PageRecords(books[p["book"]], p["page"], [ExtractedRecord.model_validate(r) for r in p["records"]])
-           for p in pages]
+    prs = [
+        PageRecords(books[p["book"]], p["page"], [ExtractedRecord.model_validate(r) for r in p["records"]])
+        for p in pages
+    ]
     # Rebuild the cache as an older run would have left it: sections under legacy keys only.
     outputs = {}
     for name, _ in COMPILE_SECTIONS:
@@ -329,8 +365,20 @@ def test_pages_with_only_items_or_tables_do_not_change_the_compile_key():
 
     def rec(kind, rid):
         dice = "1d10" if kind == "table" else ""
-        return ExtractedRecord(kind=kind, id=rid, name=rid, summary="", fields=[], dice=dice, zero_based=False,
-                               rows=[], entries=[], source_page=1, confidence=0.9)
+        return ExtractedRecord(
+            kind=kind,
+            id=rid,
+            name=rid,
+            summary="",
+            fields=[],
+            dice=dice,
+            zero_based=False,
+            rows=[],
+            entries=[],
+            source_page=1,
+            confidence=0.9,
+        )
+
     rules = [PageRecords(book, 1, [rec("rule", "armor")])]
     with_data = rules + [PageRecords(book, 2, [rec("item", "pistol"), rec("table", "weapons")])]
     assert rules_records_digest(rules) == rules_records_digest(with_data)
@@ -417,3 +465,71 @@ def test_plan_guard_checks_each_section(ctx):
     with pytest.raises(CodexError, match="compile_core needs a new call"):
         run(ctx, plan.plan_id)
     assert len(_compile_calls(ctx)) == calls
+
+
+def test_guidance_step_writes_paraphrased_guidance_and_caches(ctx):
+    plan = estimate(ctx, "salvage_rules")
+    guide = next(s for s in plan.steps if s.step == "guidance")
+    assert guide.book == "salvage_warden_notes" and guide.pages_to_run == 1 and guide.cost_usd > 0
+    report = run(ctx, plan.plan_id)
+    assert report.guidance.startswith("2 sections")
+    text = (ctx.out_dir("salvage_rules") / "guidance.md").read_text()
+    assert "## Fair rulings" in text and "Salvage Warden Notes" in text
+    again = estimate(ctx, "salvage_rules")
+    assert next(s for s in again.steps if s.step == "guidance").pages_cached == 1 and again.total_usd == 0
+
+
+def test_guidance_failure_does_not_invalidate_schema(ctx):
+    path = _fakes(ctx) / "codex_guidance.json"
+    path.write_text(json.dumps({"default": {"sections": "not a list"}}))
+    report = run(ctx, estimate(ctx, "salvage_rules").plan_id)
+    assert report.schema_valid and any(f.startswith("guidance:") for f in report.failed)
+
+
+def test_corrections_applied_after_compile_and_reapplied_for_free(ctx):
+    from candlelight.codex.pipeline import RAW_SCHEMA, reapply_corrections
+
+    out = ctx.out_dir("salvage_rules")
+    out.mkdir(parents=True, exist_ok=True)
+    (out / "corrections.json").write_text(
+        json.dumps([{"target": "crunch_default", "op": "replace", "value": "story", "reason": "test", "page": 2}])
+    )
+    report = run(ctx, estimate(ctx, "salvage_rules").plan_id)
+    assert report.schema_valid and report.corrections == ["`replace` `crunch_default` (p.2): test"]
+    assert SystemSchema.model_validate_json((out / "system_schema.json").read_text()).crunch_default == "story"
+    raw = SystemSchema.model_validate_json((out / RAW_SCHEMA).read_text())
+    assert raw.crunch_default != "story"
+    assert "Corrections applied" in (out / "review.md").read_text()
+
+    calls = len(ctx.client.cost_log.rows())
+    (out / "corrections.json").write_text(json.dumps([{"target": "stats.nope", "op": "remove"}]))
+    again = reapply_corrections(ctx, "salvage_rules")
+    assert len(ctx.client.cost_log.rows()) == calls  # free
+    assert not again.schema_valid and "no such entry" in again.schema_errors[0]
+    assert (
+        SystemSchema.model_validate_json((out / "system_schema.json").read_text()).crunch_default == raw.crunch_default
+    )
+
+
+def test_correction_naming_a_missing_id_lists_what_exists(ctx):
+    from candlelight.codex.pipeline import reapply_corrections
+
+    run(ctx, estimate(ctx, "salvage_rules").plan_id)
+    out = ctx.out_dir("salvage_rules")
+    (out / "corrections.json").write_text(
+        json.dumps(
+            [
+                {
+                    "target": "conditions.rattled.steps",
+                    "op": "replace",
+                    "value": [
+                        {"op": "check", "resolution": "save_check", "target": "saves.body_save", "store_as": "x"}
+                    ],
+                }
+            ]
+        )
+    )
+    report = reapply_corrections(ctx, "salvage_rules")
+    assert not report.schema_valid
+    hint = report.schema_errors[-1]
+    assert hint.startswith("IDs in this compile:") and "saves:" in hint and "resolutions:" in hint

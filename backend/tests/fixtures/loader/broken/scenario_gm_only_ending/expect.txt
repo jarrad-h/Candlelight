@@ -1,0 +1,1 @@
+data/scenarios/broken.json: module: endings.e: text is gm_only

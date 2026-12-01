@@ -37,8 +37,11 @@ class StubBatches:
 
     async def retrieve(self, batch_id):
         status = self.statuses.pop(0) if self.statuses else "ended"
-        return NS(id=batch_id, processing_status=status,
-                  request_counts=NS(processing=0 if status == "ended" else 1, succeeded=0, errored=0))
+        return NS(
+            id=batch_id,
+            processing_status=status,
+            request_counts=NS(processing=0 if status == "ended" else 1, succeeded=0, errored=0),
+        )
 
     async def cancel(self, batch_id):
         self.cancelled += 1
@@ -48,6 +51,7 @@ class StubBatches:
             for cid in self.ids:
                 if cid in self.results_by_id:
                     yield NS(custom_id=cid, result=self.results_by_id[cid])
+
         return gen()
 
 
@@ -68,6 +72,7 @@ def client_for(tmp_path):
 
     def make(backend):
         return ModelClient(lambda: store.current, backend, CostLog(tmp_path / "cost.db"))
+
     return make
 
 
@@ -76,10 +81,15 @@ def reqs(n=2):
 
 
 def test_batch_results_mapped_by_custom_id_with_errors(tmp_path, client_for):
-    stub = StubBatches(["in_progress", "ended"], {
-        "c0": NS(type="succeeded", message=message()),
-        "c1": NS(type="errored", error=NS(type="error", error=NS(type="invalid_request_error", message="bad effort"))),
-    })
+    stub = StubBatches(
+        ["in_progress", "ended"],
+        {
+            "c0": NS(type="succeeded", message=message()),
+            "c1": NS(
+                type="errored", error=NS(type="error", error=NS(type="invalid_request_error", message="bad effort"))
+            ),
+        },
+    )
     client = client_for(make_backend(tmp_path, stub))
     ok, bad = asyncio.run(client.call_many(reqs(), session="s"))
     assert ok.parsed.page_type == "rules" and ok.batch
@@ -91,8 +101,9 @@ def test_batch_results_mapped_by_custom_id_with_errors(tmp_path, client_for):
 
 
 def test_interrupted_batch_is_resumed_not_resubmitted(tmp_path, client_for):
-    stub = StubBatches(["in_progress"], {"c0": NS(type="succeeded", message=message()),
-                                         "c1": NS(type="succeeded", message=message())})
+    stub = StubBatches(
+        ["in_progress"], {"c0": NS(type="succeeded", message=message()), "c1": NS(type="succeeded", message=message())}
+    )
 
     async def boom(*_):
         raise KeyboardInterrupt
@@ -111,8 +122,10 @@ def test_interrupted_batch_is_resumed_not_resubmitted(tmp_path, client_for):
 
 
 def test_timed_out_batch_is_cancelled_and_finished_results_kept(tmp_path, client_for):
-    stub = StubBatches(["in_progress", "canceling", "ended"],
-                       {"c0": NS(type="succeeded", message=message()), "c1": NS(type="canceled")})
+    stub = StubBatches(
+        ["in_progress", "canceling", "ended"],
+        {"c0": NS(type="succeeded", message=message()), "c1": NS(type="canceled")},
+    )
     client = client_for(make_backend(tmp_path, stub, timeout=-1))
     ok, cancelled = asyncio.run(client.call_many(reqs(), session="s"))
     assert stub.cancelled == 1
@@ -123,3 +136,49 @@ def test_timed_out_batch_is_cancelled_and_finished_results_kept(tmp_path, client
 def test_refusal_and_truncation_are_errors(stop):
     resp = parse_message("c", message(stop=stop), 0.1)
     assert resp.text is None and resp.error == f"stopped: {stop}" and resp.usage.input_tokens == 100
+
+
+def test_narrator_tool_calls_become_beats_and_params_carry_tools():
+    import json
+
+    from candlelight.llm.backends import build_params
+    from candlelight.llm.client import make_client
+    from conftest import REPO
+
+    store = DataStore(REPO / "data", REPO / "mods", REPO / "prompts", REPO)
+    client = make_client(
+        lambda: store.current, REPO, Path("/nonexistent"), Path("/tmp/cl-cost-stub.db"), backend="fake"
+    )
+    call = client.resolve(ModelRequest("narrator", (Part(text="{}"),), custom_id="nr-1"))
+    params = build_params(call)
+    names = [t["name"] for t in params["tools"]]
+    assert names == [
+        "reveal",
+        "move_to",
+        "npc_mood",
+        "set_flag",
+        "offer_choices",
+        "request_check",
+        "ruling",
+        "apply_mechanic",
+        "npc_harm",
+    ]
+    assert "output_config" not in params and params["tools"][-1]["cache_control"]["type"] == "ephemeral"
+    assert all("type" not in t["input_schema"].get("properties", {}) for t in params["tools"])
+    usage = NS(input_tokens=10, output_tokens=5, cache_read_input_tokens=0, cache_creation_input_tokens=0)
+    msg = NS(
+        usage=usage,
+        stop_reason="tool_use",
+        model="m",
+        content=[
+            NS(type="text", text="You step in. "),
+            NS(type="text", text="Cold."),
+            NS(type="tool_use", name="move_to", input={"node": "hab_corridor"}),
+            NS(type="tool_use", name="offer_choices", input={"choices": ["A", "B"]}),
+        ],
+    )
+    resp = parse_message("nr-1", msg, 0.1, tools=True)
+    assert json.loads(resp.text) == {
+        "text": "You step in. Cold.",
+        "beats": [{"type": "move_to", "node": "hab_corridor"}, {"type": "offer_choices", "choices": ["A", "B"]}],
+    }

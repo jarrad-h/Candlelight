@@ -4,6 +4,99 @@ One entry per milestone: what was built (by requirement ID), deviations from the
 
 ---
 
+## Milestone 2: Engine + harness, text only (2026-11-30 to 2026-12-01, merged 2026-12-01)
+
+### Stopped at / Next step
+Stopped at: m2 merged to `main` (GREEN: 243 pytest tests, 6 vitest tests; smoke plays 12 turns to an ending with an out-of-game question and replays identically). Live homebrew session played; Mothership recompiled live with guidance, two corrections applied, schema VALID; Jarrad reviewed `review.md` and confirmed m2.
+Next step: say "start", then plan m3 (module ingestion: *The Haunting of Ypsilon 14*) on a new branch `m3-module-ingestion`.
+Open questions carried forward:
+- First live Narrator run: prose quality, beat discipline, latency (nothing live has run yet).
+- Corrections file contents for Mothership (`credits`, `toxic_atmosphere`), written by Jarrad on the PC.
+- Rules and stats checking tool, ship/economy rules (after the MVP); Gemini MCP choice (m6); Ypsilon 14 structure vs session length (m3).
+
+### Built
+- **C7 corrections (m1 carry-over):** `library/compiled/<manifest>/corrections.json` with `remove` / `replace` / `merge` by ID path, applied by code after every compile and by `codex correct <manifest>` (free); the schema as compiled is kept in `system_schema.compiled.json`; applied corrections and failures in `review.md`.
+- **Narrator guidance:** Codex `guidance` step (`codex_guidance`, Mid, batch) distils the `gm_guide` book into paraphrased guidance (`guidance.md` in `library/`), in the plan and estimate, cached, read into the Narrator's prefix. A guidance failure never invalidates the schema.
+- **Module graph format v1 (C9 shape):** `data/module_graph.py`: facts with `known` / `discoverable` / `gm_only`, nodes, exits (with `requires`), hazards (system mechanics, on enter or on failed check), timers, NPCs (motive, voice, secrets, stats, attitude), clues to conclusions, flags, triggers, endings; validated against the system. The homebrew scenario now has *The Silent Relay*: 5 nodes, 2 NPCs, a 3-clue chain, 3 endings (original content).
+- **E1:** splitmix64 dice RNG whose state is one integer in the game state; forced rolls queue (D3).
+- **E2:** resolution from the schema: roll-under/over (with or without equal), advantage/disadvantage (best/worst by outcome), auto success/failure, doubles and natural criticals, skill bonus as `input.bonus`.
+- **E3:** mechanics runner for every step op, clamped to stat ranges and resource `low`..`max`, table-row and condition effects, bounded depth.
+- **E4:** creation runner (roll, table roll, choice with effects and skills, derived, text) then resource start values and entry into the start node.
+- **E5, E8:** `GameState` (node, knowledge states, revealed facts, clues, flags, NPC states, hazards, timers, triggers, choices, pending check, append-only ledger, journal, ending); triggers settle in bounded passes; endings in file order.
+- **E6:** seven beats as pydantic models (also the Narrator's tool schemas), validated against the state after each earlier beat; invalid ones dropped, logged, and the turn flagged (`audit`).
+- **E7:** dial presets gained `roll_at_risk`, `rules_clerk`, `narrator_tier`, `narrative_weight`; system default → module override → player choice.
+- **E9:** `player_view` built field by field from visible content; `player_events` filters GM events (triggers, flags, timers, rejected beats, rulings, gm-only hazards). Secrets tests walk every fact through a scripted playthrough, and the API test checks every HTTP and SSE body.
+- **H3-H8, H10, N1-N5, N9:** `harness/turn.py` pipeline; six game agents in data with prompts in `prompts/game/`; Intent Parser with clarifying questions; action map → engine roll before narration; Rules Clerk only when the dial says (with rules-index passages when the system has an index); packet builder cutting ledger, then precedents, then older turns to the Narrator's budget, Lorekeeper ranking when many compete; Narrator streams prose and proposes beats as tool calls; Scribe after the turn (ledger facts, journal); Creation Guide flavour per step, non-blocking. H7 escalation: schema failures retry, then one step up; low confidence one step up; logged as escalated.
+- **K2:** session spend cap on live spend only; from the warning the Narrator drops to `narrator_warn_tier`; at the cap live calls stop with a message.
+- **S1-S3:** SQLite sessions, named and `auto` saves (after every turn), turn log and per-session model-response log; `replay` re-runs a save's later turns against the logged responses in a scratch store and reports identical or the first divergence.
+- **Model client:** tier override per request, `escalated` on cost rows, `stream()` with text deltas, tool definitions from the beat models (cached), tool calls parsed into `{text, beats}`; fake backend streams in chunks and takes code handlers (the rule-driven fake Intent Parser and Narrator, D8).
+- **API:** FastAPI with SSE turns (`narration`, `event`, `state`, `done`, `error`), creation, flavour, saves, resume log, per-session lock; serves `frontend/dist` when built. **D1:** debug routes only with `CANDLELIGHT_DEBUG=1`.
+- **D2-D6:** debug commands `sessions`, `seed`, `force-roll`, `packet`, `prompt`, `beats`, `agent-output`, `gm-view`, `jump`, `flag`, `save`, `load`, `saves`, `replay`, `ledger`, `journal`, shared by the console, the debug panel and tests; a running server picks up console edits from the auto save.
+- **V1, V2:** Svelte 5 (runes) + Vite + TypeScript: home (new or resume), creation wizard, chat with streamed narration, roll and event lines, choice buttons and free text, location, clues and sheet panels, save box, ending panel, debug panel.
+- **Tests:** engine core and play, secrets, session store, harness end to end (play to an ending, replay identical, escalation, spend cap, dial step-down, clarify, choices skip the parser), API leak test, debug commands, corrections, guidance, live-backend stub for tool calls, 4 new broken loader fixtures; vitest for the SSE parser and chat log. Smoke: the Codex run plus a scripted 12-turn game.
+
+### Deviations and why
+- `move_to` is a beat, not an engine move on intent: the Narrator decides whether the move happens (a risky move gets a `request_check`). The engine still validates exits and locks.
+- Endings' texts are `discoverable` facts the engine reveals when the ending is reached (so `gm_only` stays never-shown); timers got an `anywhere` field (life support counts on every turn).
+- Clarifying questions don't advance the turn counter and skip the Narrator.
+- Spend-cap tests fake a live backend by renaming the fake backend; no live call is made.
+- New dependencies: `fastapi`, `uvicorn`, `httpx` (dev); frontend `svelte` 5, `vite` 8, `typescript` 6 (svelte-check doesn't take TypeScript 7 without extra setup), `svelte-check`, `vitest`. The lockfile was made on Node 22 in the cloud (the project pins Node 24); `npm ci` on the PC should accept it.
+
+### Review (code-reviewer) fixes
+- Fix first, fixed: loading a save left the abandoned turns in the Narrator's recent turns, the resumed story and replays → each save records its lineage (turn and response rows); loading marks exactly those rows active (decision 2026-11-30).
+- Fix first, fixed: replay defaulted to the auto save (replayed nothing) and only compared state for creation → replay needs a named save (the debug command picks the newest), compares the state hash after every row, runs the Scribe where it ran (now its own row), re-applies debug edits (now logged as turns), and a turn that fails part-way sets its logged responses aside.
+- Fix first, fixed: secret paths → the module check rejects trigger reveals of `gm_only` facts and `gm_only` ending texts (broken fixture), `reveal()` refuses `gm_only` as a second guard, the Intent Parser's scene (whose clarifying question reaches the player) and the fake Narrator's choices leave out undiscovered exits; the API test now checks `/log` and unrevealed discoverable text too.
+- Later, done now: the turn route takes the session under the lock; post-turn failures are logged; unknown `/api/*` paths are 404 (not the SPA page); a save-format version check on load; N4 step-ups carry a cost-log note; packet size estimated on the text as sent; input length, Scribe and precedent limits moved to `game.json`; the opening scene also starts after a reload before it ran; the smoke session clicks a choice button.
+- Later, not done: blocking SQLite on the event loop (fine for one local player; move to a thread or one connection before multiplayer or slow disks); cost reads scan the session's rows per call; the packet never cuts location or NPCs and the budget can go negative with a very long `guidance.md`; a live stream that fails part-way logs zero usage; no `AbortController` on a turn stream; no unit tests for packet cut order and Rules Clerk routing; the smoke session doesn't touch the Clerk, the Lorekeeper, `request_check` or SSE.
+- Design questions answered by Jarrad: Intent Parser and Rules Clerk retry on Small only, no Mid step-up (data change); clarifying questions therefore no longer escalate; guidance by system ID is fine for now (decision 2026-11-30). The questions were: H7 escalation can add Mid calls to the critical path (Intent Parser or Clerk stepping up), against "at most one Small plus one Mid"; every clarifying question escalates first because `intent_clarify_below` 0.4 < `min_confidence` 0.5; guidance is looked up by system ID, so the homebrew scenario never uses the Mothership guidance.
+
+### What to look at (playtest)
+- See the checklist in the handover message.
+
+### Known gaps and questions
+- No live model call has run in m2: Narrator prompt quality, beat discipline and streaming against the real API are untested.
+- The player journal UI is m5 (V6); journal entries show in the debug panel only.
+- Compiled modules from `library/` arrive with m3; m2 plays `data/scenarios/` only.
+
+### Key tuning values
+- Agents: narrator mid (story preset: top), budget 24000 in / 2000 out; intent parser, rules clerk small, 2 tries on schema failure, no step-up; lorekeeper, scribe, creation guide small.
+- Dial presets: crunchy roll at low risk, Clerk on unmapped and edge cases; balanced roll at medium, Clerk on unmapped; story roll at high only, no Clerk, Narrator at top.
+- `game.json`: warn tier mid, clarify below 0.4, 4 recent turns, 30 ledger entries, Lorekeeper from 8 candidates, Scribe 5 facts per turn, Creation Guide on, 3 rules-index hits.
+
+### Cost (from the cost log)
+- Live homebrew session (balanced): 30 turns, 73 calls, US$0.57, about US$0.019 a turn; Narrator US$0.563 (30 calls), Scribe US$0.009, Intent Parser 5 calls, Creation Guide 7; cache hit rate 37%; 0 escalations; 0 Top step-ups. Critical path held at one Mid call per turn.
+- Mothership recompile (one paid run): US$0.83: compile sections about US$0.75 (core 0.18, creation 0.23, mechanics 0.34), guidance US$0.08; classify and extract cached.
+- Fake smoke game: 12 turns at list prices on estimated tokens (no real spend).
+
+---
+
+### 2026-11-30 — Playtest notes (Jarrad)
+- Live session, first turn: browser "TypeError"; server: Anthropic client "Could not resolve authentication method" → bug: the live backend started without `ANTHROPIC_API_KEY` (no usable `.env` on the second PC, or a BOM / empty variable hiding it). Fixed: `.env` loader tolerates a BOM, CRLF and `export`, fills an empty existing variable; live mode refuses to start without a key and says where to put it; client errors reach the player as a message.
+- Live 30-turn homebrew session (balanced dial), cost US$0.57: Narrator 30 calls US$0.563 (about 5.2k uncached input and 790 output tokens a call; the cached prefix works), Scribe US$0.009, Intent Parser 5 calls, 0 escalations. About US$0.019 a turn; a 3-hour session would be about US$2-3.
+- Cost, no prose impact → done: the Narrator's packet is sent as compact JSON (was indented; the debug `packet` command still shows it readable). Trimming recent turns or ledger entries was not done (risk of a forgetful Narrator). Prompt reorder for more caching → design change (H10, m4).
+- Narration felt good (tone, atmosphere). NPC dialogue a bit "Claude-coded" → tuning: `prompts/game/narrator.md` gains a "How people talk" section (people under pressure, short and specific, no assistant or counsellor phrasing).
+- Off the rails (leaving at once, attacking the doctor) → question answered in chat; NPC harm/death and combat beats → design change.
+- Out-of-game questions to the GM ("would the crowbar give advantage?") → design change.
+- Dice detail → bug against V1 roll results: checks and the roll button now show the numbers ("Grit 45 + Scavenging 10 = 55, with advantage: rolled 67 and 12 with advantage, kept 12, success"; an untrained skill shows +0). New `check_label`, `CheckResult.base/bonus/roll_text`.
+- The doctor's name and attitude showed on entering the med bay before she was seen → bug (E9): NPCs are listed only once noticed (description fact known or revealed); Dr Varga's description is now discoverable, and the Narrator reveals it when she is seen. Hidden from the Intent Parser's scene too. Regression test.
+- "Back to the hallway" line top right → bug (unclear UI): it was the exit list; the location panel now has a room summary (description, found details), "Here" and "Ways out" headings.
+- Found while checking: after a move the choice buttons still offered the old room's exits → bug: exits in the Narrator's packet carry the destination's name, description and exits, and the prompt asks for arrival narration and choices that fit the new place. Regression test.
+- Inventory and equipment panel, a mediscan / heartbeat readout, a map, room summary → map is V7 (m5); room summary done now; inventory/equipment and mediscan → design change.
+- Jarrad accepted the recommendations (spec and decisions 2026-11-30): built now in m2:
+  - **H11 out-of-game questions:** the Intent Parser's new `meta` field; the Narrator answers as "GM:", only `offer_choices` / `ruling` beats apply, no turn or timer advance, choices and pending rolls stay, no Scribe; logged as `meta` rows (replay covers them). The Narrator prompt also says not to pre-clarify or ask for a roll when the outcome isn't in doubt.
+  - **E10:** `npc_harm` (damage as dice or a number against stat-block health; hurt, down or dead; dead NPCs can't be targeted or change mood, and their body stays listed) and `apply_mechanic` (a system mechanic on the character with engine-rolled inputs, e.g. damage from an NPC's attack). The homebrew system gained an `attack` action (Reflex check). NPC state gained `health` and `status` (save format compatible).
+  - **V9 (plain list):** the sheet's gear list shows item stats; starting gear arrives with creation in m3.
+  - Mediscan readout → V8 in m5; prompt-cache reorder → m4 review list.
+
+### 2026-12-01 — Playtest notes (Jarrad)
+- Jarrad accepted the playtest additions without another live session, to save cost.
+- Subscription-plan backend (Agent SDK on his Claude plan, API as fallback) → spec review list, revisit after m4.
+- Step D: the m1 `credits` stat had already become a resource (nothing to remove). The m1 `toxic_atmosphere` condition had an empty failed-save amount. New debug commands `schema-ids` and `schema-entry` to look up IDs for corrections.
+- The paid recompile (US$0.83) renamed IDs the first corrections file used (`save_check` → `save`, `body_save` → `body`) → bug in usability, fixed: a correction naming a missing ID now lists the IDs in the compile. The corrections file may start with a BOM.
+- The new compile got `toxic_atmosphere` right and trimmed stats and saves to Mothership's four and three. Final corrections (git-ignored, on the PC): add `mechanics.toxic_atmosphere_exposure` (per-round damage the Narrator can apply) and remove the credits upper limit. Schema VALID. Jarrad reviewed `review.md`: looks right. m2 confirmed.
+
+---
+
 ## Milestone 1: Codex v0 (2026-11-30, merged 2026-11-30)
 
 ### Stopped at / Next step

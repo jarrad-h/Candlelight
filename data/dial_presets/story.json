@@ -1,4 +1,8 @@
 {
   "name": "Story",
-  "description": "Few rolls; the fiction leads and rulings favour pace."
+  "description": "Rolls only for high-stakes moments; the Narrator rules everything else (logged as precedents).",
+  "roll_at_risk": "high",
+  "rules_clerk": "never",
+  "narrator_tier": "top",
+  "narrative_weight": "Story first: rich atmosphere and character; rule small things in the fiction and keep rolls for real danger."
 }

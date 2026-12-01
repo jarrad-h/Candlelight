@@ -1,0 +1,10 @@
+{
+  "tier": "mid",
+  "prompt": "codex/gm_guidance.md",
+  "input_budget_tokens": 200000,
+  "output_budget_tokens": 16000,
+  "estimate_output_tokens": 4000,
+  "output_schema": "narrator_guidance",
+  "effort": "medium",
+  "batch": true
+}

@@ -1,0 +1,11 @@
+{
+  "tier": "small",
+  "prompt": "game/intent_parser.md",
+  "input_budget_tokens": 6000,
+  "output_budget_tokens": 600,
+  "estimate_output_tokens": 150,
+  "output_schema": "intent",
+  "escalation": {
+    "max_schema_failures": 2
+  }
+}

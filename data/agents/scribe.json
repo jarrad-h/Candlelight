@@ -1,0 +1,8 @@
+{
+  "tier": "small",
+  "prompt": "game/scribe.md",
+  "input_budget_tokens": 6000,
+  "output_budget_tokens": 1000,
+  "estimate_output_tokens": 300,
+  "output_schema": "scribe"
+}

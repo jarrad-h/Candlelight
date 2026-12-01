@@ -1,0 +1,15 @@
+{
+  "_comment": "Fake Rules Clerk (H5): no ruling, so the Narrator decides.",
+  "default": {
+    "mechanic": "",
+    "target": "",
+    "skill": "",
+    "advantage": 0,
+    "explanation": "[fake] No rule found; the GM rules in the fiction.",
+    "citation": {
+      "book": "",
+      "page": 0
+    },
+    "confidence": 0.9
+  }
+}

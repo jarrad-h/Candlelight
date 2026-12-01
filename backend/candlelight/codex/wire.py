@@ -218,8 +218,20 @@ def section_of(error: str) -> str:
 # --- wire -> schema ----------------------------------------------------------------------------
 
 # Fields where "" means "not set" (None in the schema).
-_NULLABLE = {"generation", "when", "advantage", "roll", "modifier", "target", "dice", "value", "table",
-             "resolution", "mechanic", "max"}
+_NULLABLE = {
+    "generation",
+    "when",
+    "advantage",
+    "roll",
+    "modifier",
+    "target",
+    "dice",
+    "value",
+    "table",
+    "resolution",
+    "mechanic",
+    "max",
+}
 
 
 def _cite(c: dict) -> dict | None:
@@ -289,9 +301,17 @@ def _wire(d: dict, model: type[W]) -> dict:
 
 def schema_to_wire(schema: SystemSchema) -> dict:
     data = schema.model_dump()
-    models = {"stats": WStat, "saves": WStat, "resources": WResource, "resolutions": WResolution,
-              "mechanics": WMechanic, "conditions": WCondition, "skills": WSkill, "creation": WCreationStep,
-              "action_map": WAction}
+    models = {
+        "stats": WStat,
+        "saves": WStat,
+        "resources": WResource,
+        "resolutions": WResolution,
+        "mechanics": WMechanic,
+        "conditions": WCondition,
+        "skills": WSkill,
+        "creation": WCreationStep,
+        "action_map": WAction,
+    }
     wire = {k: [_wire(x, m) for x in data[k]] for k, m in models.items()}
     wire["crunch_default"] = data["crunch_default"]
     return CompileOutput.model_validate(wire).model_dump()

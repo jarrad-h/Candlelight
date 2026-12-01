@@ -1,6 +1,10 @@
-"""Every debug action, in one place (D2). The CLI console, the m2 debug panel and tests call
-``run_command``; nothing else implements debug behaviour. m1 commands: data reload (D7),
-tier resolution, the model backend in use (D8), cost-log summary and Codex status.
+"""Every debug action, in one place (D2). The CLI console, the debug panel (through the API's
+debug route) and tests call ``run_command``; nothing else implements debug behaviour.
+
+m1: data reload (D7), tier resolution, the model backend in use (D8), cost-log summary, Codex
+status. m2 (sessions): dice seed and forced rolls (D3), the last packet, prompt, beats and agent
+outputs (D4), GM view (D5), jump to a node and set or clear flags (D6), saves, replay (S2),
+ledger and journal. A command may return a coroutine; ``run_command_async`` awaits it.
 """
 
 from __future__ import annotations
@@ -10,10 +14,16 @@ import json
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
 from candlelight.data.loader import DataStore
+from candlelight.engine.dice import seed_state
+from candlelight.engine.game import enter_node, settle
+from candlelight.engine.view import gm_view
+from candlelight.harness.turn import GameSession, Harness, HarnessError, replay
 from candlelight.llm.client import backend_name
 from candlelight.store.cost_log import CostLog
+from candlelight.store.sessions import AUTO, StoreError
 
 
 @dataclass
@@ -21,6 +31,7 @@ class DebugContext:
     store: DataStore
     cost_log: CostLog
     library: Path
+    harness: Harness | None = None
 
 
 @dataclass(frozen=True)
@@ -46,7 +57,7 @@ def command(name: str, usage: str, help: str):
     return wrap
 
 
-def run_command(ctx: DebugContext, name: str, *args: str) -> str:
+def run_command(ctx: DebugContext, name: str, *args: str) -> Any:
     if name not in COMMANDS:
         raise DebugCommandError(f"unknown command '{name}'; try 'help'")
     cmd = COMMANDS[name]
@@ -55,6 +66,13 @@ def run_command(ctx: DebugContext, name: str, *args: str) -> str:
     except TypeError as e:
         raise DebugCommandError(f"usage: {cmd.usage}") from e
     return cmd.fn(ctx, *args)
+
+
+async def run_command_async(ctx: DebugContext, name: str, *args: str) -> str:
+    result = run_command(ctx, name, *args)
+    if inspect.isawaitable(result):
+        result = await result
+    return result
 
 
 @command("help", "help", "list debug commands")
@@ -89,22 +107,31 @@ def list_tiers(ctx: DebugContext) -> str:
 @command("backend", "backend", "show the model backend in use: fake, recorded or live (D8)")
 def show_backend(ctx: DebugContext) -> str:
     name = backend_name()
-    note = {"fake": "canned responses, no API spend", "recorded": "replays library/recordings, no API spend",
-            "live": "real API calls cost money"}[name]
+    note = {
+        "fake": "canned responses, no API spend",
+        "recorded": "replays library/recordings, no API spend",
+        "live": "real API calls cost money",
+    }[name]
     return f"{name} ({note})"
 
 
 @command("cost", "cost [session]", "cost-log summary, optionally for one session (K1)")
 def cost_summary(ctx: DebugContext, session: str | None = None) -> str:
     s = ctx.cost_log.summary(session)
-    lines = [f"{s['calls']} calls, US${s['cost_usd']:.4f}, cache hit rate {s['cache_hit_rate']:.0%}, "
-             f"{s['escalations']} escalations"]
+    lines = [
+        f"{s['calls']} calls, US${s['cost_usd']:.4f}, cache hit rate {s['cache_hit_rate']:.0%}, "
+        f"{s['escalations']} escalations"
+    ]
     if s["by_backend"]:
-        lines.append("  by backend: " + ", ".join(f"{b} US${c:.4f}" for b, c in s["by_backend"].items())
-                     + " (only live is real spend)")
+        lines.append(
+            "  by backend: "
+            + ", ".join(f"{b} US${c:.4f}" for b, c in s["by_backend"].items())
+            + " (only live is real spend)"
+        )
     for agent, a in sorted(s["by_agent"].items()):
-        lines.append(f"  {agent:<26} {a['calls']:>4} calls  US${a['cost_usd']:.4f}  "
-                     f"in {a['input']:,}  out {a['output']:,}")
+        lines.append(
+            f"  {agent:<26} {a['calls']:>4} calls  US${a['cost_usd']:.4f}  in {a['input']:,}  out {a['output']:,}"
+        )
     return "\n".join(lines)
 
 
@@ -114,9 +141,11 @@ def codex_status(ctx: DebugContext, manifest: str) -> str:
     if not run_file.is_file():
         return f"No Codex runs yet for '{manifest}'."
     r = json.loads(run_file.read_text(encoding="utf-8"))
-    return (f"{r['plan_id']}: schema {'valid' if r['schema_valid'] else 'NOT valid'}, spent US${r['spent_usd']:.2f}, "
-            f"{r['classified']} classified, {r['extracted']} extracted, {r['tables']} tables, {r['items']} items, "
-            f"{r['flags']} flags, {len(r['failed'])} failed")
+    return (
+        f"{r['plan_id']}: schema {'valid' if r['schema_valid'] else 'NOT valid'}, spent US${r['spent_usd']:.2f}, "
+        f"{r['classified']} classified, {r['extracted']} extracted, {r['tables']} tables, {r['items']} items, "
+        f"{r['flags']} flags, {len(r['failed'])} failed"
+    )
 
 
 @command("codex-pages", "codex-pages <manifest> [book]", "per page: classification, extraction and records found")
@@ -133,3 +162,264 @@ def codex_pages(ctx: DebugContext, manifest: str, book: str | None = None) -> st
         if row.get("records"):
             lines.append("    " + ", ".join(row["records"]))
     return "\n".join(lines) or f"No pages for book '{book}'."
+
+
+# --- sessions (m2: D3-D6, S1-S2) -------------------------------------------------------------
+
+
+def _gs(ctx: DebugContext, session: str) -> GameSession:
+    if ctx.harness is None:
+        raise DebugCommandError("no game runtime here")
+    try:
+        return ctx.harness.get(session)
+    except (StoreError, HarnessError) as e:
+        raise DebugCommandError(str(e)) from e
+
+
+def _persist(ctx: DebugContext, gs: GameSession, command: str) -> None:
+    """Debug edits are logged as turns, so a replay re-applies them (S2)."""
+    assert ctx.harness is not None
+    ctx.harness.log_debug(gs, command)
+
+
+@command("sessions", "sessions", "list play sessions, newest first")
+def list_sessions(ctx: DebugContext) -> str:
+    if ctx.harness is None:
+        raise DebugCommandError("no game runtime here")
+    rows = ctx.harness.store.sessions()
+    return "\n".join(f"{s.id}  {s.scenario:<20} {s.dial:<9} seed {s.seed}  {s.title}" for s in rows) or "No sessions."
+
+
+@command("seed", "seed <session> <n>", "set the dice seed now (D3)")
+def set_seed(ctx: DebugContext, session: str, n: str) -> str:
+    gs = _gs(ctx, session)
+    try:
+        gs.state.rng_state = seed_state(int(n))
+    except ValueError as e:
+        raise DebugCommandError("the seed is a whole number") from e
+    _persist(ctx, gs, f"seed {n}")
+    return f"Seed set to {int(n)}."
+
+
+@command("force-roll", "force-roll <session> <value> [...]", "queue results for the next rolls, e.g. 05 (D3)")
+def force_roll(ctx: DebugContext, session: str, *values: str) -> str:
+    if not values:
+        raise DebugCommandError("usage: force-roll <session> <value> [...]")
+    gs = _gs(ctx, session)
+    try:
+        gs.state.forced_rolls += [int(v) for v in values]
+    except ValueError as e:
+        raise DebugCommandError("roll values are whole numbers") from e
+    _persist(ctx, gs, "force-roll " + " ".join(values))
+    return f"Next rolls: {gs.state.forced_rolls}"
+
+
+@command("packet", "packet <session>", "the last scene packet sent to the Narrator (D4)")
+def last_packet(ctx: DebugContext, session: str) -> str:
+    packet = _gs(ctx, session).last.packet
+    if not packet:
+        return "No turn yet in this run."
+    try:  # sent compact to save tokens; shown readable here
+        return json.dumps(json.loads(packet), ensure_ascii=False, indent=1)
+    except json.JSONDecodeError:
+        return packet
+
+
+@command("prompt", "prompt <session>", "the Narrator's full system prompt (cached prefix) for the last turn (D4)")
+def last_prompt(ctx: DebugContext, session: str) -> str:
+    gs = _gs(ctx, session)
+    return f"[tier {gs.last.tier}]\n{gs.last.prompt}" if gs.last.prompt else "No turn yet in this run."
+
+
+@command("beats", "beats <session>", "the last turn's beats and whether the engine accepted them (D4)")
+def last_beats(ctx: DebugContext, session: str) -> str:
+    gs = _gs(ctx, session)
+    lines = [
+        ("ok   " if b.ok else "DROP ") + json.dumps(b.beat) + (f"  <- {b.reason}" if b.reason else "")
+        for b in gs.last.beats
+    ]
+    if gs.last.dropped:
+        lines.append("packet cuts: " + ", ".join(gs.last.dropped))
+    return "\n".join(lines) or "No beats last turn."
+
+
+@command("agent-output", "agent-output <session> [agent]", "each agent's raw output last turn (D4)")
+def agent_output(ctx: DebugContext, session: str, agent: str | None = None) -> str:
+    gs = _gs(ctx, session)
+    calls = [c for c in gs.last.agents if agent is None or c.agent == agent]
+    out = []
+    for c in calls:
+        head = f"## {c.agent} ({c.tier}{', escalated' if c.escalated else ''}, US${c.cost_usd:.4f})"
+        out += [head, c.raw or f"(error: {c.error})", ""]
+    return "\n".join(out) or "No agent calls last turn."
+
+
+@command("gm-view", "gm-view <session>", "everything, secrets included: state and module graph (D5)")
+def gm(ctx: DebugContext, session: str) -> str:
+    gs = _gs(ctx, session)
+    return json.dumps(gm_view(gs.world, gs.state), ensure_ascii=False, indent=1)
+
+
+@command("jump", "jump <session> <node>", "move straight to a node, ignoring exits (D6)")
+def jump(ctx: DebugContext, session: str, node: str) -> str:
+    gs = _gs(ctx, session)
+    if node not in gs.world.nodes:
+        raise DebugCommandError(f"unknown node '{node}' (known: {', '.join(gs.world.nodes)})")
+    if gs.state.creation is not None:
+        raise DebugCommandError("finish character creation first")
+    gs.state, events = enter_node(gs.world, gs.state, node)
+    _persist(ctx, gs, f"jump {node}")
+    return f"Now at {node}." + "".join(f"\n  {e.kind}: {e.text}" for e in events)
+
+
+@command("flag", "flag <session> <flag> [value|clear]", "set (default true) or clear a module flag (D6)")
+def flag(ctx: DebugContext, session: str, name: str, value: str = "true") -> str:
+    gs = _gs(ctx, session)
+    if name not in {f.id for f in gs.world.graph.flags}:
+        raise DebugCommandError(f"unknown flag '{name}' (known: {', '.join(f.id for f in gs.world.graph.flags)})")
+    parsed: bool | int | str
+    if value in ("clear", "false"):
+        parsed = False
+    elif value == "true":
+        parsed = True
+    else:
+        parsed = int(value) if value.lstrip("-").isdigit() else value
+    gs.state.flags[name] = parsed
+    events: list = []
+    settle(gs.world, gs.state, events)
+    _persist(ctx, gs, f"flag {name} {value}")
+    return f"{name} = {parsed!r}" + "".join(f"\n  {e.kind}: {e.text}" for e in events)
+
+
+@command("save", "save <session> <name>", "named save of the current state (S1)")
+def save(ctx: DebugContext, session: str, name: str) -> str:
+    gs = _gs(ctx, session)
+    assert ctx.harness is not None
+    try:
+        ctx.harness.save(gs, name)
+    except StoreError as e:
+        raise DebugCommandError(str(e)) from e
+    return f"Saved '{name}' at turn {gs.state.turn}."
+
+
+@command("load", "load <session> <name>", "load a named save into the session (S2)")
+def load(ctx: DebugContext, session: str, name: str) -> str:
+    _gs(ctx, session)
+    assert ctx.harness is not None
+    try:
+        gs = ctx.harness.load(session, name)
+    except StoreError as e:
+        raise DebugCommandError(str(e)) from e
+    return f"Loaded '{name}': turn {gs.state.turn}, at {gs.state.node}."
+
+
+@command("saves", "saves <session>", "list a session's saves")
+def saves(ctx: DebugContext, session: str) -> str:
+    _gs(ctx, session)
+    assert ctx.harness is not None
+    return "\n".join(f"{s.name:<24} turn {s.turn}" for s in ctx.harness.store.saves(session)) or "No saves."
+
+
+@command(
+    "replay",
+    "replay <session> [save]",
+    "re-run turns since a named save (default: the newest) with the logged responses (S2)",
+)
+async def replay_cmd(ctx: DebugContext, session: str, save_name: str | None = None) -> str:
+    _gs(ctx, session)
+    assert ctx.harness is not None
+    if save_name is None:
+        named = [s for s in ctx.harness.store.saves(session) if s.name != AUTO]
+        if not named:
+            raise DebugCommandError("no named save to replay from; make one with `save <session> <name>`")
+        save_name = named[0].name
+    try:
+        r = await replay(ctx.harness, session, save_name)
+    except (StoreError, HarnessError) as e:
+        raise DebugCommandError(str(e)) from e
+    if r.identical:
+        return f"Replayed {r.turns} turns from '{save_name}': identical."
+    return f"Replayed {r.turns} turns from '{save_name}': DIVERGED. {r.divergence}"
+
+
+@command("ledger", "ledger <session> [n]", "the last n canon ledger entries (E8)")
+def ledger(ctx: DebugContext, session: str, n: str = "20") -> str:
+    gs = _gs(ctx, session)
+    entries = gs.state.ledger[-int(n) :]
+    return (
+        "\n".join(f"{e.seq:>4} t{e.turn:<3} {e.kind:<10} {e.topic + ': ' if e.topic else ''}{e.text}" for e in entries)
+        or "Empty."
+    )
+
+
+@command("journal", "journal <session>", "the Scribe's journal entries (H8; the player journal is m5)")
+def journal(ctx: DebugContext, session: str) -> str:
+    gs = _gs(ctx, session)
+    return "\n".join(f"t{j.turn} {j.title}: {j.text}" for j in gs.state.journal) or "Empty."
+
+
+# --- compiled schema look-ups (for writing corrections.json) ------------------------------------
+
+SCHEMA_LISTS = (
+    "stats",
+    "saves",
+    "resources",
+    "resolutions",
+    "mechanics",
+    "conditions",
+    "skills",
+    "tables",
+    "reference_tables",
+    "creation",
+    "items",
+)
+
+
+def _compiled(ctx: DebugContext, manifest: str) -> dict:
+    out = ctx.library / "compiled" / manifest
+    path = out / "system_schema.compiled.json"
+    if not path.is_file():
+        path = out / "system_schema.json"
+    if not path.is_file():
+        raise DebugCommandError(f"no compiled schema for '{manifest}' in {out}")
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+@command(
+    "schema-ids",
+    "schema-ids <manifest> [word]",
+    "IDs in the compiled schema by section, optionally only those containing a word (for corrections)",
+)
+def schema_ids(ctx: DebugContext, manifest: str, word: str | None = None) -> str:
+    data = _compiled(ctx, manifest)
+    lines = []
+    for section in SCHEMA_LISTS:
+        ids = [e.get("id", "?") for e in data.get(section, []) if word is None or word.lower() in e.get("id", "")]
+        if ids:
+            lines.append(f"{section}: {', '.join(ids)}")
+    if "crunch_default" in data and word is None:
+        lines.append(f"crunch_default: {data['crunch_default']}")
+    return "\n".join(lines) or f"No IDs containing '{word}'."
+
+
+@command(
+    "schema-entry",
+    "schema-entry <manifest> <section>.<id>",
+    "one compiled entry as JSON, e.g. mechanics.toxic_atmosphere (as compiled, before corrections)",
+)
+def schema_entry(ctx: DebugContext, manifest: str, target: str) -> str:
+    section, _, entry_id = target.partition(".")
+    if section not in SCHEMA_LISTS or not entry_id:
+        raise DebugCommandError(f"use <section>.<id> with a section from: {', '.join(SCHEMA_LISTS)}")
+    data = _compiled(ctx, manifest)
+    entry = next((e for e in data.get(section, []) if e.get("id") == entry_id), None)
+    if entry is None:
+        raise DebugCommandError(f"no {section} entry '{entry_id}' (try `schema-ids {manifest} {entry_id[:6]}`)")
+    refs = []
+    needle = entry_id
+    for other in SCHEMA_LISTS:
+        for e in data.get(other, []):
+            if e is not entry and needle in json.dumps(e):
+                refs.append(f"{other}.{e.get('id', '?')}")
+    tail = f"\nReferenced by: {', '.join(refs)}" if refs else "\nReferenced by: nothing else"
+    return json.dumps(entry, ensure_ascii=False, indent=1) + tail

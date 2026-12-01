@@ -29,6 +29,7 @@ from candlelight.data.models import (
     Theme,
     Tier,
 )
+from candlelight.data.module_graph import check_module_graph
 from candlelight.data.system_schema import check_system_schema
 
 ID_RE = re.compile(r"^[a-z][a-z0-9_]*$")
@@ -185,7 +186,7 @@ def load_definitions(
 
 def check_references(defs: Definitions) -> list[str]:
     """Cross-file checks: every ID one definition names must exist."""
-    from candlelight.codex.records import OUTPUT_SCHEMAS  # local: codex imports data
+    from candlelight.llm.schemas import OUTPUT_SCHEMAS, TOOL_SETS  # local: codex imports data
 
     errors: list[str] = []
     for agent_id, agent in defs.agents.items():
@@ -199,6 +200,8 @@ def check_references(defs: Definitions) -> list[str]:
                 f"{where}: output_schema: unknown schema '{agent.output_schema}' "
                 f"(known: {', '.join(sorted(OUTPUT_SCHEMAS))})"
             )
+        if agent.tools is not None and agent.tools not in TOOL_SETS:
+            errors.append(f"{where}: tools: unknown tool set '{agent.tools}' (known: {', '.join(sorted(TOOL_SETS))})")
         prompt = defs.prompts_dir / agent.prompt
         if Path(agent.prompt).is_absolute() or ".." in Path(agent.prompt).parts or not prompt.is_file():
             errors.append(f"{where}: prompt: no file prompts/{agent.prompt}")
@@ -208,6 +211,13 @@ def check_references(defs: Definitions) -> list[str]:
                 errors.append(f"{where}: task_prompt: no file prompts/{agent.task_prompt}")
         if agent.estimate_output_tokens > agent.output_budget_tokens:
             errors.append(f"{where}: estimate_output_tokens: larger than output_budget_tokens")
+
+    if defs.game.narrator_warn_tier not in defs.tiers:
+        errors.append(f"game.json: narrator_warn_tier: unknown tier '{defs.game.narrator_warn_tier}'")
+    for preset_id, preset in defs.dial_presets.items():
+        if preset.narrator_tier not in defs.tiers:
+            where = defs.origins.get(f"dial_presets/{preset_id}", preset_id)
+            errors.append(f"{where}: narrator_tier: unknown tier '{preset.narrator_tier}'")
 
     for src_id, manifest in defs.sources.items():
         where = defs.origins.get(f"sources/{src_id}", src_id)
@@ -220,6 +230,8 @@ def check_references(defs: Definitions) -> list[str]:
         where = defs.origins.get(f"scenarios/{sc_id}", sc_id)
         for problem in check_system_schema(scenario.system, set(defs.dial_presets)):
             errors.append(f"{where}: system: {problem}")
+        for problem in check_module_graph(scenario.module, scenario.system, set(defs.dial_presets)):
+            errors.append(f"{where}: module: {problem}")
     return errors
 
 

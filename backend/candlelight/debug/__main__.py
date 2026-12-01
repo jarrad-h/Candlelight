@@ -6,25 +6,32 @@ With a command, runs it once; without, starts an interactive prompt. Every comma
 
 from __future__ import annotations
 
+import asyncio
+import inspect
 import shlex
 import sys
 
-from candlelight import paths
-from candlelight.data.loader import DataError, repo_store
+from candlelight.data.loader import DataError
 from candlelight.debug.commands import DebugCommandError, DebugContext, run_command
-from candlelight.store.cost_log import CostLog
+from candlelight.runtime import build_runtime
+
+
+def _run(ctx: DebugContext, *args: str) -> str:
+    result = run_command(ctx, *args)
+    return asyncio.run(result) if inspect.isawaitable(result) else result
 
 
 def main(argv: list[str] | None = None) -> int:
     argv = sys.argv[1:] if argv is None else argv
     try:
-        ctx = DebugContext(repo_store(), CostLog(paths.var_dir() / "candlelight.db"), paths.library_dir())
+        rt = build_runtime()
+        ctx = DebugContext(rt.data, rt.cost_log, rt.library, rt.harness)
     except DataError as e:
         print("Data is invalid:\n  " + "\n  ".join(e.errors), file=sys.stderr)
         return 1
     if argv:
         try:
-            print(run_command(ctx, *argv))
+            print(_run(ctx, *argv))
             return 0
         except DebugCommandError as e:
             print(e, file=sys.stderr)
@@ -41,7 +48,7 @@ def main(argv: list[str] | None = None) -> int:
         if not line:
             continue
         try:
-            print(run_command(ctx, *shlex.split(line)))
+            print(_run(ctx, *shlex.split(line)))
         except DebugCommandError as e:
             print(e)
 

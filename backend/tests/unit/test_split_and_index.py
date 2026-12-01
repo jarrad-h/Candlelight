@@ -30,7 +30,8 @@ def test_render_page_respects_max_edge(tmp_path: Path):
 def test_rules_index_search_with_citations(tmp_path: Path):
     pdfs = books(tmp_path)
     pages = split_pdf(pdfs["salvage_rules_book"], "salvage_rules_book") + split_pdf(
-        pdfs["salvage_warden_notes"], "salvage_warden_notes")
+        pdfs["salvage_warden_notes"], "salvage_warden_notes"
+    )
     db = tmp_path / "index.sqlite"
     assert build_index(db, pages, {}, 400) > 0
     hits = search(db, "rattled disadvantage")

@@ -1,0 +1,35 @@
+/* Prototype styling (the Mothership CRT theme, V8, arrives in m5). */
+:root {
+  --bg: #0d0f0e;
+  --panel: #151917;
+  --line: #2a312d;
+  --text: #d9e0da;
+  --muted: #8d978f;
+  --accent: #e3b341;
+  --good: #7fcf8f;
+  --bad: #ef7b6b;
+  font-family: ui-monospace, 'Cascadia Mono', 'SF Mono', Menlo, Consolas, monospace;
+  font-size: 15px;
+  line-height: 1.5;
+  color: var(--text);
+  background: var(--bg);
+}
+* { box-sizing: border-box; }
+body { margin: 0; }
+button {
+  font: inherit; color: var(--text); background: var(--panel); border: 1px solid var(--line);
+  padding: 0.35rem 0.75rem; cursor: pointer; border-radius: 3px;
+}
+button:hover:not(:disabled) { border-color: var(--accent); }
+button:disabled { opacity: 0.5; cursor: default; }
+button.primary { border-color: var(--accent); color: var(--accent); }
+input, select, textarea {
+  font: inherit; color: var(--text); background: #0a0c0b; border: 1px solid var(--line); padding: 0.35rem 0.5rem;
+  border-radius: 3px;
+}
+h1, h2, h3 { font-weight: 600; margin: 0 0 0.5rem; }
+h1 { font-size: 1.3rem; color: var(--accent); }
+h2 { font-size: 1.05rem; }
+h3 { font-size: 0.95rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; }
+.muted { color: var(--muted); }
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 4px; padding: 0.75rem 1rem; }

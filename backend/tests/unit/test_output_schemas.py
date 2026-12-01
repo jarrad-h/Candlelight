@@ -7,10 +7,10 @@ import copy
 import json
 
 import pytest
-from candlelight.codex.records import OUTPUT_SCHEMAS
 from candlelight.codex.wire import CompileOutput, schema_to_wire, wire_to_fields
 from candlelight.data.system_schema import SystemSchema, check_system_schema
 from candlelight.llm.client import output_json_schema
+from candlelight.llm.schemas import OUTPUT_SCHEMAS
 from conftest import REPO
 
 
@@ -38,7 +38,7 @@ def _complexity(schema: dict) -> tuple[int, int]:
     return optional, unions
 
 
-@pytest.mark.parametrize("name", sorted(OUTPUT_SCHEMAS))
+@pytest.mark.parametrize("name", sorted(n for n in OUTPUT_SCHEMAS if n != "narration"))  # narration: tool calls
 def test_output_schema_within_api_limits(name):
     schema = output_json_schema(OUTPUT_SCHEMAS[name])
     optional, unions = _complexity(schema)
@@ -50,9 +50,16 @@ def test_wire_round_trip_keeps_the_schema():
     raw = json.loads((REPO / "data/scenarios/derelict_station.json").read_text())["system"]
     schema = SystemSchema.model_validate(raw)
     fields = wire_to_fields(CompileOutput.model_validate(schema_to_wire(schema)))
-    rebuilt = SystemSchema(schema_version=schema.schema_version, id=schema.id, name=schema.name,
-                           sources=schema.sources, tables=schema.tables, items=schema.items,
-                           reference_tables=schema.reference_tables, **fields)
+    rebuilt = SystemSchema(
+        schema_version=schema.schema_version,
+        id=schema.id,
+        name=schema.name,
+        sources=schema.sources,
+        tables=schema.tables,
+        items=schema.items,
+        reference_tables=schema.reference_tables,
+        **fields,
+    )
     assert rebuilt == schema
     assert check_system_schema(rebuilt) == []
 

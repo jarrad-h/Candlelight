@@ -1,0 +1,11 @@
+{
+  "tier": "small",
+  "prompt": "game/rules_clerk.md",
+  "input_budget_tokens": 8000,
+  "output_budget_tokens": 800,
+  "estimate_output_tokens": 250,
+  "output_schema": "ruling",
+  "escalation": {
+    "max_schema_failures": 2
+  }
+}
