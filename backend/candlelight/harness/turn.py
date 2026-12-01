@@ -22,7 +22,9 @@ from typing import Any, Literal
 
 from pydantic import BaseModel
 
+from candlelight.data.library_modules import LibraryModules
 from candlelight.data.loader import DataStore
+from candlelight.data.models import Scenario
 from candlelight.engine.beats import BeatOutcome, apply_beats
 from candlelight.engine.creation import CreationAction, CreationError, creation_act, current_step, start_creation
 from candlelight.engine.dial import clerk_needed, narrator_tier, needs_roll, resolve_dial
@@ -109,6 +111,7 @@ class Harness:
         self.client = client
         self.store = sessions
         self.library = library
+        self.library_modules = LibraryModules(library)
         self.open: dict[str, GameSession] = {}
         self._saved_at: dict[str, float] = {}  # our last auto save per session, to spot outside edits
 
@@ -118,9 +121,17 @@ class Harness:
 
     # --- sessions (S1-S3) ---
 
+    def scenarios(self) -> dict[str, Scenario]:
+        """Hand-written scenarios plus playable compiled modules from the library (m3)."""
+        compiled, _ = self.library_modules.scan(self.defs)
+        return {**compiled, **self.defs.scenarios}
+
     def world_for(self, scenario: str) -> World:
-        sc = self.defs.scenarios.get(scenario)
+        sc = self.scenarios().get(scenario)
         if sc is None:
+            _, problems = self.library_modules.scan(self.defs)
+            if scenario in problems:
+                raise HarnessError(f"module '{scenario}' can't be played: {problems[scenario]}")
             raise HarnessError(f"unknown scenario '{scenario}'")
         return World(sc.system, sc.module)
 

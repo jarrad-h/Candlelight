@@ -169,6 +169,7 @@ class TableRow(Strict):
     high: int
     result: str
     effects: list[Step] = Field(default_factory=list)
+    grants_items: list[Id] = Field(default_factory=list, description="V9: items this row gives in creation")
 
 
 class Table(Strict):
@@ -237,6 +238,7 @@ class CreationOption(Strict):
     description: str = ""
     effects: list[Step] = Field(default_factory=list)
     grants_skills: list[Id] = Field(default_factory=list)
+    grants_items: list[Id] = Field(default_factory=list, description="V9: starting gear (item IDs)")
 
 
 class CreationStep(Strict):
@@ -252,6 +254,7 @@ class CreationStep(Strict):
     options: list[CreationOption] = Field(default_factory=list)
     choose: int = 1
     text: str = ""
+    grants_items: list[Id] = Field(default_factory=list, description="V9: gear everyone gets at this step")
     source: Cite | None = None
 
 
@@ -457,6 +460,9 @@ def check_system_schema(schema: SystemSchema, dial_presets: set[str] | None = No
             err(f"{at}: rows cover {covered[0][0]}-{covered[-1][1]} but {t.dice} rolls {lo}-{hi}")
         for j, row in enumerate(t.rows):
             steps(f"{at}.rows[{j}]", row.effects, {}, set())
+            for item in row.grants_items:
+                if item not in ids["items"]:
+                    err(f"{at}.rows[{j}]: grants unknown item '{item}'")
 
     for rt in schema.reference_tables:
         at = f"reference_tables.{rt.id}"
@@ -510,6 +516,12 @@ def check_system_schema(schema: SystemSchema, dial_presets: set[str] | None = No
             for sk in opt.grants_skills:
                 if sk not in ids["skills"]:
                     err(f"{at}.options.{opt.id}: grants unknown skill '{sk}'")
+            for item in opt.grants_items:
+                if item not in ids["items"]:
+                    err(f"{at}.options.{opt.id}: grants unknown item '{item}'")
+        for item in c.grants_items:
+            if item not in ids["items"]:
+                err(f"{at}: grants unknown item '{item}'")
 
     intents: set[str] = set()
     for i, a in enumerate(schema.action_map):

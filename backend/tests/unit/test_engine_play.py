@@ -280,3 +280,39 @@ def test_gear_list_shows_item_stats(world):
     state = created(world)
     state.character.items = [ItemStack(id="cutting_torch"), ItemStack(id="hand_lamp", qty=2)]
     assert player_view(world, state).sheet.items == ["Cutting torch (damage 1d10, uses 6)", "Hand lamp x2"]
+
+
+def test_creation_grants_starting_gear_from_options_steps_and_table_rows():
+    """V9 (m3): grants_items on a chosen option, on the step itself, and on a rolled table row."""
+    from candlelight.codex.wire import attach_table_items
+    from candlelight.engine.creation import CreationAction, creation_act, start_creation
+
+    world = make_world()
+    table = world.system.tables[0]
+    tables, errors = attach_table_items(
+        world.system.tables, [{"table": table.id, "low": r.low, "items": ["hand_lamp"]} for r in table.rows]
+    )
+    assert errors == []
+    step = next(s for s in world.system.creation if s.kind == "choice")
+    roll_step = step.model_copy(
+        update={"id": "roll_kit", "kind": "roll", "table": table.id, "options": [], "grants_items": []}
+    )
+    system = world.system.model_copy(update={"tables": tables, "creation": [step, roll_step]})
+    world = type(world)(system, world.graph)
+    state, _ = start_creation(world, new_game(world, 1, "balanced"))
+    state, events = creation_act(world, state, CreationAction(action="choose", options=["salvager"]))
+    assert {i.id: i.qty for i in state.character.items} == {"cutting_torch": 1, "hand_lamp": 1}
+    assert any("Cutting torch" in e.text for e in events)
+    state, _ = creation_act(world, state, CreationAction(action="roll"))
+    assert {i.id: i.qty for i in state.character.items} == {"cutting_torch": 1, "hand_lamp": 2}
+
+
+def test_table_items_for_a_missing_row_is_an_error():
+    from candlelight.codex.wire import attach_table_items
+
+    world = make_world()
+    t = world.system.tables[0]
+    _, errors = attach_table_items(
+        world.system.tables, [{"table": t.id, "low": 999, "items": []}, {"table": "x", "low": 1, "items": []}]
+    )
+    assert "has no row starting at 999" in errors[0] and "unknown table 'x'" in errors[1]

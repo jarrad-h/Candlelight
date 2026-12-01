@@ -35,7 +35,7 @@ from candlelight.codex.records import (
 )
 from candlelight.codex.rules_index import build_index
 from candlelight.codex.split import PageText, file_hash, image_size, render_page_png, split_pdf
-from candlelight.codex.wire import COMPILE_SECTIONS, CompileOutput, section_of, wire_to_fields
+from candlelight.codex.wire import COMPILE_SECTIONS, CompileOutput, attach_table_items, section_of, wire_to_fields
 from candlelight.data.loader import Definitions
 from candlelight.data.models import Book, SourceManifest
 from candlelight.data.system_schema import (
@@ -1239,20 +1239,22 @@ def _build_schema(
     notes: list[Flag] | None = None,
 ) -> tuple[SystemSchema | None, list[str]]:
     try:
-        fields = wire_to_fields(CompileOutput.model_validate(compiled))
+        out = CompileOutput.model_validate(compiled)
+        fields = wire_to_fields(out)
+        tables, item_errors = attach_table_items(asm.tables, [t.model_dump() for t in out.table_items])
         schema = SystemSchema(
             schema_version=SCHEMA_VERSION,
             id=manifest_id,
             name=manifest.name,
             sources=sources,
-            tables=asm.tables,
+            tables=tables,
             reference_tables=asm.reference_tables,
             items=asm.items,
             **fields,
         )
     except ValidationError as e:
         return None, _pydantic_lines(e)
-    errors = check_system_schema(schema, presets)
+    errors = item_errors + check_system_schema(schema, presets)
     if notes is not None:
         errors = _downgrade_until_stable(schema, errors, presets, notes)
     return schema, errors
@@ -1481,12 +1483,16 @@ def _keep_compile(
         baseline_path.write_text(json.dumps(old_keys, indent=1), encoding="utf-8")
     baseline = set(json.loads(baseline_path.read_text(encoding="utf-8")))
     uncompiled = sorted(_rule_keys(pages) - baseline)
+    kept_items = [
+        {"table": t.id, "low": r.low, "items": r.grants_items} for t in prev.tables for r in t.rows if r.grants_items
+    ]
+    tables, _ = attach_table_items(asm.tables, kept_items)
     schema = SystemSchema(
         schema_version=SCHEMA_VERSION,
         id=manifest_id,
         name=manifest.name,
         sources=sources,
-        tables=asm.tables,
+        tables=tables,
         reference_tables=asm.reference_tables,
         items=asm.items,
         **{f: getattr(prev, f) for f in COMPILE_FIELDS},

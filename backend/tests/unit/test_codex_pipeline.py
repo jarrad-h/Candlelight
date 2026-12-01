@@ -54,6 +54,9 @@ def test_estimate_then_run_compiles_valid_schema(ctx):
     assert [t.id for t in schema.tables] == ["shaken"]
     assert {i.id: i.cost for i in schema.items} == {"cutting_torch": 40, "hand_lamp": 5}
     assert schema.tables[0].source.page == 4
+    role = next(c for c in schema.creation if c.id == "choose_role")  # V9 starting gear from the compiler
+    assert role.grants_items == ["hand_lamp"]
+    assert next(o for o in role.options if o.id == "salvager").grants_items == ["cutting_torch"]
     (cover,) = schema.reference_tables
     assert [(e.id, e.fields[0].value) for e in cover.entries] == [("crates", "5"), ("bulkheads", "15")]
     assert cover.source.page == 5

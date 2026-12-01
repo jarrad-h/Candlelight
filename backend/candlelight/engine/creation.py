@@ -17,7 +17,7 @@ from candlelight.data.system_schema import CreationStep
 from candlelight.engine.evaluate import evaluate_int
 from candlelight.engine.game import _rng, _store_rng, enter_node
 from candlelight.engine.mechanics import run_steps, set_value, sheet_lookup
-from candlelight.engine.state import Event, GameState
+from candlelight.engine.state import Event, GameState, ItemStack
 from candlelight.engine.world import World
 
 SET_ROOTS = ("stats", "saves", "resources")
@@ -47,6 +47,20 @@ def _write(world: World, state: GameState, step: CreationStep, value: int, text:
         return f"{world.label(target)}: {after}"
     state.character.fields[target] = text if text is not None else str(value)
     return f"{step.name}: {state.character.fields[target]}"
+
+
+def _give(world: World, state: GameState, items: list[str], events: list[Event], why: str) -> None:
+    """V9: starting gear into the sheet (stacking repeats)."""
+    if not items:
+        return
+    names = {i.id: i.name for i in world.system.items}
+    for item in items:
+        stack = next((s for s in state.character.items if s.id == item), None)
+        if stack is None:
+            state.character.items.append(ItemStack(id=item))
+        else:
+            stack.qty += 1
+    events.append(Event(kind="note", text=f"{why}: {', '.join(names.get(i, i) for i in items)}", data={"items": items}))
 
 
 def _finish(world: World, state: GameState, events: list[Event]) -> GameState:
@@ -111,6 +125,7 @@ def creation_act(world: World, state: GameState, act: CreationAction) -> tuple[G
                 row = next((row for row in table.rows if row.low <= r.total <= row.high), table.rows[-1])
                 text = _write(world, state, step, r.total, row.result)
                 run_steps(rng, world, state.character, row.effects, events)
+                _give(world, state, row.grants_items, events, "Gear")
             else:
                 r = rng.roll(step.dice or "d100")
                 text = _write(world, state, step, r.total)
@@ -136,6 +151,7 @@ def creation_act(world: World, state: GameState, act: CreationAction) -> tuple[G
                 for sk in opt.grants_skills:
                     if sk not in state.character.skills:
                         state.character.skills.append(sk)
+                _give(world, state, opt.grants_items, events, f"Gear from {opt.name}")
             _store_rng(state, rng)
             state.character.choices[step.id] = picked
             text = f"{step.name}: {', '.join(valid[p].name for p in picked)}"
@@ -144,6 +160,7 @@ def creation_act(world: World, state: GameState, act: CreationAction) -> tuple[G
             if act.action != "continue":
                 raise CreationError(f"step '{step.name}' is read and continued")
             text = step.name
+    _give(world, state, step.grants_items, events, "Gear")
     state.creation.log.append(text)
     state.creation.step += 1
     return _auto(world, state, events), events

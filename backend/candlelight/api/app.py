@@ -99,7 +99,8 @@ def create_app(runtime: Runtime | None = None, debug: bool | None = None) -> Fas
             "debug": debug,
             "backend": backend_name(),
             "scenarios": [
-                {"id": k, "name": v.module.name, "overview": v.module.overview} for k, v in sorted(d.scenarios.items())
+                {"id": k, "name": v.module.name, "overview": v.module.overview}
+                for k, v in sorted(rt().harness.scenarios().items())
             ],
             "dials": [
                 {"id": k, "name": v.name, "description": v.description} for k, v in sorted(d.dial_presets.items())
