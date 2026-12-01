@@ -100,11 +100,8 @@ def test_schema_lookup_commands(dctx):
     (out / "system_schema.json").write_text(_json.dumps(raw))
     ids = run_command(dctx, "schema-ids", "homebrew")
     assert "mechanics: strain_check, take_damage" in ids and "crunch_default: balanced" in ids
-    assert run_command(
-        dctx, "schema-ids", "homebrew", "strain"
-    ) == "mechanics: strain_check\nresources: strain" or "strain_check" in run_command(
-        dctx, "schema-ids", "homebrew", "strain"
-    )
+    only = run_command(dctx, "schema-ids", "homebrew", "strain")
+    assert "strain_check" in only and "take_damage" not in only
     entry = run_command(dctx, "schema-entry", "homebrew", "conditions.down")
     assert '"id": "down"' in entry and "mechanics.take_damage" in entry
     with pytest.raises(DebugCommandError, match="no mechanics entry"):
