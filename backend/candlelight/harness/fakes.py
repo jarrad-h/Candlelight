@@ -155,6 +155,8 @@ def fake_narrator(call: ResolvedCall) -> dict | None:
                     lines.append("That does it.")  # never quote the flag's GM description
         else:
             lines.append("It doesn't go your way.")
+    for c in p.get("stranded_clues", [])[:1]:  # N6: move a stranded clue to where the character is
+        beats.append({"type": "relocate_clue", "clue": c["id"], "node": loc.get("id", ""), "npc": "", "reason": "fake"})
     exits = [x for x in loc.get("exits", []) if x.get("discovered")]  # never name an undiscovered way
     moved = next((b["node"] for b in beats if b["type"] == "move_to"), None)
     if moved:  # choices for the place being entered, from the exit's destination

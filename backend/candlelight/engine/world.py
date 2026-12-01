@@ -5,7 +5,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
-from candlelight.data.module_graph import Clue, Fact, ModuleGraph, Node, Npc, all_facts
+from candlelight.data.module_graph import Clue, Conclusion, Fact, ModuleGraph, Node, Npc, all_facts
 from candlelight.data.system_schema import (
     ActionMapping,
     ConditionDef,
@@ -37,6 +37,7 @@ class World:
     nodes: dict[str, Node] = field(init=False)
     npcs: dict[str, Npc] = field(init=False)
     clues: dict[str, Clue] = field(init=False)
+    conclusions: dict[str, Conclusion] = field(init=False)
     facts: dict[str, Fact] = field(init=False)
     clue_by_fact: dict[str, Clue] = field(init=False)
     fact_owner: dict[str, tuple[str, str]] = field(init=False)
@@ -56,6 +57,7 @@ class World:
         self.nodes = {x.id: x for x in g.nodes}
         self.npcs = {x.id: x for x in g.npcs}
         self.clues = {x.id: x for x in g.clues}
+        self.conclusions = {x.id: x for x in g.conclusions}
         self.facts = all_facts(g)
         self.clue_by_fact = {c.fact.id: c for c in g.clues}
         owner: dict[str, tuple[str, str]] = {}

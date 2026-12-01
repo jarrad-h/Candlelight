@@ -15,7 +15,14 @@ import re
 from dataclasses import dataclass
 
 from candlelight.data.module_graph import Fact
-from candlelight.engine.game import exit_known, exit_open, noticed_npcs, npcs_at, present_npcs
+from candlelight.engine.game import (
+    clue_available,
+    exit_known,
+    exit_open,
+    noticed_npcs,
+    npcs_at,
+    stranded_clues,
+)
 from candlelight.engine.mechanics import resource_max
 from candlelight.engine.state import Event, GameState, LedgerEntry
 from candlelight.engine.world import World
@@ -152,7 +159,6 @@ def scene_packet(
     """The Narrator's per-turn content (H6). ``keep_seqs`` (from the Lorekeeper) orders which
     ledger entries to keep when cutting."""
     node = world.nodes[state.node]
-    here = present_npcs(world, state)
     words = set(WORD.findall(player_input.lower()))
     location = {
         "id": node.id,
@@ -205,7 +211,7 @@ def scene_packet(
     clues_here = [
         {"id": c.id, "text": c.fact.text, "how": c.how, "found": c.id in state.clues_found}
         for c in world.graph.clues
-        if c.node == state.node or (c.npc and c.npc in here)
+        if clue_available(world, state, c.id)
     ]
     packet: dict = {
         "turn": state.turn,
@@ -224,6 +230,15 @@ def scene_packet(
         ],
         "adventure_secrets": world.graph.gm_overview,
         "clues_found": [world.clues[c].fact.text for c in state.clues_found if c in world.clues],
+        "stranded_clues": [
+            {
+                "id": c,
+                "text": world.clues[c].fact.text,
+                "points_to": world.conclusions[world.clues[c].points_to].text,
+                "relocate_hint": world.clues[c].relocate_hint,
+            }
+            for c in stranded_clues(world, state)
+        ],
         "pending_check": state.pending_check.model_dump() if state.pending_check else None,
         "ending": state.ending,
     }

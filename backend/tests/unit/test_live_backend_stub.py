@@ -162,6 +162,7 @@ def test_narrator_tool_calls_become_beats_and_params_carry_tools():
         "ruling",
         "apply_mechanic",
         "npc_harm",
+        "relocate_clue",
     ]
     assert "output_config" not in params and params["tools"][-1]["cache_control"]["type"] == "ephemeral"
     assert all("type" not in t["input_schema"].get("properties", {}) for t in params["tools"])

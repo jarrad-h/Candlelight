@@ -184,6 +184,35 @@ def _apply_effect(world: World, state: GameState, e: Effect, events: list[Event]
             events.append(Event(kind="note", text=e.text, data={"gm": True}))
 
 
+def clue_place(world: World, state: GameState, clue_id: str) -> tuple[str | None, str | None]:
+    """(node, npc) where a clue can be found now: the module's place unless it was relocated (N6)."""
+    move = state.clue_moves.get(clue_id)
+    if move is not None:
+        return move.node, move.npc
+    clue = world.clues[clue_id]
+    return clue.node, clue.npc
+
+
+def clue_available(world: World, state: GameState, clue_id: str) -> bool:
+    node, npc = clue_place(world, state, clue_id)
+    return (node is not None and node == state.node) or (npc is not None and npc in present_npcs(world, state))
+
+
+def stranded_clues(world: World, state: GameState) -> list[str]:
+    """N6: clues not found yet that can no longer be found where the module put them, because the
+    NPC holding them is dead (and no node holds them too)."""
+    out = []
+    for clue in world.graph.clues:
+        if clue.id in state.clues_found:
+            continue
+        node, npc = clue_place(world, state, clue.id)
+        if npc is not None and node is None:
+            st = state.npcs.get(npc)
+            if st is not None and not st.alive:
+                out.append(clue.id)
+    return out
+
+
 def reveal(world: World, state: GameState, target: str, events: list[Event], source: str = "beat") -> None:
     """Reveal a fact or clue (no validation here: callers check visibility and location)."""
     clue = world.clues.get(target) or world.clue_by_fact.get(target)

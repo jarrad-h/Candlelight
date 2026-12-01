@@ -35,6 +35,13 @@ class CharacterSheet(Model):
     fields: dict[str, str] = Field(default_factory=dict, description="Free sheet fields (table results, notes)")
 
 
+class ClueMove(Model):
+    """N6: where a clue now is after the plan broke (exactly one of node or npc)."""
+
+    node: str | None = None
+    npc: str | None = None
+
+
 class NpcState(Model):
     node: str | None
     attitude: str
@@ -104,6 +111,7 @@ class GameState(Model):
     knowledge: dict[str, Knowledge] = Field(default_factory=dict)
     revealed: list[str] = Field(default_factory=list)
     clues_found: list[str] = Field(default_factory=list)
+    clue_moves: dict[str, ClueMove] = Field(default_factory=dict, description="N6: relocated clues")
     flags: dict[str, bool | int | str] = Field(default_factory=dict)
     npcs: dict[str, NpcState] = Field(default_factory=dict)
     hazards_fired: list[str] = Field(default_factory=list)
@@ -150,8 +158,7 @@ class Event(Model):
         "ending",
         "choices",
         "pending_check",
-        "ruling",
-        "error",
+        "ruling", "relocation", "error",
     ]
     text: str
     data: dict = Field(default_factory=dict)

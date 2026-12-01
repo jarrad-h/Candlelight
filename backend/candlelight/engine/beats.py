@@ -1,8 +1,9 @@
 """E6: validate and apply beats. Models only propose; this module decides.
 
 Beats: ``reveal``, ``move_to``, ``npc_mood``, ``set_flag``, ``offer_choices``, ``request_check``,
-``ruling``. An invalid beat is dropped, logged as an ``error`` event with the reason, and the
-turn is flagged for the Continuity Auditor (N8, m7). Pure.
+``ruling``, ``apply_mechanic``, ``npc_harm`` and ``relocate_clue`` (N6, m3). An invalid beat is
+dropped, logged as an ``error`` event with the reason, and the turn is flagged for the
+Continuity Auditor (N8, m7). Pure.
 
 The same models are the Narrator's tool-call input schemas (N2), so they stay flat and
 all-required-with-defaults-as-empty, like the Codex output schemas.
@@ -18,6 +19,8 @@ from candlelight.data.expr import ExprError, parse_dice
 from candlelight.engine.game import (
     _rng,
     _store_rng,
+    clue_available,
+    clue_place,
     enter_node,
     exit_open,
     noticed_npcs,
@@ -27,7 +30,7 @@ from candlelight.engine.game import (
     settle,
 )
 from candlelight.engine.mechanics import check_label
-from candlelight.engine.state import Choice, Event, GameState, PendingCheck
+from candlelight.engine.state import Choice, ClueMove, Event, GameState, PendingCheck
 from candlelight.engine.world import World
 
 MAX_CHOICES = 4
@@ -113,6 +116,17 @@ class NpcHarmBeat(BeatModel):
     reason: str = ""
 
 
+class RelocateClueBeat(BeatModel):
+    """N6: the plan broke (the NPC who held a clue is dead, a place was skipped): move a clue not
+    found yet to a living NPC or another place, following the module's intent."""
+
+    type: Literal["relocate_clue"] = "relocate_clue"
+    clue: str = Field(description="Clue ID")
+    node: str = Field("", description="New place (node ID), or empty when an NPC holds it")
+    npc: str = Field("", description="New holder (NPC ID), or empty when it is at a place")
+    reason: str = Field(description="Why it moved there, for the record")
+
+
 Beat = Annotated[
     RevealBeat
     | MoveToBeat
@@ -122,13 +136,14 @@ Beat = Annotated[
     | RequestCheckBeat
     | RulingBeat
     | ApplyMechanicBeat
-    | NpcHarmBeat,
+    | NpcHarmBeat
+    | RelocateClueBeat,
     Field(discriminator="type"),
 ]
 BEAT_TYPES: dict[str, type[BeatModel]] = {
     "reveal": RevealBeat, "move_to": MoveToBeat, "npc_mood": NpcMoodBeat, "set_flag": SetFlagBeat,
     "offer_choices": OfferChoicesBeat, "request_check": RequestCheckBeat, "ruling": RulingBeat,
-    "apply_mechanic": ApplyMechanicBeat, "npc_harm": NpcHarmBeat,
+    "apply_mechanic": ApplyMechanicBeat, "npc_harm": NpcHarmBeat, "relocate_clue": RelocateClueBeat,
 }  # fmt: skip
 MAX_ROLLED_VALUE = 1000
 
@@ -179,7 +194,7 @@ def _check_reveal(world: World, state: GameState, b: RevealBeat) -> str:
     kind, owner = world.fact_owner[fact.id]
     here = present_npcs(world, state)
     if clue is not None:
-        if not ((clue.node and clue.node == state.node) or (clue.npc and clue.npc in here)):
+        if not clue_available(world, state, clue.id):
             return f"clue '{clue.id}' is not available here"
         return ""
     if kind == "node" and owner != state.node:
@@ -251,6 +266,23 @@ def validate_beat(world: World, state: GameState, b: BeatModel) -> str:
             if b.npc not in present_npcs(world, state) or b.npc not in noticed_npcs(world, state):
                 return f"{b.npc} is not here (or not alive)"
             return _amount_ok(b.damage)
+        case RelocateClueBeat():
+            if b.clue not in world.clues:
+                return f"unknown clue '{b.clue}'"
+            if b.clue in state.clues_found:
+                return f"clue '{b.clue}' was already found"
+            if bool(b.node) == bool(b.npc):
+                return "give exactly one of node or npc"
+            if b.node and b.node not in world.nodes:
+                return f"unknown node '{b.node}'"
+            if b.npc:
+                if b.npc not in world.npcs:
+                    return f"unknown npc '{b.npc}'"
+                if not state.npcs[b.npc].alive:
+                    return f"{b.npc} is dead and can't hold a clue"
+            if clue_place(world, state, b.clue) == (b.node or None, b.npc or None):
+                return "the clue is already there"
+            return "" if b.reason.strip() else "say why the clue moved"
     return f"unknown beat {b!r}"
 
 
@@ -347,6 +379,17 @@ def apply_beats(
                     Event(kind="npc", text=f"{name}: {npc.status}", data={"npc": b.npc, "status": npc.status})
                 )
                 settle(world, state, events)
+            case RelocateClueBeat():
+                before = clue_place(world, state, b.clue)
+                state.clue_moves[b.clue] = ClueMove(node=b.node or None, npc=b.npc or None)
+                where = world.nodes[b.node].name if b.node else world.npcs[b.npc].name
+                was = (world.nodes[before[0]].name if before[0] else world.npcs[before[1]].name) if any(before) else "?"
+                state.log(
+                    "relocation", f"Clue {b.clue} moved from {was} to {where}: {b.reason}", refs=[b.clue], topic="clue"
+                )
+                events.append(
+                    Event(kind="relocation", text=f"clue {b.clue} -> {where}", data={"clue": b.clue, "gm": True})
+                )
         if state.ending is not None:
             break
     if state.pending_check is not None:
