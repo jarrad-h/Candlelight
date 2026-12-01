@@ -35,7 +35,15 @@ Open questions carried forward:
 - Adding `grants_items`/`table_items` to the system creation wire shape means the next Mothership run re-runs the creation section only (about US$0.23 at the m2 rate); core and mechanics stay cached.
 
 ### Review (code-reviewer) fixes
-- (pending)
+- Fix first, fixed: the creation compiler was never shown item IDs or table row ranges (the live Mothership recompile would have guessed gear IDs) → `compile_prompt` lists items by ID and each table's row ranges (prefix text only: no extra recompile).
+- Fix first, fixed: a table row's unknown gear sent the repair to the core section → routed to creation.
+- Fix first, fixed: C13 changed state outside a logged row (a spend-cap or error after it broke replay) and replay read and wrote the library cache → verification works on the copied state; verdicts are logged in the post-turn row (also when the Scribe is skipped at the cap) and replay applies them as logged, touching nothing in `library/`; an NPC is only marked verified once checked; the cache key includes the verifier's prompt and model.
+- Fix first, fixed: a re-read could leave a dead NPC with health or knock a living one to 0 → down or dead NPCs are left alone, living ones stay at 1 or more (engine test).
+- Fix first, fixed: free text from the settler and verifier reached `review.md`, and the redactor missed a second ID for an already-labelled thing → notes go to `settle_notes.json` and `full_review.md` only; every term is registered under its label.
+- Fix first, fixed: settling could make Top calls the plan didn't count (pages outside the second-pass types, or not extracted yet) → every page whose records aren't known yet counts in the settle upper bound, and a run refuses more settle calls than its plan listed.
+- Later, done now: the Scribe sees player-visible events only (no relocation or verify notes in future journal entries); `codex_second_pass_types` is checked against the classifier's page types (broken fixture).
+- Later, not done: the clue prompt and `WClue.added` say "three" while `codex_clue_paths` is data; the module compile base includes dial preset IDs and mechanic trigger text, so editing either re-runs all four Top sections; the settle fingerprint leaves out the image edge size; a repair pass can re-call a later section whose earlier IDs changed (cap still applies); blocking file reads in `_verify_npcs` and `LibraryModules.scan`; the smoke run doesn't exercise a relocation or a C13 fix that changes health (unit tests do).
+- Questions for Jarrad: (1) C13 fires on the intent ID `attack` (from the compiled action map); if Mothership names it differently, C13 only fires on harm. Make the trigger intents a data list? (2) N6 is broader than the spec text: `relocate_clue` doesn't require the clue to be stranded or the node reachable, and accepts an off-stage NPC; stranded detection covers dead holders only. Tighten now or keep for m3?
 
 ### What to look at (playtest)
 - See the checklist in the handover message.
