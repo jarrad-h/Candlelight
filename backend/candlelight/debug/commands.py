@@ -356,3 +356,70 @@ def ledger(ctx: DebugContext, session: str, n: str = "20") -> str:
 def journal(ctx: DebugContext, session: str) -> str:
     gs = _gs(ctx, session)
     return "\n".join(f"t{j.turn} {j.title}: {j.text}" for j in gs.state.journal) or "Empty."
+
+
+# --- compiled schema look-ups (for writing corrections.json) ------------------------------------
+
+SCHEMA_LISTS = (
+    "stats",
+    "saves",
+    "resources",
+    "resolutions",
+    "mechanics",
+    "conditions",
+    "skills",
+    "tables",
+    "reference_tables",
+    "creation",
+    "items",
+)
+
+
+def _compiled(ctx: DebugContext, manifest: str) -> dict:
+    out = ctx.library / "compiled" / manifest
+    path = out / "system_schema.compiled.json"
+    if not path.is_file():
+        path = out / "system_schema.json"
+    if not path.is_file():
+        raise DebugCommandError(f"no compiled schema for '{manifest}' in {out}")
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+@command(
+    "schema-ids",
+    "schema-ids <manifest> [word]",
+    "IDs in the compiled schema by section, optionally only those containing a word (for corrections)",
+)
+def schema_ids(ctx: DebugContext, manifest: str, word: str | None = None) -> str:
+    data = _compiled(ctx, manifest)
+    lines = []
+    for section in SCHEMA_LISTS:
+        ids = [e.get("id", "?") for e in data.get(section, []) if word is None or word.lower() in e.get("id", "")]
+        if ids:
+            lines.append(f"{section}: {', '.join(ids)}")
+    if "crunch_default" in data and word is None:
+        lines.append(f"crunch_default: {data['crunch_default']}")
+    return "\n".join(lines) or f"No IDs containing '{word}'."
+
+
+@command(
+    "schema-entry",
+    "schema-entry <manifest> <section>.<id>",
+    "one compiled entry as JSON, e.g. mechanics.toxic_atmosphere (as compiled, before corrections)",
+)
+def schema_entry(ctx: DebugContext, manifest: str, target: str) -> str:
+    section, _, entry_id = target.partition(".")
+    if section not in SCHEMA_LISTS or not entry_id:
+        raise DebugCommandError(f"use <section>.<id> with a section from: {', '.join(SCHEMA_LISTS)}")
+    data = _compiled(ctx, manifest)
+    entry = next((e for e in data.get(section, []) if e.get("id") == entry_id), None)
+    if entry is None:
+        raise DebugCommandError(f"no {section} entry '{entry_id}' (try `schema-ids {manifest} {entry_id[:6]}`)")
+    refs = []
+    needle = entry_id
+    for other in SCHEMA_LISTS:
+        for e in data.get(other, []):
+            if e is not entry and needle in json.dumps(e):
+                refs.append(f"{other}.{e.get('id', '?')}")
+    tail = f"\nReferenced by: {', '.join(refs)}" if refs else "\nReferenced by: nothing else"
+    return json.dumps(entry, ensure_ascii=False, indent=1) + tail
