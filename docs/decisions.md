@@ -140,6 +140,11 @@ After the first live session Jarrad accepted these recommendations. Out-of-game 
 Why: in the live playtest an attack on an NPC could only be described, not recorded (she would still be alive next turn); a rules question confused the Narrator; costs are fine but caching more of the prompt is the lever that doesn't touch prose.
 Rejected: trimming recent turns or ledger entries in the packet (risks a forgetful Narrator); a sliding window of recent turns before the packet (changes every turn, so it would not cache).
 
+## 2026-12-01 — m3 plan defaults: modules compile against the compiled system; full review on demand; criterion 1 relaxed for Ypsilon 14 (C4, C6, C9, C10, C13, N6, V9)
+Jarrad accepted all eight proposed defaults. A module compiles against its system's compiled schema (on the PC, the full Mothership schema with corrections; the homebrew rules only in tests). Spoiler-safe `review.md` stays the default; `codex full-review` writes the whole compiled module for checking ingestion against the book, because for this first module Jarrad wants to see exactly what made it into the library. Success criterion 1 no longer requires playing Ypsilon 14 unread; blind ingestion and play are proven on the next module. Module compile runs at Top in sections; second pass and settle run for modules only; C13 re-verifies NPC stat blocks only, in the background, fixing the session value and listing a correction; N6 uses engine detection plus a Narrator `relocate_clue` beat with optional compiler hints; starting gear via `grants_items`, filled for Mothership by one approved recompile. m3 is built on `m3-module-ingestion`.
+Why: troubleshooting the first module compile needs the real content side by side with the book; keeping the spoiler-safe path as the default keeps later modules blind. Top for the module compile because visibility and clue paths are the judgement-heavy part and Top is only about twice Mid.
+Rejected: a per-manifest `review: full` setting (easy to leave on for a module meant to be blind); automatic clue moves to precomputed fallbacks (a fixed list can't follow how play actually broke the plan); second pass for Mothership now (its schema is already hand-reviewed).
+
 <!-- Template:
 ## YYYY-MM-DD — <Decision in one line> (IDs)
 <What was decided, in a sentence or two.>
