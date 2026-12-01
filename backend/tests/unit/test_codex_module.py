@@ -236,3 +236,31 @@ def test_anywhere_timers_with_no_node_compile_without_a_repair(ctx):
     fake.write_text(json.dumps(data))
     report = run(ctx, estimate(ctx, "lantern_wreck").plan_id)
     assert report.graph_valid and report.repairs == [], (report.graph_errors, report.repairs)
+
+
+def test_compiled_room_details_stay_hidden_until_revealed(ctx):
+    """C9 rule (2026-12-01): a detail compiled as known ("Mike's old bunk has been cleaned out") is
+    made discoverable; the node description stays the first glance."""
+    compile_system(ctx)
+    fake = ctx.root / "backend/tests/fixtures/fake_responses/codex_module_map.json"
+    data = json.loads(fake.read_text())
+    hold = next(n for n in data["default"]["nodes"] if n["id"] == "cargo_hold")
+    hold["details"][0]["visibility"] = "known"
+    fake.write_text(json.dumps(data))
+    run(ctx, estimate(ctx, "lantern_wreck").plan_id)
+    graph = ModuleGraph.model_validate_json((ctx.out_dir("lantern_wreck") / "module_graph.json").read_text())
+    hold = next(n for n in graph.nodes if n.id == "cargo_hold")
+    assert hold.description.visibility == "known"
+    assert all(d.visibility != "known" for n in graph.nodes for d in n.details)
+
+
+def test_sections_after_a_re_run_are_marked_as_an_upper_bound(ctx):
+    compile_system(ctx)
+    run(ctx, estimate(ctx, "lantern_wreck").plan_id)
+    for f in (ctx.cache_dir("lantern_wreck") / "module_map").glob("*.json"):
+        f.unlink()
+    plan = estimate(ctx, "lantern_wreck")
+    steps = {s.step: s for s in plan.steps}
+    assert steps["module_map"].note == "" or "upper bound" not in steps["module_map"].note
+    assert "reused if the sections before it keep their IDs" in steps["module_npcs"].note
+    assert plan.upper_bound

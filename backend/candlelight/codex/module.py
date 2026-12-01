@@ -490,7 +490,26 @@ def build_graph(
         return None, e.errors
     except ValueError as e:
         return None, [str(e)]
+    graph = hide_details(graph)
     return graph, check_module_graph(graph, system, presets)
+
+
+def hide_details(graph: ModuleGraph) -> ModuleGraph:
+    """C9 rule (Jarrad 2026-12-01): a node's description is the first glance on entering; its
+    details stay hidden until the Narrator reveals them, whatever visibility the compiler gave.
+    ("Mike's old bunk has been cleaned out" showed on entering the quarters.) gm_only stays gm_only."""
+    nodes = [
+        n.model_copy(
+            update={
+                "details": [
+                    d.model_copy(update={"visibility": "discoverable"}) if d.visibility == "known" else d
+                    for d in n.details
+                ]
+            }
+        )
+        for n in graph.nodes
+    ]
+    return graph.model_copy(update={"nodes": nodes})
 
 
 async def compile_module(
@@ -657,6 +676,8 @@ def _compile_estimates(
                 )
             )
             continue
+        # Counted because an earlier section re-runs: it is reused if that section keeps its IDs.
+        after_rerun = any(e.pages_to_run for e in out)
         missed = True
         earlier_tokens = written_tokens + (estimate_text_tokens(json.dumps(earlier), cpt) if earlier else 0)
         filler = (Part(text="x" * int(earlier_tokens * cpt)),) if earlier_tokens else ()
@@ -676,11 +697,13 @@ def _compile_estimates(
                 input_tokens=tin,
                 output_tokens=tout,
                 cost_usd=round(cost, 4),
+                note="upper bound: reused if the sections before it keep their IDs" if after_rerun else "",
             )
         )
     repairs = ctx.defs.game.codex_compile_repairs
     if repairs and any(e.pages_to_run for e in out):
-        out[-1].note = f"up to {repairs} repair pass(es) more if validation fails (only the sections with errors)"
+        repair = f"up to {repairs} repair pass(es) more if validation fails (only the sections with errors)"
+        out[-1].note = f"{out[-1].note}; {repair}" if out[-1].note else repair
     return out
 
 
@@ -789,6 +812,7 @@ def estimate_module(ctx: CodexContext, manifest_id: str) -> Plan:
         if i.cached is not None
     )
     steps += _compile_estimates(ctx, cache, base, extract_out)
+    upper = upper or any(s.step.startswith("module_") and "upper bound" in s.note for s in steps)
 
     created = datetime.now(UTC)
     fp = module_plan_fingerprint(ctx, manifest, w.books, system)

@@ -160,6 +160,11 @@ Errata (option C of three): the module compiler writes GM-only interpretations w
 Why: published modules have human errors and real-time mechanics; a good GM infers intent, rules once and stays consistent, and solo text play has no shared wall clock.
 Rejected: compile-time only or play-time only interpretations (each misses cases); converting times to turns at a fixed ratio (a glance and a long search would cost the same); wall-clock time (doesn't suit a pausable text game).
 
+## 2026-12-01 — Compiled room details are hidden until revealed (C9, E9)
+A code rule, not compiler judgement: every detail of a compiled node is `discoverable` (gm_only stays gm_only); the node description carries the first glance. The map prompt change that asked the compiler for this was reverted, so the cached Ypsilon 14 map stays valid and nothing is re-paid.
+Why: the compiler marked "Mike's old bunk has been cleaned out" as visible on entering; a structural rule fixes every module for free, and the Narrator still sees all details and reveals them as the player notices them. Jarrad picked this (option B).
+Rejected: re-running the map section with a stricter prompt (US$0.35-1.45, and still a judgement call per module).
+
 <!-- Template:
 ## YYYY-MM-DD — <Decision in one line> (IDs)
 <What was decided, in a sentence or two.>
