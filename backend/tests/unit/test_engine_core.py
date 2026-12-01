@@ -198,3 +198,30 @@ def test_reveal_refuses_gm_only_as_second_guard(world):
     events = []
     reveal(world, state, "varga_motive", events, source="trigger")
     assert "varga_motive" not in state.revealed and events[0].data["gm"] is True
+
+
+def test_stat_re_read_never_revives_or_knocks_out_an_npc():
+    """C13: fix_npc_health shifts a living NPC's health, keeps it at least 1, and leaves down or dead
+    NPCs as play left them."""
+    import json
+
+    from candlelight.data.module_graph import ModuleGraph
+    from candlelight.data.system_schema import SystemSchema
+    from candlelight.engine.game import fix_npc_health, new_game
+    from candlelight.engine.world import World
+    from conftest import REPO
+
+    raw = json.loads((REPO / "data/scenarios/derelict_station.json").read_text())
+    graph = ModuleGraph.model_validate_json(
+        (REPO / "backend/tests/fixtures/codex/lantern_wreck_graph.json").read_text()
+    )
+    w = World(SystemSchema.model_validate(raw["system"]), graph)
+    state = new_game(w, 1, "balanced")
+    drone = state.npcs["loader_drone"]  # compiled health 8
+    drone.health = 5
+    assert fix_npc_health(w, state, "loader_drone", 12, "x") and drone.health == 9
+    drone.health = 2
+    fix_npc_health(w, state, "loader_drone", 4, "x")
+    assert drone.health == 1 and drone.alive
+    drone.health, drone.status, drone.alive = 0, "dead", False
+    assert fix_npc_health(w, state, "loader_drone", 20, "x") == [] and drone.health == 0

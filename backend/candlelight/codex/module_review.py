@@ -44,14 +44,14 @@ class Redactor:
         self.counts: dict[str, int] = {}
 
     def add(self, kind: str, *terms: str) -> str:
-        terms = tuple(t for t in terms if t and len(t) > 2)
-        for t in terms:
-            for key in (t.lower(), normalise_id(t)):
-                if key in self.labels:
-                    return self.labels[key]
-        base = KIND_LABELS.get(kind, kind.replace("_", " ").capitalize())
-        self.counts[base] = self.counts.get(base, 0) + 1
-        label = f"{base} #{self.counts[base]}"
+        """Label for these terms (an existing label if any term already has one); every term is
+        registered under it, so a second ID or spelling of the same thing is redacted too."""
+        terms = tuple(t for t in terms if t and len(t) >= 2)
+        label = next((self.labels[k] for t in terms for k in (t.lower(), normalise_id(t)) if k in self.labels), None)
+        if label is None:
+            base = KIND_LABELS.get(kind, kind.replace("_", " ").capitalize())
+            self.counts[base] = self.counts.get(base, 0) + 1
+            label = f"{base} #{self.counts[base]}"
         for t in terms:
             self.labels.setdefault(t.lower(), label)
             self.labels.setdefault(normalise_id(t), label)
@@ -164,7 +164,9 @@ def _fact(f: Fact) -> str:
     return f"[{f.visibility}] {f.text}{page}"
 
 
-def render_full(manifest: SourceManifest, graph: ModuleGraph, flags: list[Flag], settled: list[Flag]) -> str:
+def render_full(
+    manifest: SourceManifest, graph: ModuleGraph, flags: list[Flag], settled: list[Flag], notes: list[Flag] = ()
+) -> str:
     g = graph
     out = [
         f"# Full review: {manifest.name} (SPOILERS)",
@@ -250,5 +252,7 @@ def render_full(manifest: SourceManifest, graph: ModuleGraph, flags: list[Flag],
     out += [f"- `{f.record}` ({f.kind}): {f.message}, {f.book} p.{f.page}" for f in flags] or ["- none"]
     out += ["", "## Settled from the page image (C6)", ""]
     out += [f"- `{f.record}` ({f.kind}): {f.message}, {f.book} p.{f.page}" for f in settled] or ["- none"]
+    out += ["", "## Settler notes (free text, kept out of the spoiler-safe review)", ""]
+    out += [f"- `{f.record}`: {f.message}, {f.book} p.{f.page}" for f in notes] or ["- none"]
     out.append("")
     return "\n".join(out)

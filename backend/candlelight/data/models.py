@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from candlelight.data.module_graph import ModuleGraph
 from candlelight.data.system_schema import SystemSchema
@@ -38,6 +38,16 @@ class GameSettings(BaseModel):
         description="C4: module page types the numbers-only second pass re-reads",
     )
     codex_clue_paths: int = Field(3, ge=1, description="C9: clues each conclusion should have")
+
+    @field_validator("codex_second_pass_types")
+    @classmethod
+    def _page_types(cls, v: list[str]) -> list[str]:
+        from candlelight.codex.records import PAGE_TYPES  # local: the codex imports data models
+
+        unknown = [t for t in v if t not in PAGE_TYPES]
+        if unknown:
+            raise ValueError(f"unknown page type(s) {unknown}; known: {', '.join(PAGE_TYPES)}")
+        return v
     estimate_chars_per_token: float = Field(4.0, gt=0)
     batch_poll_seconds: int = Field(30, ge=1)
     batch_timeout_seconds: int = Field(86400, ge=60)

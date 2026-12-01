@@ -219,6 +219,8 @@ COMPILE_SECTIONS: tuple[tuple[str, type[W]], ...] = (
 def section_of(error: str) -> str:
     """Which section a validation error belongs to, from its leading path."""
     head = error.split(".", 1)[0].split("[", 1)[0].split(":", 1)[0].strip()
+    if head == "tables" and "grants unknown item" in error:
+        return "creation"  # row gear comes from the creation section's table_items (V9)
     for name, model in COMPILE_SECTIONS:
         if head in model.model_fields:
             return name

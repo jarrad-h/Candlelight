@@ -99,15 +99,20 @@ def test_first_harm_re_verifies_the_npc_once_and_fixes_the_session(tmp_path):
     drone = gs.state.npcs["loader_drone"]
     harmed = [e for e in gs.state.ledger if "loader_drone" in e.refs and "harm" in e.text]
     assert harmed and any("health is 12 by the book" in e.text for e in gs.state.ledger)
-    assert drone.health is not None and drone.health > 0 or drone.status == "dead"
+    assert drone.status == "dead" or (drone.health or 0) > 0  # the arithmetic: test_engine_core
     flags = json.loads((tmp_path / "library/compiled/lantern_wreck/play_flags.json").read_text())
     assert flags[0]["record"] == "loader_drone" and "applied to the session" in flags[0]["message"]
     assert (tmp_path / "library/compiled/lantern_wreck/verify/loader_drone.json").is_file()
 
     run(h.post_turn(gs, run(h.take_turn(gs, text("attack the drone again")))))
     assert len([c for c in h.client.cost_log.rows() if c["agent"] == "stat_verifier"]) == 1
+    # Replay uses the verdicts in the turn log: it neither needs nor writes the library's verify cache.
+    shutil.rmtree(tmp_path / "library/compiled/lantern_wreck/verify")
+    (tmp_path / "library/compiled/lantern_wreck/play_flags.json").unlink()
     report = run(replay(h, gs.id, "start"))
     assert report.identical, report
+    assert not (tmp_path / "library/compiled/lantern_wreck/verify").exists()
+    assert not (tmp_path / "library/compiled/lantern_wreck/play_flags.json").exists()
 
 
 def test_hand_written_scenarios_are_never_re_verified(tmp_path):

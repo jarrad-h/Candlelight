@@ -333,10 +333,10 @@ def fix_npc_health(world: World, state: GameState, npc_id: str, health: int, not
     npc = state.npcs[npc_id]
     stats = world.npcs[npc_id].stats
     recorded = stats.health if stats and stats.health is not None else None
-    if recorded is None or health == recorded or npc.health is None:
-        return []
+    if recorded is None or health == recorded or npc.health is None or not npc.alive or npc.status in ("down", "dead"):
+        return []  # a downed or dead NPC stays as play left them
     before = npc.health
-    npc.health = max(0, npc.health + health - recorded)
+    npc.health = max(1, npc.health + health - recorded)  # a re-read never knocks anyone out
     name = world.npcs[npc_id].name
     state.log(
         "fact",

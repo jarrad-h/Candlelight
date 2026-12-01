@@ -75,3 +75,11 @@ def test_wire_errors_surface_as_validation_errors():
         SystemSchema(schema_version=1, id="x", name="x", sources=[], **fields)
     text = str(exc.value)
     assert "stats.0.id" in text and "store_as" in text
+
+
+def test_row_gear_errors_go_to_the_creation_section():
+    from candlelight.codex.wire import section_of
+
+    assert section_of("tables.loadout.rows[2]: grants unknown item 'laser'") == "creation"
+    assert section_of("table_items[0]: unknown table 'x'") == "creation"
+    assert section_of("tables.loadout: no rows") == "core"

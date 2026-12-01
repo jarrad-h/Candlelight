@@ -1030,8 +1030,9 @@ def compile_prompt(manifest: SourceManifest, sources: list[SourceBook], asm: Ass
     lines += [f"- {s.id}: {s.title} ({s.role})" for s in sources]
     lines.append("\nAttached tables (reference by id; rows are attached by code):")
     lines += [
-        f'- {t.id}: "{t.name}" {t.dice}{" zero-based" if t.zero_based else ""}, {len(t.rows)} rows, '
-        f"{t.source.book if t.source else '?'} p.{t.source.page if t.source else '?'}"
+        f'- {t.id}: "{t.name}" {t.dice}{" zero-based" if t.zero_based else ""}, rows '
+        + ", ".join(f"{r.low}-{r.high}" for r in t.rows)
+        + f", {t.source.book if t.source else '?'} p.{t.source.page if t.source else '?'}"
         for t in asm.tables
     ]
     if not asm.tables:
@@ -1040,7 +1041,8 @@ def compile_prompt(manifest: SourceManifest, sources: list[SourceBook], asm: Ass
     lines += [f'- {r.id}: "{r.name}", entries: {", ".join(e.name for e in r.entries)}' for r in asm.reference_tables]
     if not asm.reference_tables:
         lines.append("- (none)")
-    lines.append(f"\nAttached items: {len(asm.items)} (handled by code).")
+    lines.append("\nAttached items (reference by id for starting gear; stats attached by code):")
+    lines += [f'- {i.id}: "{i.name}"' for i in asm.items] or ["- (none)"]
     lines.append("\nRecords (one JSON object per line):")
     for pr, rec in asm.other:
         lines.append(

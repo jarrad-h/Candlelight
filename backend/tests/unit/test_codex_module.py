@@ -151,3 +151,43 @@ def test_a_changed_prompt_needs_a_new_estimate(ctx):
     (ctx.root / "prompts/codex/module_compile_map.md").write_text("changed")
     with pytest.raises(CodexError, match="changed since this estimate"):
         run(ctx, plan.plan_id)
+
+
+def test_redactor_registers_every_spelling_of_one_thing():
+    from candlelight.codex.module_review import Redactor
+
+    r = Redactor()
+    a = r.add("npc", "oda_renn", "Oda Renn")
+    b = r.add("npc", "captain_oda", "Oda Renn")  # same NPC, another ID on another page
+    assert a == b == "NPC #1"
+    assert r("captain_oda and oda_renn met Oda Renn") == "NPC #1 and NPC #1 met NPC #1"
+
+
+def test_settler_notes_stay_out_of_the_spoiler_safe_review(ctx):
+    compile_system(ctx)
+    run(ctx, estimate(ctx, "lantern_wreck").plan_id)
+    out = ctx.out_dir("lantern_wreck")
+    notes = json.loads((out / "settle_notes.json").read_text())
+    assert notes and notes[0]["message"] == "health is 8 on the page"
+    assert "health is 8 on the page" not in (out / "review.md").read_text()
+    assert "health is 8 on the page" in full_review(ctx, "lantern_wreck").read_text()
+
+
+def test_settle_is_planned_for_every_page_not_extracted_yet(ctx):
+    """C16: before extraction, any page may produce flags, so the settle upper bound covers all pages."""
+    compile_system(ctx)
+    plan = estimate(ctx, "lantern_wreck")
+    settle = next(s for s in plan.steps if s.step == "settle")
+    assert settle.pages_to_run == 5 and "upper bound" in settle.note
+
+
+def test_a_run_refuses_more_settle_calls_than_its_plan(ctx):
+    compile_system(ctx)
+    plan = estimate(ctx, "lantern_wreck")
+    for s in plan.steps:
+        if s.step == "settle":
+            s.pages_to_run = 0
+    path = ctx.out_dir("lantern_wreck") / "plans" / f"{plan.plan_id}.json"
+    path.write_text(plan.model_dump_json())
+    with pytest.raises(CodexError, match="plan listed 0"):
+        run(ctx, plan.plan_id)

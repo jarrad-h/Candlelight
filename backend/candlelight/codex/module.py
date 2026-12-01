@@ -286,6 +286,7 @@ class Settled:
     pages: list[ModulePage]
     flags: list[Flag]  # still open: review them
     settled: list[Flag] = field(default_factory=list)  # fixed by C6 (counted in the review)
+    notes: list[Flag] = field(default_factory=list)  # the settler's free text: full review only (C10)
     unsettled: int = 0
 
 
@@ -312,13 +313,12 @@ def apply_settling(
             new_recs += [s.record for s in fixed.values()]  # found by the second pass only
             resolved = {s.id for s in result.records if s.resolved}
             for f in flags:
-                if f.record in resolved:
-                    out.settled.append(f)
-                else:
-                    note = next((s.note for s in result.records if s.id == f.record), "")
-                    out.flags.append(
-                        f.model_copy(update={"message": f.message + (f"; settler: {note}" if note else "")})
-                    )
+                (out.settled if f.record in resolved else out.flags).append(f)
+            out.notes += [
+                Flag(book=ex.book.id, page=ex.page.page, record=r.id, kind="settle", message=r.note)
+                for r in result.records
+                if r.note
+            ]
             out.unsettled += sum(1 for s in result.records if not s.resolved)
             recs = new_recs
         else:
@@ -738,13 +738,11 @@ def estimate_module(ctx: CodexContext, manifest_id: str) -> Plan:
         for s in to_settle:
             a, b, c = _estimate_call(ctx, SETTLER, settle_request(ctx, s, with_pixels=False))
             tin, tout, cost = tin + a, tout + b, cost + c
-        unsure = (
-            pending
-            + len(sp_guess)
-            + sum(1 for i in known if i.cached is None and any(s.page.page == i.page.page for s in sp_known))
-        )
+        # Any page whose records aren't known yet may need settling: not classified, not extracted,
+        # or extracted but its second pass not run yet (validation flags can come from any page).
+        unsure = pending + len(guess) + sum(1 for i in known if i.cached is None)
         if unsure:
-            sample = next(iter(sp_known + sp_guess), None)
+            sample = next(iter(known + guess), None)
             if sample is not None:
                 fake = SettleItem(bp.book.id, sample.page.page, sample, [], [], [], "estimate")
                 a, b, c = _estimate_call(ctx, SETTLER, settle_request(ctx, fake, with_pixels=False))
@@ -812,11 +810,22 @@ def estimate_module(ctx: CodexContext, manifest_id: str) -> Plan:
 
 
 async def _run_settles(
-    ctx: CodexContext, guard: SpendGuard, cache: StepCache, items: list[SettleItem], session: str, failed: list[str]
+    ctx: CodexContext,
+    guard: SpendGuard,
+    cache: StepCache,
+    items: list[SettleItem],
+    session: str,
+    failed: list[str],
+    planned: int,
 ) -> None:
     todo = [s for s in items if s.cached is None]
     if not todo:
         return
+    if len(todo) > planned:  # C16: never more Top calls than the approved plan listed
+        raise CodexError(
+            f"settling needs {len(todo)} page(s) but this plan listed {planned}. Nothing was spent on it and "
+            "earlier steps are cached: run `codex estimate` again to see the cost."
+        )
     guard.check(
         f"settle ({len(todo)} pages)", sum(_estimate_call(ctx, SETTLER, settle_request(ctx, s, False))[2] for s in todo)
     )
@@ -888,7 +897,8 @@ async def run_module_plan(ctx: CodexContext, plan: Plan) -> ModuleRunReport:
     await _run_items(ctx, guard, cache, "second_pass", SECOND_PASS, w.second, session, failed)
     settles, _ = settle_items(ctx, w.extract, w.second, cache)
     if not failed:
-        await _run_settles(ctx, guard, cache, settles, session, failed)
+        planned_settles = sum(s.pages_to_run for s in plan.steps if s.step == "settle")
+        await _run_settles(ctx, guard, cache, settles, session, failed, planned_settles)
     st = apply_settling(ctx, w.extract, w.second, settles)
     out.mkdir(parents=True, exist_ok=True)
     (out / "page_summary.json").write_text(
@@ -924,6 +934,7 @@ async def run_module_plan(ctx: CodexContext, plan: Plan) -> ModuleRunReport:
     (out / "records.json").write_text(json.dumps(rows, ensure_ascii=False, indent=1), encoding="utf-8")
     (out / "flags.json").write_text(json.dumps([f.model_dump() for f in flags], indent=1), encoding="utf-8")
     (out / "settled.json").write_text(json.dumps([f.model_dump() for f in st.settled], indent=1), encoding="utf-8")
+    (out / "settle_notes.json").write_text(json.dumps([f.model_dump() for f in st.notes], indent=1), encoding="utf-8")
     report = ModuleRunReport(
         plan_id=plan.plan_id,
         manifest=plan.manifest,
@@ -1011,7 +1022,8 @@ def full_review(ctx: CodexContext, manifest_id: str) -> Path:
     flags = read_flags(out / "flags.json") + read_flags(out / "play_flags.json")
     settled = read_flags(out / "settled.json")
     target = out / FULL_REVIEW
-    target.write_text(module_review.render_full(manifest, graph, flags, settled), encoding="utf-8")
+    notes = read_flags(out / "settle_notes.json")
+    target.write_text(module_review.render_full(manifest, graph, flags, settled, notes), encoding="utf-8")
     return target
 
 
