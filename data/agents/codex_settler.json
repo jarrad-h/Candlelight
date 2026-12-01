@@ -1,0 +1,10 @@
+{
+  "tier": "top",
+  "prompt": "codex/settler.md",
+  "input_budget_tokens": 12000,
+  "output_budget_tokens": 16000,
+  "estimate_output_tokens": 2500,
+  "output_schema": "settle_output",
+  "effort": "high",
+  "batch": false
+}

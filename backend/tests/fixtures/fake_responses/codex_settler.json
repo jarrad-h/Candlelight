@@ -1,0 +1,53 @@
+{
+ "_comment": "C6 settle for the Lantern Wreck (generated)",
+ "rules": [
+  {
+   "match": [
+    "AIRLOCK AND CARGO HOLD"
+   ],
+   "response": {
+    "records": [
+     {
+      "id": "loader_drone",
+      "resolved": true,
+      "note": "health is 8 on the page",
+      "record": {
+       "kind": "npc",
+       "id": "loader_drone",
+       "name": "Loader Drone",
+       "summary": "A damaged drone guarding the marked crate.",
+       "details": [],
+       "secret": false,
+       "fields": [
+        {
+         "key": "grit",
+         "value": "40"
+        },
+        {
+         "key": "reflex",
+         "value": "25"
+        },
+        {
+         "key": "health",
+         "value": "8"
+        },
+        {
+         "key": "attack",
+         "value": "clamp, 1d5 damage"
+        }
+       ],
+       "dice": "",
+       "zero_based": false,
+       "rows": [],
+       "source_page": "{{meta.page}}",
+       "confidence": 0.9
+      }
+     }
+    ]
+   }
+  }
+ ],
+ "default": {
+  "records": []
+ }
+}

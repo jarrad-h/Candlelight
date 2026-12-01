@@ -1,0 +1,11 @@
+{
+  "tier": "top",
+  "prompt": "codex/module_compiler.md",
+  "task_prompt": "codex/module_compile_npcs.md",
+  "input_budget_tokens": 200000,
+  "output_budget_tokens": 48000,
+  "estimate_output_tokens": 12000,
+  "output_schema": "module_compile_npcs",
+  "effort": "high",
+  "batch": false
+}

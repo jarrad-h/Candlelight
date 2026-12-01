@@ -1,0 +1,104 @@
+{
+ "_comment": "Lantern Wreck test module, compile section npcs (generated)",
+ "default": {
+  "attitudes": [
+   "hostile",
+   "wary",
+   "neutral",
+   "friendly",
+   "allied"
+  ],
+  "npcs": [
+   {
+    "id": "oda_renn",
+    "name": "Captain Oda Renn",
+    "node": "bridge",
+    "description": {
+     "id": "oda_desc",
+     "text": "A frightened woman in a captain's jacket, crouched behind the navigation console.",
+     "visibility": "discoverable",
+     "page": 3
+    },
+    "motive": {
+     "id": "oda_motive",
+     "text": "She wants the salvagers gone before they find the core.",
+     "visibility": "gm_only",
+     "page": 3
+    },
+    "voice": {
+     "id": "oda_voice",
+     "text": "Fast, nervous, always changing the subject.",
+     "visibility": "gm_only",
+     "page": 3
+    },
+    "secrets": [
+     {
+      "id": "oda_secret",
+      "text": "She vented the crew compartment to hide the leaking core.",
+      "visibility": "discoverable",
+      "page": 3
+     }
+    ],
+    "has_stats": true,
+    "stat_values": [
+     {
+      "key": "grit",
+      "value": 30
+     },
+     {
+      "key": "wits",
+      "value": 45
+     }
+    ],
+    "health": 10,
+    "stat_fields": [],
+    "stats_page": 3,
+    "start_attitude": "wary"
+   },
+   {
+    "id": "loader_drone",
+    "name": "Loader drone",
+    "node": "cargo_hold",
+    "description": {
+     "id": "drone_desc",
+     "text": "A battered maintenance drone with one working clamp.",
+     "visibility": "known",
+     "page": 2
+    },
+    "motive": {
+     "id": "drone_motive",
+     "text": "Guards the marked crate; attacks anyone who opens it.",
+     "visibility": "gm_only",
+     "page": 2
+    },
+    "voice": {
+     "id": "drone_voice",
+     "text": "Warning chimes and grinding servos.",
+     "visibility": "gm_only",
+     "page": 2
+    },
+    "secrets": [],
+    "has_stats": true,
+    "stat_values": [
+     {
+      "key": "grit",
+      "value": 40
+     },
+     {
+      "key": "reflex",
+      "value": 25
+     }
+    ],
+    "health": 8,
+    "stat_fields": [
+     {
+      "key": "attack",
+      "value": "clamp, 1d5 damage"
+     }
+    ],
+    "stats_page": 2,
+    "start_attitude": "hostile"
+   }
+  ]
+ }
+}

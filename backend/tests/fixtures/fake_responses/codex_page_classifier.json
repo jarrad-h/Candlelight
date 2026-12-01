@@ -59,6 +59,78 @@
     ],
     "confidence": 0.9
    }
+  },
+  {
+   "match": [
+    "THE LANTERN WRECK"
+   ],
+   "module": true,
+   "response": {
+    "page_type": "other",
+    "needs_extraction": true,
+    "topics": [
+     "premise"
+    ],
+    "confidence": 0.9
+   }
+  },
+  {
+   "match": [
+    "AIRLOCK AND CARGO HOLD"
+   ],
+   "module": true,
+   "response": {
+    "page_type": "stat_block",
+    "needs_extraction": true,
+    "topics": [
+     "locations",
+     "npcs"
+    ],
+    "confidence": 0.9
+   }
+  },
+  {
+   "match": [
+    "THE BRIDGE"
+   ],
+   "module": true,
+   "response": {
+    "page_type": "npc",
+    "needs_extraction": true,
+    "topics": [
+     "locations",
+     "npcs"
+    ],
+    "confidence": 0.9
+   }
+  },
+  {
+   "match": [
+    "ENGINE ROOM"
+   ],
+   "module": true,
+   "response": {
+    "page_type": "location",
+    "needs_extraction": true,
+    "topics": [
+     "hazards"
+    ],
+    "confidence": 0.9
+   }
+  },
+  {
+   "match": [
+    "ENDINGS"
+   ],
+   "module": true,
+   "response": {
+    "page_type": "other",
+    "needs_extraction": true,
+    "topics": [
+     "endings"
+    ],
+    "confidence": 0.9
+   }
   }
  ],
  "default": {

@@ -33,6 +33,11 @@ class GameSettings(BaseModel):
     codex_flag_below_confidence: float = Field(0.7, ge=0, le=1)
     codex_rules_chunk_chars: int = Field(1200, ge=200)
     codex_compile_repairs: int = Field(1, ge=0)
+    codex_second_pass_types: list[str] = Field(
+        default_factory=lambda: ["stat_block", "table", "npc", "location"],
+        description="C4: module page types the numbers-only second pass re-reads",
+    )
+    codex_clue_paths: int = Field(3, ge=1, description="C9: clues each conclusion should have")
     estimate_chars_per_token: float = Field(4.0, gt=0)
     batch_poll_seconds: int = Field(30, ge=1)
     batch_timeout_seconds: int = Field(86400, ge=60)

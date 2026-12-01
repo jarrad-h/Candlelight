@@ -167,13 +167,13 @@ class CodexContext:
     root: Path
     sources_dir: Path | None = None  # overrides the manifest's sources_dir (tests, smoke)
 
-    def manifest(self, manifest_id: str) -> SourceManifest:
+    def manifest(self, manifest_id: str, kind: str | None = None) -> SourceManifest:
         if manifest_id not in self.defs.sources:
             known = ", ".join(sorted(self.defs.sources)) or "none"
             raise CodexError(f"unknown source manifest '{manifest_id}' (known: {known})")
         manifest = self.defs.sources[manifest_id]
-        if manifest.kind != "system":
-            raise CodexError(f"'{manifest_id}' is a module manifest; module compilation arrives in m3 (C9)")
+        if kind is not None and manifest.kind != kind:
+            raise CodexError(f"'{manifest_id}' is a {manifest.kind} manifest, not a {kind} manifest")
         return manifest
 
     def out_dir(self, manifest_id: str) -> Path:
@@ -286,14 +286,16 @@ def load_books(ctx: CodexContext, manifest_id: str, missing_ok: bool = False) ->
     return out
 
 
-def classify_items(ctx: CodexContext, books: list[BookPages], cache: StepCache) -> tuple[list[WorkItem], list[str]]:
+def classify_items(
+    ctx: CodexContext, books: list[BookPages], cache: StepCache, roles: tuple[str, ...] = EXTRACT_ROLES
+) -> tuple[list[WorkItem], list[str]]:
     """Pages to classify, and the pages skipped locally as blank or art-only (free)."""
     game = ctx.defs.game
     agent_fp = agent_fingerprint(ctx, CLASSIFIER)
     items: list[WorkItem] = []
     skipped: list[str] = []
     for bp in books:
-        if bp.book.role not in EXTRACT_ROLES:
+        if bp.book.role not in roles:
             continue
         for page in bp.pages:
             if page.chars < game.codex_blank_page_chars:
@@ -334,11 +336,11 @@ def should_extract(classification: PageClassification, book: Book, has_tables_bo
 
 
 def extract_items(
-    ctx: CodexContext, classify: list[WorkItem], cache: StepCache, has_tables_book: bool
+    ctx: CodexContext, classify: list[WorkItem], cache: StepCache, has_tables_book: bool, agent_id: str = EXTRACTOR
 ) -> tuple[list[WorkItem], list[WorkItem]]:
     """(known extract items, pages whose classification is not known yet)."""
     game = ctx.defs.game
-    agent_fp = agent_fingerprint(ctx, EXTRACTOR)
+    agent_fp = agent_fingerprint(ctx, agent_id)
     known: list[WorkItem] = []
     unknown: list[WorkItem] = []
     for ci in classify:
@@ -722,6 +724,10 @@ def compile_estimates(
 def estimate(ctx: CodexContext, manifest_id: str) -> Plan:
     """C16: what a run would call and cost. Saved as a plan for ``run_plan``."""
     manifest = ctx.manifest(manifest_id)
+    if manifest.kind == "module":
+        from candlelight.codex.module import estimate_module
+
+        return estimate_module(ctx, manifest_id)
     books = load_books(ctx, manifest_id)
     out = ctx.out_dir(manifest_id)
     cache = StepCache(out / "cache")
@@ -1390,6 +1396,10 @@ def apply_corrections(out: Path, schema: SystemSchema, presets: set[str]) -> tup
 def reapply_corrections(ctx: CodexContext, manifest_id: str) -> RunReport:
     """``codex correct <manifest>``: re-apply ``corrections.json`` to the last compiled schema and
     rewrite the schema and review sheet. No model calls."""
+    if ctx.manifest(manifest_id).kind == "module":
+        from candlelight.codex.module import reapply_module_corrections
+
+        return reapply_module_corrections(ctx, manifest_id)  # type: ignore[return-value]
     out = ctx.out_dir(manifest_id)
     raw = out / RAW_SCHEMA if (out / RAW_SCHEMA).is_file() else out / "system_schema.json"
     run_file = out / "run.json"
@@ -1494,6 +1504,10 @@ async def run_plan(ctx: CodexContext, plan_id: str, approve: bool, keep_compile:
         raise CodexError("not approved: re-run with --approve after reading the estimate")
     plan = load_plan(ctx, plan_id)
     manifest = ctx.manifest(plan.manifest)
+    if manifest.kind == "module":
+        from candlelight.codex.module import run_module_plan
+
+        return await run_module_plan(ctx, plan)  # type: ignore[return-value]
     books = load_books(ctx, plan.manifest)
     if plan_fingerprint(ctx, manifest, books) != plan.fingerprint:
         raise CodexError(

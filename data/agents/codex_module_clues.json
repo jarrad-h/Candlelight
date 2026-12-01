@@ -1,0 +1,11 @@
+{
+  "tier": "top",
+  "prompt": "codex/module_compiler.md",
+  "task_prompt": "codex/module_compile_clues.md",
+  "input_budget_tokens": 200000,
+  "output_budget_tokens": 48000,
+  "estimate_output_tokens": 10000,
+  "output_schema": "module_compile_clues",
+  "effort": "high",
+  "batch": false
+}

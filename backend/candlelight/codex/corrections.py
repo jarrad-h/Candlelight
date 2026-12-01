@@ -1,4 +1,4 @@
-"""Hand corrections for a compiled system (C7, m2).
+"""Hand corrections for a compiled system (C7, m2) or module graph (C9, m3).
 
 ``library/compiled/<manifest>/corrections.json`` (git-ignored: corrections quote values from
 Jarrad's books) holds a list of entries applied by code after every compile, so a recompile never
@@ -18,12 +18,11 @@ from __future__ import annotations
 
 import copy
 import json
+from collections.abc import Container
 from pathlib import Path
 from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, ValidationError
-
-from candlelight.data.system_schema import SystemSchema
 
 FILE_NAME = "corrections.json"
 
@@ -67,10 +66,10 @@ def _entry_index(items: list, entry_id: str) -> int | None:
     return None
 
 
-def _apply_one(data: dict, c: Correction) -> None:
+def _apply_one(data: dict, c: Correction, fields: Container[str]) -> None:
     parts = c.target.split(".")
     top = parts[0]
-    if top not in SystemSchema.model_fields or top in ("schema_version", "id"):
+    if top not in fields or top in ("schema_version", "module_graph_version", "id"):
         raise CorrectionsError(f"unknown field '{top}'")
     if len(parts) == 1:
         if c.op != "replace":
@@ -117,7 +116,7 @@ def _apply_one(data: dict, c: Correction) -> None:
         entry[field].update(copy.deepcopy(c.value))
 
 
-def apply(schema: SystemSchema, corrections: list[Correction]) -> tuple[SystemSchema, list[str], list[str]]:
+def apply[M: BaseModel](schema: M, corrections: list[Correction]) -> tuple[M, list[str], list[str]]:
     """Apply in order. Returns (schema, applied labels, errors). A correction that fails is skipped
     and reported; if the result no longer parses as a schema, the original is returned with the error."""
     data = schema.model_dump(mode="json")
@@ -126,14 +125,14 @@ def apply(schema: SystemSchema, corrections: list[Correction]) -> tuple[SystemSc
     for c in corrections:
         trial = copy.deepcopy(data)
         try:
-            _apply_one(trial, c)
+            _apply_one(trial, c, type(schema).model_fields)
         except CorrectionsError as e:
             errors.append(f"correction {c.label()}: {e}")
             continue
         data = trial
         applied.append(c.label())
     try:
-        return SystemSchema.model_validate(data), applied, errors
+        return type(schema).model_validate(data), applied, errors
     except ValidationError as e:
         first = str(e).splitlines()
         return schema, [], errors + [f"corrections make the schema invalid, none applied: {' '.join(first[:3])}"]

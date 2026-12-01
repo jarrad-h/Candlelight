@@ -1,0 +1,73 @@
+{
+ "_comment": "Lantern Wreck test module, compile section clues (generated)",
+ "default": {
+  "conclusions": [
+   {
+    "id": "captain_vented_crew",
+    "text": "The captain smuggled a stolen core and vented the crew to hide its leak."
+   }
+  ],
+  "clues": [
+   {
+    "id": "manifest_mismatch",
+    "fact": {
+     "id": "manifest_mismatch_fact",
+     "text": "The cargo manifest lists only ore, but one crate is marked for a reactor core.",
+     "visibility": "discoverable",
+     "page": 2
+    },
+    "points_to": "captain_vented_crew",
+    "node": "cargo_hold",
+    "npc": "",
+    "how": "Search the crates or read the manifest",
+    "relocate_hint": "Oda keeps a copy of the real manifest in her jacket.",
+    "added": false
+   },
+   {
+    "id": "captains_log",
+    "fact": {
+     "id": "captains_log_fact",
+     "text": "The captain's log records the order to vent the crew compartment.",
+     "visibility": "discoverable",
+     "page": 3
+    },
+    "points_to": "captain_vented_crew",
+    "node": "bridge",
+    "npc": "",
+    "how": "Wits check to unlock the log",
+    "relocate_hint": "A backup of the log sits in the airlock's docking computer.",
+    "added": false
+   },
+   {
+    "id": "burn_marks",
+    "fact": {
+     "id": "burn_marks_fact",
+     "text": "Burn marks show where a second core was bolted in beside the first.",
+     "visibility": "discoverable",
+     "page": 4
+    },
+    "points_to": "captain_vented_crew",
+    "node": "engine_room",
+    "npc": "",
+    "how": "Look closely at the reactor housing",
+    "relocate_hint": "",
+    "added": false
+   },
+   {
+    "id": "oda_confession",
+    "fact": {
+     "id": "oda_confession_fact",
+     "text": "Oda admits she vented the crew when the core began to leak.",
+     "visibility": "discoverable",
+     "page": 3
+    },
+    "points_to": "captain_vented_crew",
+    "node": "",
+    "npc": "oda_renn",
+    "how": "Earn her trust",
+    "relocate_hint": "",
+    "added": true
+   }
+  ]
+ }
+}

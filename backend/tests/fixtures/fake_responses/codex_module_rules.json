@@ -1,0 +1,119 @@
+{
+ "_comment": "Lantern Wreck test module, compile section rules (generated)",
+ "default": {
+  "flags": [
+   {
+    "id": "left_wreck",
+    "description": "The players undocked and left the Lantern.",
+    "narrator_sets": true,
+    "initial": "false"
+   },
+   {
+    "id": "truth_known",
+    "description": "The players have worked out what the captain did.",
+    "narrator_sets": false,
+    "initial": "false"
+   },
+   {
+    "id": "core_critical",
+    "description": "The leaking core has gone critical (set by the timer).",
+    "narrator_sets": false,
+    "initial": "false"
+   }
+  ],
+  "hazards": [
+   {
+    "node": "engine_room",
+    "id": "engine_radiation",
+    "fact": {
+     "id": "engine_radiation_fact",
+     "text": "Radiation burns anyone who steps inside.",
+     "visibility": "known",
+     "page": 4
+    },
+    "mechanic": "take_damage",
+    "inputs": [
+     {
+      "key": "damage",
+      "value": "3"
+     }
+    ],
+    "fires": "on_enter",
+    "once": true,
+    "when": ""
+   }
+  ],
+  "timers": [
+   {
+    "node": "engine_room",
+    "id": "core_countdown",
+    "name": "Core going critical",
+    "turns": 10,
+    "sets_flag": "core_critical",
+    "anywhere": true,
+    "when": "",
+    "visibility": "gm_only"
+   }
+  ],
+  "triggers": [
+   {
+    "id": "truth_pieced",
+    "when": "clues.manifest_mismatch + clues.captains_log + clues.burn_marks + clues.oda_confession >= 2",
+    "once": true,
+    "effects": [
+     {
+      "op": "set_flag",
+      "flag": "truth_known",
+      "value": "true",
+      "target": "",
+      "to": "",
+      "text": ""
+     },
+     {
+      "op": "note",
+      "flag": "",
+      "value": "true",
+      "target": "",
+      "to": "",
+      "text": "The player has pieced together what the captain did."
+     }
+    ]
+   }
+  ],
+  "endings": [
+   {
+    "id": "lost",
+    "name": "Lost aboard",
+    "when": "conditions.down or flags.core_critical",
+    "text": {
+     "id": "ending_lost",
+     "text": "The Lantern drifts on, with one more body aboard.",
+     "visibility": "discoverable",
+     "page": 5
+    }
+   },
+   {
+    "id": "proof",
+    "name": "Salvage with proof",
+    "when": "flags.left_wreck and flags.truth_known",
+    "text": {
+     "id": "ending_proof",
+     "text": "You leave with proof; the salvage court rules for you.",
+     "visibility": "discoverable",
+     "page": 5
+    }
+   },
+   {
+    "id": "no_proof",
+    "name": "Away with nothing",
+    "when": "flags.left_wreck",
+    "text": {
+     "id": "ending_no_proof",
+     "text": "You keep your lives and nothing else.",
+     "visibility": "discoverable",
+     "page": 5
+    }
+   }
+  ]
+ }
+}

@@ -3,7 +3,8 @@
   estimate <manifest>            work out what a run would call and cost; saves a plan (C16)
   run <plan_id> --approve        run exactly that plan; refuses if anything changed
       [--keep-compile]           reuse the last compiled rules instead of compiling (free)
-  correct <manifest>             re-apply corrections.json to the last compiled schema (free)
+  correct <manifest>             re-apply corrections.json to the last compiled schema or module (free)
+  full-review <module>           write full_review.md: the whole compiled module, SPOILERS (free)
   status <manifest>              the last run's result
   search <manifest> <words...>   search the rules index, with citations (C8)
 
@@ -73,6 +74,8 @@ def main(argv: list[str] | None = None) -> int:
     )
     p = sub.add_parser("correct")
     p.add_argument("manifest")
+    p = sub.add_parser("full-review")
+    p.add_argument("manifest")
     p = sub.add_parser("status")
     p.add_argument("manifest")
     p = sub.add_parser("search")
@@ -98,21 +101,28 @@ def main(argv: list[str] | None = None) -> int:
 
         client = make_client(lambda: defs, paths.repo_root(), paths.library_dir(), paths.var_dir() / "candlelight.db")
         ctx = CodexContext(defs, client, paths.library_dir(), paths.repo_root(), args.sources_dir)
+        if args.command == "full-review":
+            from candlelight.codex.module import full_review
+
+            path = full_review(ctx, args.manifest)
+            print(f"Full review (spoilers): {path}")
+            return 0
         if args.command == "correct":
             report = reapply_corrections(ctx, args.manifest)
             print(
                 f"Corrections applied: {len(report.corrections)}; schema "
                 f"{'valid' if report.schema_valid else 'NOT valid'}."
             )
-            for e in report.schema_errors:
+            for e in getattr(report, "schema_errors", None) or getattr(report, "graph_errors", []):
                 print(f"  {e}")
             return 0 if report.schema_valid else 1
         if args.command == "estimate":
             print(format_plan(estimate(ctx, args.manifest)))
             return 0
         report = asyncio.run(run_plan(ctx, args.plan_id, args.approve, args.keep_compile))
+        what = "module graph" if getattr(report, "kind", "") == "module" else "schema"
         print(
-            f"Run finished: schema {'valid' if report.schema_valid else 'NOT valid'}, "
+            f"Run finished: {what} {'valid' if report.schema_valid else 'NOT valid'}, "
             f"spent US${report.spent_usd:.2f}, {report.flags} flags, {len(report.failed)} failed calls."
         )
         print(f"Review sheet: {paths.library_dir() / 'compiled' / report.manifest / 'review.md'}")
