@@ -22,6 +22,7 @@ from pydantic import BaseModel, ConfigDict, ValidationError
 
 from candlelight.codex import corrections as corr
 from candlelight.codex import review
+from candlelight.codex.outputs import raw_source, write_compiled
 from candlelight.codex.records import (
     IMAGE_TYPES,
     NO_EXTRACT_TYPES,
@@ -178,6 +179,12 @@ class CodexContext:
 
     def out_dir(self, manifest_id: str) -> Path:
         return self.library / "compiled" / manifest_id
+
+    def cache_dir(self, manifest_id: str) -> Path:
+        """C15 step cache. The fake backend gets its own folder, so a fake answer can never stand in
+        for a paid one in a later live run (found 2026-12-01: a fake creation section was cached)."""
+        name = "cache_fake" if self.client.backend.name == "fake" else "cache"
+        return self.out_dir(manifest_id) / name
 
     def book_path(self, manifest: SourceManifest, book: Book) -> Path:
         base = self.sources_dir if self.sources_dir is not None else self.root / manifest.sources_dir
@@ -730,7 +737,7 @@ def estimate(ctx: CodexContext, manifest_id: str) -> Plan:
         return estimate_module(ctx, manifest_id)
     books = load_books(ctx, manifest_id)
     out = ctx.out_dir(manifest_id)
-    cache = StepCache(out / "cache")
+    cache = StepCache(ctx.cache_dir(manifest_id))
     has_tables = any(bp.book.role == "tables" for bp in books)
 
     classify, skipped = classify_items(ctx, books, cache)
@@ -1372,10 +1379,8 @@ RAW_SCHEMA = "system_schema.compiled.json"  # as compiled, before corrections
 
 
 def apply_corrections(out: Path, schema: SystemSchema, presets: set[str]) -> tuple[SystemSchema, list[str], list[str]]:
-    """Write the schema as compiled, then apply ``corrections.json`` (free). Returns (corrected schema,
-    applied labels, errors: failed corrections plus validation errors of the corrected schema)."""
-    out.mkdir(parents=True, exist_ok=True)
-    (out / RAW_SCHEMA).write_text(schema.model_dump_json(indent=2), encoding="utf-8")
+    """Apply ``corrections.json`` (free). Returns (corrected schema, applied labels, errors: failed
+    corrections plus validation errors of the corrected schema). The caller writes the files."""
     try:
         fixes = corr.load(out / corr.FILE_NAME)
     except corr.CorrectionsError as e:
@@ -1405,17 +1410,16 @@ def reapply_corrections(ctx: CodexContext, manifest_id: str) -> RunReport:
 
         return reapply_module_corrections(ctx, manifest_id)  # type: ignore[return-value]
     out = ctx.out_dir(manifest_id)
-    raw = out / RAW_SCHEMA if (out / RAW_SCHEMA).is_file() else out / "system_schema.json"
+    raw = raw_source(out, RAW_SCHEMA, "system_schema.json")
     run_file = out / "run.json"
     if not raw.is_file() or not run_file.is_file():
         raise CodexError(f"no compiled schema for '{manifest_id}' yet; run the Codex first")
     report = RunReport.model_validate_json(run_file.read_text(encoding="utf-8"))
     schema = SystemSchema.model_validate_json(raw.read_text(encoding="utf-8"))
     presets = set(ctx.defs.dial_presets)
-    base_errors = [e for e in check_system_schema(schema, presets)]
     fixed, applied, errors = apply_corrections(out, schema, presets)
-    (out / "system_schema.json").write_text(fixed.model_dump_json(indent=2), encoding="utf-8")
-    all_errors = base_errors + errors
+    all_errors = errors if applied else check_system_schema(fixed, presets) + errors
+    write_compiled(out, "system_schema.json", RAW_SCHEMA, schema, fixed, not all_errors)
     report = report.model_copy(
         update={
             "corrections": applied,
@@ -1523,7 +1527,7 @@ async def run_plan(ctx: CodexContext, plan_id: str, approve: bool, keep_compile:
             f"run `codex estimate {plan.manifest}` again"
         )
     out = ctx.out_dir(plan.manifest)
-    cache = StepCache(out / "cache")
+    cache = StepCache(ctx.cache_dir(plan.manifest))
     guard = SpendGuard(plan.cap_usd)
     session = f"codex:{plan_id}"
     failed: list[str] = []
@@ -1582,6 +1586,7 @@ async def run_plan(ctx: CodexContext, plan_id: str, approve: bool, keep_compile:
 
     # m2: hand corrections, applied by code after every compile (free).
     applied: list[str] = []
+    compiled = schema
     if schema is not None:
         schema, applied, corr_errors = apply_corrections(out, schema, set(ctx.defs.dial_presets))
         errors = errors + corr_errors
@@ -1592,8 +1597,8 @@ async def run_plan(ctx: CodexContext, plan_id: str, approve: bool, keep_compile:
 
     # C12: write outputs.
     out.mkdir(parents=True, exist_ok=True)
-    if schema is not None:
-        (out / "system_schema.json").write_text(schema.model_dump_json(indent=2), encoding="utf-8")
+    if schema is not None and compiled is not None:  # a failing schema never replaces the last good one
+        write_compiled(out, "system_schema.json", RAW_SCHEMA, compiled, schema, not errors and not compile_failed)
     (out / "records.json").write_text(
         json.dumps(
             [{"book": p.book.id, "page": p.page, "records": [r.model_dump() for r in p.records]} for p in pages],

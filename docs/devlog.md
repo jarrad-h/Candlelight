@@ -34,6 +34,9 @@ Open questions carried forward:
 - The Lantern Wreck (original, hand-written) is the module test fixture; its fake compile responses are generated from its target graph by `backend/tests/fixtures/codex/make_module_fakes.py`.
 - Adding `grants_items`/`table_items` to the system creation wire shape means the next Mothership run re-runs the creation section only (about US$0.23 at the m2 rate); core and mechanics stay cached.
 
+### 2026-12-01 — Playtest notes (Jarrad)
+- Mothership creation recompile "NOT VALID", every error naming the homebrew test rules (`salvage_rules_book`, `stats.grit`, `cutting_torch`) → bug: the run used the fake backend (the CLI default; the handover steps didn't say to set `CANDLELIGHT_MODEL_BACKEND=live`). Three fixes: (1) the fake backend's step cache is `cache_fake/`, so a fake answer can never be reused by a live run (it had been cached under the live key); (2) a schema or module graph that fails validation never replaces the last good `system_schema.json` / `module_graph.json`: it goes to `*.rejected.json`, and `codex correct` starts from the rejected compile and promotes it once valid; (3) `codex run` refuses the fake backend on real books (no `--sources-dir`) and `codex estimate` warns. One-off cleanup on the PC: delete the poisoned `library/compiled/mothership/cache/compile_creation/*`, then a live estimate and run (creation section only).
+
 ### Review (code-reviewer) fixes
 - Fix first, fixed: the creation compiler was never shown item IDs or table row ranges (the live Mothership recompile would have guessed gear IDs) → `compile_prompt` lists items by ID and each table's row ranges (prefix text only: no extra recompile).
 - Fix first, fixed: a table row's unknown gear sent the repair to the core section → routed to creation.

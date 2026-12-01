@@ -48,6 +48,7 @@ class GameSettings(BaseModel):
         if unknown:
             raise ValueError(f"unknown page type(s) {unknown}; known: {', '.join(PAGE_TYPES)}")
         return v
+
     estimate_chars_per_token: float = Field(4.0, gt=0)
     batch_poll_seconds: int = Field(30, ge=1)
     batch_timeout_seconds: int = Field(86400, ge=60)

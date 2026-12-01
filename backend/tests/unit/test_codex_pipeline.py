@@ -310,7 +310,7 @@ def test_legacy_compile_keys_are_migrated_not_rerun(ctx):
     from candlelight.codex.pipeline import COMPILE_SECTIONS, StepCache, section_fingerprint
 
     run(ctx, estimate(ctx, "salvage_rules").plan_id)
-    cache_dir = ctx.out_dir("salvage_rules") / "cache"
+    cache_dir = ctx.cache_dir("salvage_rules")
     pages = json.loads((ctx.out_dir("salvage_rules") / "records.json").read_text())
     from candlelight.codex.pipeline import PageRecords, records_digest
     from candlelight.codex.records import ExtractedRecord
@@ -392,7 +392,7 @@ def test_run_stops_before_unplanned_compile(ctx):
     run(ctx, estimate(ctx, "salvage_rules").plan_id)
     plan = estimate(ctx, "salvage_rules")
     assert plan.total_usd == 0
-    for f in (ctx.out_dir("salvage_rules") / "cache" / "compile_creation").glob("*.json"):
+    for f in (ctx.cache_dir("salvage_rules") / "compile_creation").glob("*.json"):
         f.unlink()  # something the plan counted as cached is gone
     calls = len(_compile_calls(ctx))
     with pytest.raises(CodexError, match="did not include"):
@@ -418,7 +418,7 @@ def test_keep_compile_attaches_new_data_without_compiling(ctx):
     ]
     path.write_text(json.dumps(data))
     ctx.client.backend._rules.clear()
-    for f in (ctx.out_dir("salvage_rules") / "cache" / "extract").glob("*.json"):
+    for f in (ctx.cache_dir("salvage_rules") / "extract").glob("*.json"):
         if "EQUIPMENT" in f.read_text() or "cutting_torch" in f.read_text():
             f.unlink()
     calls = len(_compile_calls(ctx))
@@ -457,7 +457,7 @@ def test_invalid_cached_compile_is_planned_as_a_repair_not_a_deadlock(ctx):
 
 def test_plan_guard_checks_each_section(ctx):
     run(ctx, estimate(ctx, "salvage_rules").plan_id)
-    cache = ctx.out_dir("salvage_rules") / "cache"
+    cache = ctx.cache_dir("salvage_rules")
     for f in (cache / "compile_creation").glob("*.json"):
         f.unlink()
     plan = estimate(ctx, "salvage_rules")  # plans creation only
@@ -509,9 +509,13 @@ def test_corrections_applied_after_compile_and_reapplied_for_free(ctx):
     again = reapply_corrections(ctx, "salvage_rules")
     assert len(ctx.client.cost_log.rows()) == calls  # free
     assert not again.schema_valid and "no such entry" in again.schema_errors[0]
-    assert (
-        SystemSchema.model_validate_json((out / "system_schema.json").read_text()).crunch_default == raw.crunch_default
-    )
+    # A failing result never replaces the last good schema: it goes beside it as .rejected.json.
+    assert SystemSchema.model_validate_json((out / "system_schema.json").read_text()).crunch_default == "story"
+    rejected = SystemSchema.model_validate_json((out / "system_schema.rejected.json").read_text())
+    assert rejected.crunch_default == raw.crunch_default
+    (out / "corrections.json").write_text("[]")
+    assert reapply_corrections(ctx, "salvage_rules").schema_valid  # promotes and clears the rejected files
+    assert not (out / "system_schema.rejected.json").exists()
 
 
 def test_correction_naming_a_missing_id_lists_what_exists(ctx):
@@ -536,3 +540,23 @@ def test_correction_naming_a_missing_id_lists_what_exists(ctx):
     assert not report.schema_valid
     hint = report.schema_errors[-1]
     assert hint.startswith("IDs in this compile:") and "saves:" in hint and "resolutions:" in hint
+
+
+def test_fake_backend_results_never_land_in_the_live_cache(ctx):
+    """C15 (2026-12-01): a fake run caches under cache_fake/, so a later live run can't reuse a fake answer."""
+    run(ctx, estimate(ctx, "salvage_rules").plan_id)
+    out = ctx.out_dir("salvage_rules")
+    assert ctx.cache_dir("salvage_rules") == out / "cache_fake"
+    assert any((out / "cache_fake").rglob("*.json")) and not (out / "cache").exists()
+
+
+def test_a_failing_compile_keeps_the_last_good_schema(ctx):
+    run(ctx, estimate(ctx, "salvage_rules").plan_id)
+    out = ctx.out_dir("salvage_rules")
+    good = (out / "system_schema.json").read_text()
+    # A correction that breaks validation stands in for a bad compile.
+    (out / "corrections.json").write_text(json.dumps([{"target": "stats.grit", "op": "remove"}]))
+    report = run(ctx, estimate(ctx, "salvage_rules").plan_id)
+    assert not report.schema_valid
+    assert (out / "system_schema.json").read_text() == good
+    assert (out / "system_schema.rejected.json").is_file()

@@ -30,6 +30,7 @@ from pydantic import BaseModel, ConfigDict, ValidationError
 
 from candlelight.codex import corrections as corr
 from candlelight.codex.module_wire import MODULE_SECTIONS, module_section_of, wire_to_graph
+from candlelight.codex.outputs import raw_source, write_compiled
 from candlelight.codex.pipeline import (
     CLASSIFIER,
     IMAGE_TYPES,
@@ -684,7 +685,7 @@ def estimate_module(ctx: CodexContext, manifest_id: str) -> Plan:
     manifest = ctx.manifest(manifest_id, "module")
     system = load_system(ctx, manifest)
     out = ctx.out_dir(manifest_id)
-    cache = StepCache(out / "cache")
+    cache = StepCache(ctx.cache_dir(manifest_id))
     w = _work(ctx, manifest_id, cache)
     steps: list[StepEstimate] = []
     for bp in w.books:
@@ -843,8 +844,6 @@ async def _run_settles(
 def apply_graph_corrections(
     out: Path, graph: ModuleGraph, system: SystemSchema, presets: set[str]
 ) -> tuple[ModuleGraph, list[str], list[str]]:
-    out.mkdir(parents=True, exist_ok=True)
-    (out / RAW_GRAPH).write_text(graph.model_dump_json(indent=2), encoding="utf-8")
     try:
         fixes = corr.load(out / corr.FILE_NAME)
     except corr.CorrectionsError as e:
@@ -879,7 +878,7 @@ async def run_module_plan(ctx: CodexContext, plan: Plan) -> ModuleRunReport:
     manifest = ctx.manifest(plan.manifest, "module")
     system = load_system(ctx, manifest)
     out = ctx.out_dir(plan.manifest)
-    cache = StepCache(out / "cache")
+    cache = StepCache(ctx.cache_dir(plan.manifest))
     w = _work(ctx, plan.manifest, cache)
     if module_plan_fingerprint(ctx, manifest, w.books, system) != plan.fingerprint:
         raise CodexError(
@@ -922,14 +921,15 @@ async def run_module_plan(ctx: CodexContext, plan: Plan) -> ModuleRunReport:
         graph, errors, downgraded = await compile_module(
             ctx, guard, cache, manifest, plan.manifest, system, base, session, failed, repairs, planned
         )
+        compiled = graph
         if graph is not None:
             graph, applied, corr_errors = apply_graph_corrections(out, graph, system, presets)
             errors += corr_errors
+            # A failing graph never replaces the last good one.
+            write_compiled(out, GRAPH_FILE, RAW_GRAPH, compiled, graph, not errors and not failed)
     flags = list(st.flags)
     flags += [Flag(book="-", page=0, record="graph", kind="downgrade", message=d) for d in downgraded]
     thin = thin_conclusions(graph, ctx.defs.game.codex_clue_paths) if graph else []
-    if graph is not None:
-        (out / GRAPH_FILE).write_text(graph.model_dump_json(indent=2), encoding="utf-8")
     rows = [{"book": p.book_id, "page": p.page, "records": [r.model_dump() for r in p.records]} for p in st.pages]
     (out / "records.json").write_text(json.dumps(rows, ensure_ascii=False, indent=1), encoding="utf-8")
     (out / "flags.json").write_text(json.dumps([f.model_dump() for f in flags], indent=1), encoding="utf-8")
@@ -971,16 +971,15 @@ def reapply_module_corrections(ctx: CodexContext, manifest_id: str) -> ModuleRun
     manifest = ctx.manifest(manifest_id, "module")
     system = load_system(ctx, manifest)
     out = ctx.out_dir(manifest_id)
-    raw, run_file = out / RAW_GRAPH, out / "run.json"
+    raw, run_file = raw_source(out, RAW_GRAPH, GRAPH_FILE), out / "run.json"
     if not raw.is_file() or not run_file.is_file():
         raise CodexError(f"no compiled graph for '{manifest_id}' yet; run the Codex first")
     report = ModuleRunReport.model_validate_json(run_file.read_text(encoding="utf-8"))
     graph = ModuleGraph.model_validate_json(raw.read_text(encoding="utf-8"))
     presets = set(ctx.defs.dial_presets)
-    base_errors = check_module_graph(graph, system, presets)
     fixed, applied, errors = apply_graph_corrections(out, graph, system, presets)
-    (out / GRAPH_FILE).write_text(fixed.model_dump_json(indent=2), encoding="utf-8")
-    all_errors = base_errors + errors
+    all_errors = errors if applied else check_module_graph(fixed, system, presets) + errors
+    write_compiled(out, GRAPH_FILE, RAW_GRAPH, graph, fixed, not all_errors)
     update = {
         "corrections": applied,
         "graph_errors": all_errors,

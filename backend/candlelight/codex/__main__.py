@@ -8,7 +8,8 @@
   status <manifest>              the last run's result
   search <manifest> <words...>   search the rules index, with citations (C8)
 
-The model backend comes from CANDLELIGHT_MODEL_BACKEND (default ``fake``: no API spend).
+The model backend comes from CANDLELIGHT_MODEL_BACKEND (default ``fake``: no API spend). ``run``
+refuses the fake backend on your books (no ``--sources-dir``): fake answers are test content.
 Live ingestion needs ``CANDLELIGHT_MODEL_BACKEND=live`` and ANTHROPIC_API_KEY in ``.env``.
 """
 
@@ -26,6 +27,12 @@ from candlelight.codex.pipeline import CodexContext, CodexError, Plan, estimate,
 from candlelight.codex.rules_index import search
 from candlelight.data.loader import DataError, load_repo_definitions
 from candlelight.llm.client import ModelClientError, make_client
+
+FAKE_WARNING = (
+    "WARNING: the model backend is FAKE (canned test answers, no spend). To compile your books, set\n"
+    "CANDLELIGHT_MODEL_BACKEND=live (PowerShell: $env:CANDLELIGHT_MODEL_BACKEND = 'live'), then estimate again.\n"
+    "Fake runs are for the hand-written test books only (with --sources-dir)."
+)
 
 
 def format_plan(plan: Plan) -> str:
@@ -116,9 +123,15 @@ def main(argv: list[str] | None = None) -> int:
             for e in getattr(report, "schema_errors", None) or getattr(report, "graph_errors", []):
                 print(f"  {e}")
             return 0 if report.schema_valid else 1
+        fake_on_books = client.backend.name == "fake" and args.sources_dir is None
         if args.command == "estimate":
+            if fake_on_books:
+                print(FAKE_WARNING + "\n")
             print(format_plan(estimate(ctx, args.manifest)))
             return 0
+        if fake_on_books:  # fake answers on real books make a wrong schema (2026-12-01)
+            print(f"codex: refusing to run on your books with the fake backend.\n{FAKE_WARNING}", file=sys.stderr)
+            return 1
         report = asyncio.run(run_plan(ctx, args.plan_id, args.approve, args.keep_compile))
         what = "module graph" if getattr(report, "kind", "") == "module" else "schema"
         print(
