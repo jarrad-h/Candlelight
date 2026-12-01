@@ -27,7 +27,7 @@ Fields marked **required** have no default. Tables are filled in by the mileston
 | `codex_flag_below_confidence` | Extracted records below this confidence are flagged for review (C5) | `0.7` |
 | `codex_rules_chunk_chars` | Approximate size of rules-index chunks, in characters (C8) | `1200` |
 | `codex_compile_repairs` | Extra compile calls allowed when the compiled schema fails validation (C7) | `1` |
-| `codex_second_pass_types` | Module page types (classifier labels) the numbers-only second pass re-reads (C4) | `["stat_block", "table", "npc", "location"]` |
+| `codex_second_pass_types` | Module page types (classifier labels) the numbers-only second pass re-reads (C4) | `["stat_block", "table", "npc", "location", "map"]` |
 | `codex_clue_paths` | Clues each module conclusion should have; fewer is a review warning (C9) | `3` |
 | `estimate_chars_per_token` | Characters per token for estimates and the fake backend's token counts | `4.0` |
 | `batch_poll_seconds` | How often a Batch API job is polled (K5) | `30` |

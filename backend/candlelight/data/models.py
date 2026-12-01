@@ -34,7 +34,7 @@ class GameSettings(BaseModel):
     codex_rules_chunk_chars: int = Field(1200, ge=200)
     codex_compile_repairs: int = Field(1, ge=0)
     codex_second_pass_types: list[str] = Field(
-        default_factory=lambda: ["stat_block", "table", "npc", "location"],
+        default_factory=lambda: ["stat_block", "table", "npc", "location", "map"],
         description="C4: module page types the numbers-only second pass re-reads",
     )
     codex_clue_paths: int = Field(3, ge=1, description="C9: clues each conclusion should have")

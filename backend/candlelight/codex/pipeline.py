@@ -339,6 +339,10 @@ def classify_items(
 def should_extract(classification: PageClassification, book: Book, has_tables_book: bool) -> bool:
     # Equipment is extracted from whichever book has it (the Mothership Data Tables turned out to
     # hold no equipment lists); a table or item found in two books is flagged and one copy kept.
+    if book.role == "module":
+        # A module's map pages carry the room key, and a pamphlet page holds map, rooms and NPCs at once
+        # (Ypsilon 14 is two sheets): every module page with text is read unless it is pure art.
+        return classification.page_type != "art"
     return classification.needs_extraction and classification.page_type not in NO_EXTRACT_TYPES
 
 

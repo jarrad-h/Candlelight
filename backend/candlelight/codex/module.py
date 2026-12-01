@@ -915,6 +915,11 @@ async def run_module_plan(ctx: CodexContext, plan: Plan) -> ModuleRunReport:
             f"compile skipped: {len(failed)} call(s) failed; run `codex estimate {plan.manifest}` again "
             "to retry them (finished pages stay cached)"
         ]
+    elif not any(p.records for p in st.pages):  # don't pay four Top calls to compile nothing
+        errors = [
+            "compile skipped: no records were extracted; see page_summary.json for how each page was "
+            "classified (nothing was spent on compile)"
+        ]
     else:
         base = compile_base(manifest, system, sorted(presets), st.pages)
         planned = {s.step for s in plan.steps if s.step.startswith("module_") and s.pages_to_run}

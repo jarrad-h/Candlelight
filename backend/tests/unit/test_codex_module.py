@@ -191,3 +191,35 @@ def test_a_run_refuses_more_settle_calls_than_its_plan(ctx):
     path.write_text(plan.model_dump_json())
     with pytest.raises(CodexError, match="plan listed 0"):
         run(ctx, plan.plan_id)
+
+
+def test_module_map_pages_are_extracted_but_art_is_not():
+    from candlelight.codex.pipeline import should_extract
+    from candlelight.codex.records import PageClassification
+    from candlelight.data.models import Book
+
+    module = Book(id="m", title="M", file="m.pdf", role="module")
+    rules = Book(id="r", title="R", file="r.pdf", role="core_rules")
+
+    def cls(t, need=False):
+        return PageClassification(page_type=t, needs_extraction=need, topics=[], confidence=0.9)
+
+    assert should_extract(cls("map"), module, False)  # a pamphlet sheet: map plus room key
+    assert not should_extract(cls("art", True), module, False)
+    assert not should_extract(cls("map", True), rules, False)
+
+
+def test_nothing_extracted_means_no_compile_calls(ctx):
+    compile_system(ctx)
+    for agent in ("codex_module_extractor", "codex_second_pass"):  # every page reads as empty
+        fakes = ctx.root / f"backend/tests/fixtures/fake_responses/{agent}.json"
+        data = json.loads(fakes.read_text())
+        data["rules"] = []
+        fakes.write_text(json.dumps(data))
+    report = run(ctx, estimate(ctx, "lantern_wreck").plan_id)
+    assert not report.graph_valid and "no records were extracted" in report.graph_errors[0]
+    assert not [
+        r
+        for r in ctx.client.cost_log.rows()
+        if r["agent"].startswith("codex_module_") and r["agent"] != "codex_module_extractor"
+    ]
