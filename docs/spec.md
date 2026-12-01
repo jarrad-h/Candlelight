@@ -70,6 +70,7 @@ Groups: C = Codex (ingestion), E = Engine, H = Harness, N = Narrator, V = Presen
 - E7: Apply the crunch dial's adjudication policy in code (whether a roll is called, how strictly rules are looked up); the dial setting comes from system default, then module override, then player preference.
 - E8: Keep an append-only canon ledger of established facts, precedents, reveals and clue relocations.
 - E10: NPC harm: `npc_harm` rolls damage (dice or a number) against an NPC's health from their stat block; at 0 they are down or dead (dead NPCs stay dead and can't act or talk). `apply_mechanic` runs a system mechanic on the character (damage, a stress check) with inputs the engine rolls. Added 2026-11-30 (playtest).
+- E11: In-game clock: the game state keeps time in minutes. Each action costs a default time by kind (move, search, rest, repair, ...) from data; the Narrator may adjust it within bounds the engine clamps. Timers may fire at clock thresholds (`minutes`, "every 10 minutes", "after 90 minutes") as well as turn counts. A module's real-time rules become in-game minutes 1:1. The clock shows in the UI. Added 2026-12-01, built in m4.
 - E9: Partition secrets: the player-facing API never returns `gm_only` fields or `unknown` nodes; reveals only after a validated `reveal` beat.
 
 **Harness (H)**
@@ -98,6 +99,7 @@ Groups: C = Codex (ingestion), E = Engine, H = Harness, N = Narrator, V = Presen
 - N8: Continuity Auditor (Small) checks sampled turns and beat-failure turns against state and ledger; it only flags, never edits.
 - N9: Creation Guide (Small) adds short in-world flavour to each creation step.
 - N10: Step up to Top for scenes the module graph flags as set pieces.
+- N11: Module rulings book: where a module's wording doesn't fit the system (a wrong term such as "Hits" for Wounds, an impossible number, a contradiction), intent is inferred and ruled once, then kept. At compile time the module compiler writes GM-only interpretations (text, reading, reason, page, confidence) into the graph, loaded as precedents at session start; low-confidence ones are flagged in `review.md` (spoiler-safe). In play, a Narrator ruling marked as an interpretation is saved per module in the library, so every later session rules the same way. Rulings are silent unless critical and unclear (then a brief GM aside, as H11). Any ruling can be promoted to a correction. Added 2026-12-01, built in m4.
 
 **Presentation (V)**
 
@@ -225,7 +227,8 @@ Each ends in something Jarrad can run and check. The data loader and model clien
    - **Play:** valid compiled modules in `library/compiled/` are offered next to `data/scenarios/`, with their compiled system.
    - **N6:** the engine lists stranded clues (holder dead or gone) in the Narrator's packet; a `relocate_clue` beat moves one to a live NPC or a reachable node; the engine validates it and writes a ledger relocation.
    - **V9 starting gear:** `grants_items` on creation options and steps; filling it for Mothership needs one approved recompile (about US$0.75).
-4. **Cost telemetry:** per-agent budgets and the cost dashboard; tune budgets and tiers on real sessions. Done when the dashboard shows a real session's cost per turn and agent, and a 3-hour session stays under the cap (K3, K4).
+4. **Cost telemetry, game clock, rulings book:** per-agent budgets and the cost dashboard; tune budgets and tiers on real sessions; the in-game clock (E11) and the module rulings book (N11). Done when the dashboard shows a real session's cost per turn and agent, a 3-hour session stays under the cap, Ypsilon 14's timed events run on the clock, and a module interpretation holds across two sessions (K3, K4, E11, N11).
+   Data shapes for m4 (fields go in `data/README.md` with the build): module graph `Timer.minutes` (alternative to `turns`) and `interpretations` (`{id, text, reading, reason, page, confidence}`); `data/time_costs.json` (default minutes per action kind and the Narrator's adjustment bounds); a per-module `library/compiled/<module>/rulings.json`.
 5. **Visual-novel UI:** stage from layout specs (placeholders), dialogue box, dice moment, journal with notes and suspicions, SVG map with knowledge states, Mothership theme. Done when a full session of the homebrew scenario plays in the VN UI with the map filling in and notes saving (V3–V8).
 6. **Asset pipeline:** style exploration and style bible, Gemini pre-generation with reference portraits, background removal, manifest, Scene Composer, prefetch and placeholders, fallback generation. Decide the Gemini MCP server at the start. Done when *The Haunting of Ypsilon 14*'s locations and NPCs render as composited scenes with no visible loading gaps on the critical path (A1–A9, C11).
 7. **Polish:** Recapper, Continuity Auditor, set-piece step-ups; then a full playthrough of *The Haunting of Ypsilon 14*. Done when success criterion 1 is met (N7, N8, N10).

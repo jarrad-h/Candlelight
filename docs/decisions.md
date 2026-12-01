@@ -155,6 +155,11 @@ A fake Codex run on the real Mothership books cached a canned answer under the l
 Why: a test convenience must never be able to corrupt paid, hand-reviewed output.
 Rejected: putting the backend in every step fingerprint (would have re-priced every cached live step).
 
+## 2026-12-01 — Module errata are ruled once and kept; time runs on an in-game clock; both in m4 (N11, E11)
+Errata (option C of three): the module compiler writes GM-only interpretations where the module's wording doesn't fit the system (Ypsilon 14 says "Hits" where Mothership means Wounds), loaded as precedents; play-time interpretation rulings persist per module in the library; silent unless critical and unclear. Time (option B): an in-game clock in minutes, default action costs from data, Narrator adjustment within engine-clamped bounds, timers on clock thresholds, real-time module rules read as in-game minutes 1:1. Both are built in m4 with cost telemetry.
+Why: published modules have human errors and real-time mechanics; a good GM infers intent, rules once and stays consistent, and solo text play has no shared wall clock.
+Rejected: compile-time only or play-time only interpretations (each misses cases); converting times to turns at a fixed ratio (a glance and a long search would cost the same); wall-clock time (doesn't suit a pausable text game).
+
 <!-- Template:
 ## YYYY-MM-DD — <Decision in one line> (IDs)
 <What was decided, in a sentence or two.>
