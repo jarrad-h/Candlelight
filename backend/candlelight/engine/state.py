@@ -112,6 +112,7 @@ class GameState(Model):
     revealed: list[str] = Field(default_factory=list)
     clues_found: list[str] = Field(default_factory=list)
     clue_moves: dict[str, ClueMove] = Field(default_factory=dict, description="N6: relocated clues")
+    verified_npcs: list[str] = Field(default_factory=list, description="C13: stat blocks re-read this session")
     flags: dict[str, bool | int | str] = Field(default_factory=dict)
     npcs: dict[str, NpcState] = Field(default_factory=dict)
     hazards_fired: list[str] = Field(default_factory=list)
@@ -158,7 +159,9 @@ class Event(Model):
         "ending",
         "choices",
         "pending_check",
-        "ruling", "relocation", "error",
+        "ruling",
+        "relocation",
+        "error",
     ]
     text: str
     data: dict = Field(default_factory=dict)

@@ -52,6 +52,9 @@ class GameSettings(BaseModel):
     player_input_max_chars: int = Field(500, ge=20, description="Longest free-text action accepted (H4)")
     scribe_max_journal: int = Field(3, ge=0, description="Most journal entries the Scribe adds per turn (H8)")
     scribe_max_entities: int = Field(5, ge=0, description="Most entity notes the Scribe adds per turn (H8)")
+    verify_min_confidence: float = Field(
+        0.8, ge=0, le=1, description="C13: a stat re-read below this confidence is listed but not applied"
+    )
     packet_precedents: int = Field(5, ge=0, description="Most precedents in a Narrator packet (N5)")
     rules_index_hits: int = Field(3, ge=0, description="Rules-index passages given to the Rules Clerk (H5)")
 

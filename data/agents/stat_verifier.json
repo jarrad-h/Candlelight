@@ -1,0 +1,8 @@
+{
+  "tier": "small",
+  "prompt": "game/stat_verifier.md",
+  "input_budget_tokens": 6000,
+  "output_budget_tokens": 800,
+  "estimate_output_tokens": 150,
+  "output_schema": "stat_check"
+}

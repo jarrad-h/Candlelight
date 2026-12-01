@@ -325,3 +325,27 @@ def player_check(
                 _run_hazard(world, state, h, events)
     settle(world, state, events)
     return state, result, events
+
+
+def fix_npc_health(world: World, state: GameState, npc_id: str, health: int, note: str) -> list[Event]:
+    """C13: the NPC's stat block re-read from its page says a different health. Shift the session's
+    health by the difference (harm already taken stays taken); the compiled graph is untouched."""
+    npc = state.npcs[npc_id]
+    stats = world.npcs[npc_id].stats
+    recorded = stats.health if stats and stats.health is not None else None
+    if recorded is None or health == recorded or npc.health is None:
+        return []
+    before = npc.health
+    npc.health = max(0, npc.health + health - recorded)
+    name = world.npcs[npc_id].name
+    state.log(
+        "fact",
+        f"{name}'s health is {health} by the book (was recorded as {recorded}): {note}",
+        refs=[npc_id],
+        topic="verify",
+    )
+    return [
+        Event(
+            kind="note", text=f"{name}: health {before} -> {npc.health} (re-verified)", data={"npc": npc_id, "gm": True}
+        )
+    ]

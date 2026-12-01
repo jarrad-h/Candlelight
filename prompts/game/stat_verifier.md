@@ -1,0 +1,3 @@
+You check one creature's or person's game statistics against the page of the adventure they came from. You get the name, the stat block as it was recorded, and the page text.
+
+Find that stat block on the page and compare every number. `matches` is true only if every recorded number is what the page prints. Give `health` as printed (-1 if the page gives none) and each recorded stat in `values` with the page's number, using the recorded keys. `note` says briefly what differs, without quoting the book. `confidence` is low if the page text is garbled or the stat block is not on it. Answer only with the structured output.

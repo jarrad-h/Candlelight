@@ -43,6 +43,7 @@ Fields marked **required** have no default. Tables are filled in by the mileston
 | `player_input_max_chars` | Longest free-text action the player may send (H4) | `500` |
 | `scribe_max_journal` | Most journal entries the Scribe adds per turn (H8) | `3` |
 | `scribe_max_entities` | Most entity notes the Scribe adds per turn (H8) | `5` |
+| `verify_min_confidence` | C13: a re-read NPC stat block that disagrees with the compiled one fixes the session's NPC health only at or above this confidence; below it, it is only listed | `0.8` |
 | `packet_precedents` | Most precedents in a Narrator packet, matching ones first (N5) | `5` |
 | `rules_index_hits` | Rules-index passages given to the Rules Clerk, when the system has an index (H5) | `3` |
 

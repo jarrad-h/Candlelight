@@ -948,7 +948,8 @@ async def run_module_plan(ctx: CodexContext, plan: Plan) -> ModuleRunReport:
         counts=graph_counts(graph),
     )
     (out / "run.json").write_text(report.model_dump_json(indent=2), encoding="utf-8")
-    (out / "review.md").write_text(module_review.render(manifest, graph, flags, report, st.pages), encoding="utf-8")
+    shown = flags + read_flags(out / "play_flags.json")  # C13 findings from play
+    (out / "review.md").write_text(module_review.render(manifest, graph, shown, report, st.pages), encoding="utf-8")
     return report
 
 
@@ -977,7 +978,7 @@ def reapply_module_corrections(ctx: CodexContext, manifest_id: str) -> ModuleRun
     }
     report = report.model_copy(update=update)
     run_file.write_text(report.model_dump_json(indent=2), encoding="utf-8")
-    flags = read_flags(out / "flags.json")
+    flags = read_flags(out / "flags.json") + read_flags(out / "play_flags.json")
     text = module_review.render(manifest, fixed, flags, report, load_pages(out))
     (out / "review.md").write_text(text, encoding="utf-8")
     return report
@@ -1007,7 +1008,8 @@ def full_review(ctx: CodexContext, manifest_id: str) -> Path:
     if not path.is_file():
         raise CodexError(f"no compiled graph for '{manifest_id}' yet; run the Codex first")
     graph = ModuleGraph.model_validate_json(path.read_text(encoding="utf-8"))
-    flags, settled = read_flags(out / "flags.json"), read_flags(out / "settled.json")
+    flags = read_flags(out / "flags.json") + read_flags(out / "play_flags.json")
+    settled = read_flags(out / "settled.json")
     target = out / FULL_REVIEW
     target.write_text(module_review.render_full(manifest, graph, flags, settled), encoding="utf-8")
     return target
