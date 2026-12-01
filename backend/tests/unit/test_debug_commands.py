@@ -76,6 +76,8 @@ def test_session_debug_commands(tmp_path):
     assert cmd("seed", gs.id, "123") == "Seed set to 123."
     asyncio.run(h.take_turn(gs, PlayerInput(kind="start")))
     assert '"location"' in cmd("packet", gs.id) and "[tier mid]" in cmd("prompt", gs.id)
+    clue_list = cmd("clues", gs.id)  # C9/N6: clue paths and where each clue is now
+    assert "medical_log: not found, at med_bay" in clue_list
     assert "offer_choices" in cmd("beats", gs.id) and "## narrator" in cmd("agent-output", gs.id)
     assert "Now at reactor_deck" in cmd("jump", gs.id, "reactor_deck")
     assert h.get(gs.id).state.node == "reactor_deck"  # persisted and picked up

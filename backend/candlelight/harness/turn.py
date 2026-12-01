@@ -110,6 +110,7 @@ class TurnResult(BaseModel):
     audit: bool
     view: PlayerView
     meta: bool = False  # H11: an out-of-game question; the world didn't change
+    attacked: list[str] = []  # C13: NPCs the character attacked this turn (hit or miss)
 
 
 META_BEATS = ("offer_choices", "ruling")  # H11: all an answer to an out-of-game question may do
@@ -423,7 +424,13 @@ class Harness:
         view = player_view(world, state)
         await emit("state", view.model_dump())
         await emit("done", {"audit": audit})
-        return TurnResult(narration=prose, events=events, beats=outcomes, audit=audit, view=view, meta=meta)
+        attacked: list[str] = []
+        if intent is not None and intent.action == "attack" and not meta:
+            here = [n for n in noticed_npcs(world, state) if n in present_npcs(world, state)]
+            attacked = [t for t in intent.targets if t in here] or here[:1]
+        return TurnResult(
+            narration=prose, events=events, beats=outcomes, audit=audit, view=view, meta=meta, attacked=attacked
+        )
 
     async def _clarify(
         self, gs: GameSession, state: GameState, text: str, intent: IntentOutput, caller: AgentCaller, emit: Emit
@@ -557,7 +564,7 @@ class Harness:
 
     def _verify_candidates(self, gs: GameSession, result: TurnResult) -> list[str]:
         """NPCs that just started to matter: harmed this turn, or present when the character was hit."""
-        out: list[str] = []
+        out: list[str] = list(result.attacked)
         for b in result.beats:
             if not b.ok:
                 continue

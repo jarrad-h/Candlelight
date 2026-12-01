@@ -3,7 +3,9 @@
 1. Codex (m1): render the hand-written Salvage Rules test book to PDFs, then estimate, approve
    and run the Codex on the ``salvage_rules`` manifest, in a temporary library. Checks: the
    schema validates, a re-estimate is fully cached, the rules index answers with citations.
-2. Game (m2): a scripted session of the homebrew scenario through the real harness: create a
+2. Module (m3): compile the Lantern Wreck test module against that system (second pass,
+   settling, sectioned compile, spoiler-safe review), then play it from the library to an ending.
+3. Game (m2): a scripted session of the homebrew scenario through the real harness: create a
    character, play 10+ turns to an ending, every beat accepted, at most one Small and one Mid
    call per turn on the critical path, no hidden text in any player view, replay identical.
 
@@ -84,6 +86,9 @@ def main() -> int:
         if not hits:
             problems.append("rules index returned no citations")
 
+        problems += module_codex(ctx, root, sources)
+        problems += asyncio.run(module_session(library))
+
         stats = client.cost_log.summary()
         print(f"cost log: {stats['calls']} calls, US${stats['cost_usd']:.4f} (fake backend: no real spend)")
 
@@ -93,6 +98,94 @@ def main() -> int:
         return 1
     print("smoke OK")
     return 0
+
+
+MODULE_BOOKS = "backend/tests/fixtures/codex/lantern_wreck_books.json"
+MODULE = "lantern_wreck"
+
+
+def module_codex(ctx, root: Path, sources: Path) -> list[str]:
+    """m3: compile the Lantern Wreck test module against the system just compiled (C4, C6, C9, C10)."""
+    from candlelight.codex.module import full_review
+    from candlelight.codex.pipeline import estimate, run_plan
+
+    problems: list[str] = []
+    build_fixture_pdfs(root / MODULE_BOOKS, sources)
+    plan = estimate(ctx, MODULE)
+    report = asyncio.run(run_plan(ctx, plan.plan_id, approve=True))
+    print(
+        f"module: valid={report.graph_valid} extracted={report.extracted} second_pass={report.second_pass} "
+        f"settled={report.settled} flags={report.flags} counts={report.counts} spent=US${report.spent_usd:.4f}"
+    )
+    if not report.graph_valid:
+        problems += [f"module graph: {e}" for e in report.graph_errors] or ["module graph not valid"]
+    if report.settled < 1:
+        problems.append("module: the planted second-pass disagreement was not settled (C6)")
+    if estimate(ctx, MODULE).total_usd != 0:
+        problems.append("module: re-estimate after a full run should cost nothing")
+    out = ctx.out_dir(MODULE)
+    review = (out / "review.md").read_text(encoding="utf-8")
+    from candlelight.data.module_graph import ModuleGraph
+
+    names = [n.name for n in ModuleGraph.model_validate_json((out / "module_graph.json").read_text("utf-8")).npcs]
+    problems += [f"module review names '{n}' (C10: spoiler-safe)" for n in names if n in review]
+    if not all(n in full_review(ctx, MODULE).read_text(encoding="utf-8") for n in names):
+        problems.append("module full review is missing NPC names")
+    return problems
+
+
+MODULE_SCRIPT = [
+    "",
+    "go to the cargo hold",
+    "attack the drone",
+    "search the crates",
+    "go up the ladder to the bridge",
+    "search the console",
+    "search the log terminal",
+    "go down the ladder to the cargo hold",
+    "go back to the airlock",
+    "undock, we have left wreck behind",
+]
+
+
+async def module_session(library: Path) -> list[str]:
+    """m3: play the compiled module from the library to an ending (C13 runs on the first attack)."""
+    from candlelight.engine.creation import CreationAction
+    from candlelight.harness.turn import PlayerInput, replay
+    from candlelight.runtime import build_runtime
+
+    problems: list[str] = []
+    with tempfile.TemporaryDirectory(prefix="candlelight-smoke-module-") as tmp:
+        rt = build_runtime(var=Path(tmp) / "var", library=library, backend="fake")
+        h = rt.harness
+        if MODULE not in h.scenarios():
+            return [f"compiled module '{MODULE}' is not offered for play"]
+        gs = h.new_session(MODULE, seed=7)
+        h.create(gs, CreationAction(action="name", name="Smoke"))
+        while gs.state.creation is not None:
+            step = gs.world.system.creation[gs.state.creation.step]
+            kind = {"choice": "choose", "roll": "roll"}.get(step.kind, "continue")
+            h.create(gs, CreationAction(action=kind, options=[step.options[0].id] if step.options else []))
+        if not gs.state.character.items:
+            problems.append("module: creation gave no starting gear (V9)")
+        h.save(gs, "created")
+        for line in MODULE_SCRIPT:
+            if gs.state.ending:
+                break
+            inp = PlayerInput(kind="start") if not line else PlayerInput(kind="text", text=line)
+            await h.post_turn(gs, await h.take_turn(gs, inp))
+        print(
+            f"module game: {gs.state.turn} turns, ending={gs.state.ending}, clues={gs.state.clues_found}, "
+            f"verified={gs.state.verified_npcs}, gear={[i.id for i in gs.state.character.items]}"
+        )
+        if gs.state.ending is None:
+            problems.append(f"module game: no ending reached (at {gs.state.node})")
+        if "loader_drone" not in gs.state.verified_npcs:
+            problems.append("module game: the attacked NPC was not re-verified (C13)")
+        report = await replay(h, gs.id, "created")
+        if not report.identical:
+            problems.append(f"module replay diverged: {report.divergence}")
+    return problems
 
 
 GAME_SCRIPT = [

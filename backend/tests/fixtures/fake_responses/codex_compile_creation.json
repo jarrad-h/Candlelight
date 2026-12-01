@@ -231,6 +231,18 @@
      "book": "",
      "page": 0
     }
+   },
+   {
+    "intent": "attack",
+    "description": "Strike, shoot or grapple someone.",
+    "resolution": "check",
+    "target": "stats.reflex",
+    "mechanic": "",
+    "notes": "",
+    "source": {
+     "book": "salvage_rules_book",
+     "page": 3
+    }
    }
   ],
   "table_items": []
