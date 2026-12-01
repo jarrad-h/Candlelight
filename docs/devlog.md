@@ -4,6 +4,56 @@ One entry per milestone: what was built (by requirement ID), deviations from the
 
 ---
 
+## Milestone 3: Module ingestion (2026-12-01, not merged)
+
+### Stopped at / Next step
+Stopped at: m3 built on `m3-module-ingestion` (cloud session, fake backend only). GREEN; smoke compiles the Lantern Wreck test module and plays it from the library to an ending. Not run yet: the live *Ypsilon 14* compile and the Mothership creation recompile (both need the PC's `library/`).
+Next step: on the PC, `git switch m3-module-ingestion`, put the module PDF in `library/sources/` as `the_haunting_of_ypsilon_14.pdf` (or change `data/sources/ypsilon_14.json`), `codex estimate mothership` (creation section only, for starting gear), then `codex estimate ypsilon_14`, approve both, read `review.md`, then `codex full-review ypsilon_14` and compare with the book; play the first scene.
+Open questions carried forward:
+- Ypsilon 14 structure vs solo session length: check in `full_review.md` after the compile.
+- First live module compile: visibility judgement, clue paths, settle volume and cost (estimate upper bound ~US$2 for a 5-page fixture; Ypsilon 14 scales with its pages).
+- Gemini MCP choice (m6); subscription-plan backend (after m4).
+
+### Built
+- **C9 module compile:** module manifests compile against their system's compiled schema (`library/compiled/<system>/system_schema.json`, Mothership with corrections on the PC). Four Top sections (map; NPCs; clues and conclusions; flags, hazards, timers, triggers, endings), each a flat all-required wire shape (`codex/module_wire.py`) converted to module graph v1 and checked against the system. Errors go back to the owning section (`codex_compile_repairs`), then what still fails is downgraded: a hazard, timer or trigger becomes a GM note, an exit lock becomes a GM note, a clue at an unknown place is dropped, each flagged. Clues gained `relocate_hint` (GM only) and `added`; conclusions with fewer than `codex_clue_paths` clues are a review warning. Hand corrections work for modules (`corrections.py` is generic now; `codex correct <module>`).
+- **C3 for modules:** `codex_module_extractor` (Mid, batch) with module record kinds (location, npc, clue, hazard, timer, event, ending, item, table, background, other), paraphrased details and a `secret` hint.
+- **C4:** `codex_second_pass` (Small, batch, different prompt) reads only numbers on the page types in `codex_second_pass_types`; `diff_numbers` flags numbers read differently, missed or found by one pass only.
+- **C6:** `codex_settler` (Top) re-reads the page image for pages with disagreements or failed records; resolved records replace the first pass (`settled.json`), unresolved ones stay flagged with the settler's note. Cached; estimated exactly once both passes are cached, otherwise as an upper bound.
+- **C10:** `review.md` is spoiler-safe: problems and page references only, every name and ID replaced by a label ("NPC #2: health extracted as 10 vs 12, lantern_wreck_book p.3"). `codex full-review <module>` (free) writes `full_review.md` with everything and each field's visibility, for checking against the book (Jarrad's request for Ypsilon 14).
+- **Play from the library:** valid compiled modules with their compiled system are offered next to `data/scenarios/` (`data/library_modules.py`); an invalid or system-less one is not offered and says why. No code names a module (C14).
+- **V9 starting gear:** `grants_items` on creation options, steps and table rows; the creation compile writes row gear as `table_items` (Mothership loadout tables), attached by code; creation adds the items. The homebrew scenario's roles now give a cutting torch / hand lamp.
+- **N6:** the engine lists stranded clues (holder dead, no place); the packet shows them with the module's hint; a `relocate_clue` beat moves an unfound clue to a living NPC or a node, validated, recorded as a ledger `relocation`, never shown to the player. Clue location reads go through `clue_place` everywhere.
+- **C13:** the first time an NPC matters (an attack on them, hit or miss, harm, or the character hit while they are present) the `stat_verifier` (Small) re-reads their stat block against the source page's text, in the post-turn step (off the critical path; replays run it at the same row). Cached per module in `library/compiled/<module>/verify/`; a disagreement at or above `verify_min_confidence` shifts the session's NPC health by the difference; every disagreement is listed in `play_flags.json` and shown in the review for a correction. Hand-written scenarios are never re-verified.
+- **Debug:** `clues <session>` (each conclusion's clues, where they are now, found, stranded, relocated).
+- **Tests:** module wire round trip; module pipeline end to end (settle fixes a planted misread, review names nothing, full review shows everything, corrections, cached re-estimate, changed prompt refuses the plan); library modules (listed, play to an ending, invalid or system-less not offered); V9 gear from options, steps and rows; N6 stranded/relocate/validation/packet; C13 once per NPC, fix applied, flag listed, replay identical; tool list. Smoke: system compile, module compile, module play to an ending with gear and C13, the m2 game.
+
+### Deviations and why
+- C13 triggers on an attack attempt as well as harm (a missed attack still means the stat block matters).
+- C13 reads the source page's text (from the Codex split cache), not the image, to keep it a cheap Small call; a module whose pages aren't on the machine skips re-verification.
+- The module compile is keyed on the full records prompt, so re-extracting any module page re-runs all four sections (modules are small; system-style partial keys can come later if it costs).
+- The Lantern Wreck (original, hand-written) is the module test fixture; its fake compile responses are generated from its target graph by `backend/tests/fixtures/codex/make_module_fakes.py`.
+- Adding `grants_items`/`table_items` to the system creation wire shape means the next Mothership run re-runs the creation section only (about US$0.23 at the m2 rate); core and mechanics stay cached.
+
+### Review (code-reviewer) fixes
+- (pending)
+
+### What to look at (playtest)
+- See the checklist in the handover message.
+
+### Known gaps and questions
+- Nothing live has run in m3: module prompts, visibility judgement and settle volume are untested against a real book.
+- Item records found in a module (C3 `item`) are not yet placed in the graph (no item format in module graph v1); C13 covers NPC stat blocks only.
+- Stranded-clue detection covers dead holders only; a skipped place is left to the Narrator's judgement (the beat allows it).
+
+### Key tuning values
+- `codex_second_pass_types`: stat_block, table, npc, location. `codex_clue_paths`: 3. `verify_min_confidence`: 0.8.
+- Agents: module extractor mid (batch), second pass small (batch), settler top, module compile sections top (effort high, 48000 out), stat verifier small.
+
+### Cost (from the cost log)
+- No live calls in m3. Fake-backend list prices: Lantern Wreck (5 pages) estimate US$1.98 upper bound, actual run US$0.12 at list prices on estimated tokens.
+
+---
+
 ## Milestone 2: Engine + harness, text only (2026-11-30 to 2026-12-01, merged 2026-12-01)
 
 ### Stopped at / Next step
