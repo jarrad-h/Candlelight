@@ -316,3 +316,89 @@ def test_table_items_for_a_missing_row_is_an_error():
         world.system.tables, [{"table": t.id, "low": 999, "items": []}, {"table": "x", "low": 1, "items": []}]
     )
     assert "has no row starting at 999" in errors[0] and "unknown table 'x'" in errors[1]
+
+
+def _mothership_like_world():
+    """The homebrew system reshaped like the playtest's Mothership creation (2026-12-01): a class
+    bonus to a resource not set yet, per-class loadout steps, a bonus-skill pick with a
+    prerequisite, and loose gear."""
+    from candlelight.data.system_schema import CreationOption, CreationStep, ResourceDef, SkillDef
+    from candlelight.engine.world import World
+
+    w = make_world()
+    sys = w.system
+    role = next(s for s in sys.creation if s.id == "choose_role")
+    salvager = next(o for o in role.options if o.id == "salvager")
+    bonus = salvager.model_copy(
+        update={"effects": [*salvager.effects, _adjust("resources.max_wounds", "1")], "loose_items": ["Pet cat"]}
+    )
+    role = role.model_copy(update={"options": [bonus if o.id == "salvager" else o for o in role.options]})
+    table = sys.tables[0]
+    kit = [
+        CreationStep(id=f"kit_{o}", name=f"Kit ({o})", kind="roll", table=table.id, when=f"choices.choose_role.{o}")
+        for o in ("salvager", "rigger")
+    ]
+    expert = SkillDef(id="deep_salvage", name="Deep salvage", bonus=15, requires_any=["scavenging"])
+    pick = CreationStep(
+        id="bonus_skill",
+        name="Bonus skill",
+        kind="choice",
+        options=[CreationOption(id="deep", name="Deep salvage", grants_skills=["deep_salvage"])],
+    )
+    creation = [s if s.id != "choose_role" else role for s in sys.creation] + kit + [pick]
+    wounds = ResourceDef(id="max_wounds", name="Max wounds", low=2, max="5", start="2")
+    system = sys.model_copy(
+        update={"creation": creation, "resources": [*sys.resources, wounds], "skills": [*sys.skills, expert]}
+    )
+    return World(system, w.graph)
+
+
+def _adjust(target: str, by: str):
+    from candlelight.data.system_schema import AdjustStep
+
+    return AdjustStep(op="adjust", target=target, by=by)
+
+
+def _create(world, role: str):
+    state, _ = start_creation(world, new_game(world, 3, "balanced"))
+    rolled = []
+    while state.creation is not None:
+        step = world.system.creation[state.creation.step]
+        if step.kind == "choice":
+            opts = [role] if step.id == "choose_role" else [step.options[0].id]
+            state, _ = creation_act(world, state, CreationAction(action="choose", options=opts))
+        elif step.kind == "roll":
+            rolled.append(step.id)
+            state, _ = creation_act(world, state, CreationAction(action="roll"))
+        else:
+            state, _ = creation_act(world, state, CreationAction(action="continue"))
+    return state, rolled
+
+
+def test_class_steps_run_only_for_their_class_and_bonuses_land_on_unset_resources():
+    from candlelight.data.system_schema import check_system_schema
+
+    w = _mothership_like_world()
+    assert check_system_schema(w.system) == []
+    state, rolled = _create(w, "salvager")
+    assert "kit_salvager" in rolled and "kit_rigger" not in rolled  # one loadout, not one per class
+    assert state.character.resources["max_wounds"] == 3  # start 2 + class bonus 1 (was lost to the clamp)
+    assert any(i.name == "Pet cat" and i.id == "loose:pet_cat" for i in state.character.items)
+
+
+def test_a_skill_pick_needs_its_prerequisite():
+    w = _mothership_like_world()
+    with pytest.raises(CreationError, match="needs one of: Scavenging"):
+        _create(w, "rigger")  # riggers learn Rigging, not Scavenging
+
+
+def test_a_step_condition_naming_an_unknown_choice_is_invalid():
+    from candlelight.data.system_schema import check_system_schema
+
+    w = _mothership_like_world()
+    bad = [
+        s.model_copy(update={"when": "choices.choose_role.pilot"}) if s.id == "kit_rigger" else s
+        for s in w.system.creation
+    ]
+    errors = check_system_schema(w.system.model_copy(update={"creation": bad}))
+    assert any("choices.choose_role.pilot" in e for e in errors)

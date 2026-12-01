@@ -1043,9 +1043,10 @@ def compile_prompt(manifest: SourceManifest, sources: list[SourceBook], asm: Ass
     lines += [f"- {s.id}: {s.title} ({s.role})" for s in sources]
     lines.append("\nAttached tables (reference by id; rows are attached by code):")
     lines += [
-        f'- {t.id}: "{t.name}" {t.dice}{" zero-based" if t.zero_based else ""}, rows '
-        + ", ".join(f"{r.low}-{r.high}" for r in t.rows)
-        + f", {t.source.book if t.source else '?'} p.{t.source.page if t.source else '?'}"
+        f'- {t.id}: "{t.name}" {t.dice}{" zero-based" if t.zero_based else ""}, '
+        + f"{t.source.book if t.source else '?'} p.{t.source.page if t.source else '?'}; rows: "
+        # Row results let the creation section put each loadout row's gear in table_items (V9).
+        + " | ".join(f"{r.low}-{r.high}: {r.result[:160]}" for r in t.rows)
         for t in asm.tables
     ]
     if not asm.tables:
@@ -1496,7 +1497,10 @@ def _keep_compile(
     baseline = set(json.loads(baseline_path.read_text(encoding="utf-8")))
     uncompiled = sorted(_rule_keys(pages) - baseline)
     kept_items = [
-        {"table": t.id, "low": r.low, "items": r.grants_items} for t in prev.tables for r in t.rows if r.grants_items
+        {"table": t.id, "low": r.low, "items": r.grants_items, "loose": r.loose_items}
+        for t in prev.tables
+        for r in t.rows
+        if r.grants_items or r.loose_items
     ]
     tables, _ = attach_table_items(asm.tables, kept_items)
     schema = SystemSchema(

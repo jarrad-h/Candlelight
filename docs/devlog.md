@@ -43,6 +43,16 @@ Open questions carried forward:
 
 - First live Ypsilon 14 compile (US$1.57, 2 PDF pages, 17 disagreements settled): NOT VALID, eight "timers: unknown node ''" → bug in the converter: `anywhere` timers needn't name a node (the compiler left it empty, as the field description allowed); they are now filed under the start node. The error had also been routed to the map section, so the one repair pass re-ran the map for nothing (about US$0.35) → timer and hazard errors go to the rules section; wire errors are reported one per problem. Also: a plan with every compile section cached makes no paid repair calls (straight to the free downgrade); `full-review` shows the latest compile even when it was rejected. Re-run: estimate should be US$0 (all cached).
 
+### 2026-12-01 — Playtest notes (Jarrad, first Ypsilon 14 session on the live backend)
+- Max health shown beside health ("Max health 15/20", "Health 15/15") → bug (V1 sheet): a resource that only holds another's maximum is folded into it (sheet and Narrator).
+- Android's extra wound missing (max wounds 2 of 3) → bug (E3/E4): a class bonus adjusted `max_wounds` before it had its start value, so it started from 0 and the low clamp ate the +1; a resource adjusted before it is set now starts from its `start`.
+- Four loadouts for one Android, skill guidance with no skills to pick → bug (E4): creation steps couldn't depend on earlier choices. Creation steps gained `when` (`choices.<step>.<option>`), skipped when false; skill picks are choice steps checked against `requires_any`; the creation compile prompt now asks for per-class steps, follow-up stat choices and real skill picks, and the compiler sees each table row's result.
+- Loadout gear not on the sheet; the Narrator said "no items, no pet" → bugs (V9): the Narrator's sheet lacked the rolled notes (now sent, with item names); loadout rows can give items via `table_items` and, decided by Jarrad (option A), loose gear by name (`loose_items`, kept as `loose:<slug>`). Pets and drones as companions (NPC-like) → spec review list.
+- A suggested choice named the goo before it appeared → bug (E9, prompt): `prompts/game/narrator.md` now puts choices and GM answers under the secrets rule and says to build choices only from what the character has met.
+- "Mike's old bunk has been cleaned out" shown on entering the quarters → compile judgement (C9): the detail was `known`. Holistic fix, no spot correction (Jarrad): `prompts/codex/module_compile_map.md` makes details `discoverable` by default, `known` only if unmissable on entering. Ypsilon 14's map section re-runs (about US$0.48).
+- Credits: Jarrad to check whether they show under Condition (compiled as a resource).
+- Paid re-runs needed: Mothership creation section (about US$0.25-0.40), then Ypsilon 14 map section.
+
 ### Review (code-reviewer) fixes
 - Fix first, fixed: the creation compiler was never shown item IDs or table row ranges (the live Mothership recompile would have guessed gear IDs) → `compile_prompt` lists items by ID and each table's row ranges (prefix text only: no extra recompile).
 - Fix first, fixed: a table row's unknown gear sent the repair to the core section → routed to creation.

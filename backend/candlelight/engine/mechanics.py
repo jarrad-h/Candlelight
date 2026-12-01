@@ -63,6 +63,17 @@ def resource_max(world: World, sheet: CharacterSheet, resource: str) -> int | No
     return evaluate_int(r.max, sheet_lookup(world, sheet))
 
 
+def resource_start(world: World, sheet: CharacterSheet, resource: str) -> int:
+    """A resource's start value now (0 if it has none or it can't be worked out yet)."""
+    r = world.resources.get(resource)
+    if r is None or not r.start:
+        return 0
+    try:
+        return evaluate_int(r.start, sheet_lookup(world, sheet))
+    except Exception:  # noqa: BLE001 - a start that needs values not rolled yet: begin at 0
+        return 0
+
+
 def max_holders(world: World) -> set[str]:
     """Resources that only hold another resource's maximum (e.g. ``max_health`` when health's
     ``max`` is ``resources.max_health``). Sheets fold them into that resource's "value / max"."""
@@ -210,7 +221,9 @@ def run_steps(
                 run_steps(rng, world, sheet, row.effects, events, None, depth + 1, extra)
             case "adjust" | "set":
                 root, _, key = step.target.partition(".")
-                before = getattr(sheet, root).get(key, 0)
+                before = getattr(sheet, root).get(key)
+                if before is None:  # a resource not set yet starts from its start value (Android +1 wound)
+                    before = resource_start(world, sheet, key) if root == "resources" else 0
                 amount = evaluate_int(step.by if step.op == "adjust" else step.value, lookup)
                 after = set_value(world, sheet, step.target, before + amount if step.op == "adjust" else amount)
                 if after != before:

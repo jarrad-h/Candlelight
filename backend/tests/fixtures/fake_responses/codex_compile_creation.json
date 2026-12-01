@@ -17,7 +17,9 @@
      "book": "salvage_rules_book",
      "page": 2
     },
-    "grants_items": []
+    "grants_items": [],
+    "loose_items": [],
+    "when": ""
    },
    {
     "id": "roll_wits",
@@ -34,7 +36,9 @@
      "book": "salvage_rules_book",
      "page": 2
     },
-    "grants_items": []
+    "grants_items": [],
+    "loose_items": [],
+    "when": ""
    },
    {
     "id": "roll_reflex",
@@ -51,7 +55,9 @@
      "book": "salvage_rules_book",
      "page": 2
     },
-    "grants_items": []
+    "grants_items": [],
+    "loose_items": [],
+    "when": ""
    },
    {
     "id": "roll_nerve",
@@ -68,7 +74,9 @@
      "book": "salvage_rules_book",
      "page": 2
     },
-    "grants_items": []
+    "grants_items": [],
+    "loose_items": [],
+    "when": ""
    },
    {
     "id": "roll_body",
@@ -85,7 +93,9 @@
      "book": "salvage_rules_book",
      "page": 2
     },
-    "grants_items": []
+    "grants_items": [],
+    "loose_items": [],
+    "when": ""
    },
    {
     "id": "choose_role",
@@ -124,7 +134,8 @@
       ],
       "grants_items": [
        "cutting_torch"
-      ]
+      ],
+      "loose_items": []
      },
      {
       "id": "rigger",
@@ -152,7 +163,8 @@
       "grants_skills": [
        "rigging"
       ],
-      "grants_items": []
+      "grants_items": [],
+      "loose_items": []
      }
     ],
     "choose": 1,
@@ -163,7 +175,9 @@
     },
     "grants_items": [
      "hand_lamp"
-    ]
+    ],
+    "loose_items": [],
+    "when": ""
    },
    {
     "id": "derive_health",
@@ -180,7 +194,9 @@
      "book": "salvage_rules_book",
      "page": 3
     },
-    "grants_items": []
+    "grants_items": [],
+    "loose_items": [],
+    "when": ""
    }
   ],
   "action_map": [

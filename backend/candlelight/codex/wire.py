@@ -126,6 +126,7 @@ class WCreationOption(W):
     effects: list[WStep]
     grants_skills: list[str]
     grants_items: list[str] = Field(description="Item IDs this option gives as starting gear")
+    loose_items: list[str] = Field(description="Starting gear with no item ID (a pet, a keepsake), by name")
 
 
 class WCreationStep(W):
@@ -140,6 +141,8 @@ class WCreationStep(W):
     choose: int
     text: str
     grants_items: list[str] = Field(description="Item IDs every character gets at this step")
+    loose_items: list[str] = Field(description="Gear with no item ID every character gets here, by name")
+    when: str = Field(description="Expression; the step runs only if true (e.g. choices.<step>.<option>), or empty")
     source: WCite
 
 
@@ -157,6 +160,7 @@ class WTableItems(W):
     table: str = Field(description="Attached table ID")
     low: int = Field(description="The row's low roll")
     items: list[str] = Field(description="Item IDs the row gives")
+    loose: list[str] = Field(description="Gear the row gives that has no item ID, by name")
 
 
 class CompileOutput(W):
@@ -328,10 +332,10 @@ def schema_to_wire(schema: SystemSchema) -> dict:
     wire = {k: [_wire(x, m) for x in data[k]] for k, m in models.items()}
     wire["crunch_default"] = data["crunch_default"]
     wire["table_items"] = [
-        {"table": t["id"], "low": r["low"], "items": r["grants_items"]}
+        {"table": t["id"], "low": r["low"], "items": r["grants_items"], "loose": r["loose_items"]}
         for t in data["tables"]
         for r in t["rows"]
-        if r["grants_items"]
+        if r["grants_items"] or r["loose_items"]
     ]
     return CompileOutput.model_validate(wire).model_dump()
 
@@ -349,10 +353,15 @@ def attach_table_items(tables: list, table_items: list[dict]) -> tuple[list, lis
         elif not any(r.low == ti["low"] for r in t.rows):
             errors.append(f"table_items[{i}]: table '{t.id}' has no row starting at {ti['low']}")
         else:
-            grants.setdefault(t.id, {})[ti["low"]] = list(ti["items"])
+            grants.setdefault(t.id, {})[ti["low"]] = (list(ti["items"]), list(ti.get("loose", [])))
 
     def with_items(t):
-        rows = [r.model_copy(update={"grants_items": grants[t.id].get(r.low, r.grants_items)}) for r in t.rows]
+        rows = [
+            r.model_copy(update={"grants_items": grants[t.id][r.low][0], "loose_items": grants[t.id][r.low][1]})
+            if r.low in grants[t.id]
+            else r
+            for r in t.rows
+        ]
         return t.model_copy(update={"rows": rows})
 
     return [with_items(t) if t.id in grants else t for t in tables], errors

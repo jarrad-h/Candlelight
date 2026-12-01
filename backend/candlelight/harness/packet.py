@@ -106,7 +106,8 @@ def sheet_summary(world: World, state: GameState) -> dict:
         "skills": [world.skills[k].name for k in c.skills if k in world.skills],
         "conditions": [world.conditions[k].name for k in c.conditions if k in world.conditions],
         "items": [
-            (items[i.id].name if i.id in items else i.id) + (f" x{i.qty}" if i.qty != 1 else "") for i in c.items
+            (items[i.id].name if i.id in items else (i.name or i.id)) + (f" x{i.qty}" if i.qty != 1 else "")
+            for i in c.items
         ],
         # Rolled table results and other sheet notes (loadout, trinket, patch): the Narrator must
         # see them too (playtest 2026-12-01: it said "no items" while the loadout was on the sheet).

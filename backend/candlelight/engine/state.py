@@ -21,6 +21,7 @@ class Model(BaseModel):
 class ItemStack(Model):
     id: str
     qty: int = 1
+    name: str = ""  # V9 loose gear: an item not in the system's item list ("loose:<slug>" IDs)
 
 
 class CharacterSheet(Model):

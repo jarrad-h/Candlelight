@@ -140,7 +140,7 @@ def _sheet(world: World, state: GameState) -> SheetView:
     defs = {i.id: i for i in world.system.items}
     for stack in c.items:  # V9 (plain list): name, count and the item's stats
         item = defs.get(stack.id)
-        label = item.name if item else stack.id
+        label = item.name if item else (stack.name or stack.id)
         if stack.qty != 1:
             label += f" x{stack.qty}"
         if item and item.fields:
