@@ -103,6 +103,7 @@ class NpcStats(Strict):
     values: dict[str, int] = Field(default_factory=dict)
     health: int | None = None
     fields: dict[str, str] = Field(default_factory=dict)
+    source_page: int | None = Field(None, description="C13: the stat block's page, for re-verification in play")
 
 
 class Npc(Strict):
@@ -126,6 +127,10 @@ class Clue(Strict):
     node: Id | None = None
     npc: Id | None = None
     how: str = Field("", description="How it is found, for the Narrator (search, talk, a check)")
+    relocate_hint: str = Field(
+        "", description="N6, GM only: where the clue could move if its holder is lost, following the module's intent"
+    )
+    added: bool = Field(False, description="C9: added by the compiler to give its conclusion three paths")
 
 
 class Conclusion(Strict):
@@ -334,3 +339,12 @@ def check_module_graph(graph: ModuleGraph, system: SystemSchema, dial_presets: s
         if e.text.visibility == "gm_only":
             err(f"endings.{e.id}: text is gm_only but is shown when the ending is reached (make it discoverable)")
     return errors
+
+
+def thin_conclusions(graph: ModuleGraph, paths: int = 3) -> list[str]:
+    """C9: conclusions reachable by fewer than ``paths`` clues (a review warning, not an error)."""
+    counts = {c.id: 0 for c in graph.conclusions}
+    for clue in graph.clues:
+        if clue.points_to in counts:
+            counts[clue.points_to] += 1
+    return [f"conclusion '{cid}' has {n} clue(s), fewer than {paths}" for cid, n in counts.items() if n < paths]
