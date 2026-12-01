@@ -54,7 +54,7 @@ def load(path: Path) -> list[Correction]:
     if not path.is_file():
         return []
     try:
-        return _LIST.validate_python(json.loads(path.read_text(encoding="utf-8")))
+        return _LIST.validate_python(json.loads(path.read_text(encoding="utf-8-sig"))  # tolerate a Windows BOM)
     except (json.JSONDecodeError, ValidationError) as e:
         raise CorrectionsError(f"{path}: {str(e).splitlines()[0]}") from e
 
