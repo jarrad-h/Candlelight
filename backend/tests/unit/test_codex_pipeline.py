@@ -509,3 +509,27 @@ def test_corrections_applied_after_compile_and_reapplied_for_free(ctx):
     assert (
         SystemSchema.model_validate_json((out / "system_schema.json").read_text()).crunch_default == raw.crunch_default
     )
+
+
+def test_correction_naming_a_missing_id_lists_what_exists(ctx):
+    from candlelight.codex.pipeline import reapply_corrections
+
+    run(ctx, estimate(ctx, "salvage_rules").plan_id)
+    out = ctx.out_dir("salvage_rules")
+    (out / "corrections.json").write_text(
+        json.dumps(
+            [
+                {
+                    "target": "conditions.rattled.steps",
+                    "op": "replace",
+                    "value": [
+                        {"op": "check", "resolution": "save_check", "target": "saves.body_save", "store_as": "x"}
+                    ],
+                }
+            ]
+        )
+    )
+    report = reapply_corrections(ctx, "salvage_rules")
+    assert not report.schema_valid
+    hint = report.schema_errors[-1]
+    assert hint.startswith("IDs in this compile:") and "saves:" in hint and "resolutions:" in hint

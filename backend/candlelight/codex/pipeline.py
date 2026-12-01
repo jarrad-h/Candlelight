@@ -1374,7 +1374,16 @@ def apply_corrections(out: Path, schema: SystemSchema, presets: set[str]) -> tup
         return schema, [], []
     fixed, applied, errors = corr.apply(schema, fixes)
     if applied:
-        errors += [f"after corrections: {e}" for e in check_system_schema(fixed, presets)]
+        after = check_system_schema(fixed, presets)
+        errors += [f"after corrections: {e}" for e in after]
+        if after:  # a recompile can rename IDs that corrections point at: say what exists now
+            errors.append(
+                "IDs in this compile: "
+                + "; ".join(
+                    f"{k}: {', '.join(e.id for e in getattr(fixed, k))}"
+                    for k in ("stats", "saves", "resources", "resolutions", "conditions")
+                )
+            )
     return fixed, applied, errors
 
 
