@@ -2,7 +2,8 @@
   import { onMount, tick } from 'svelte';
   import { api, playTurn } from '../lib/api';
   import { addError, addEvent, addNarration, addPlayer, endStream, type LogEntry } from '../lib/log';
-  import type { PlayerInput, PlayerView } from '../lib/types';
+  import { inputFor } from '../lib/choices';
+  import type { Choice, PlayerInput, PlayerView } from '../lib/types';
   import Sheet from './Sheet.svelte';
 
   // V1: streamed narration, choice buttons plus free text, roll results, character sheet.
@@ -12,6 +13,8 @@
 
   let log = $state<LogEntry[]>([]);
   let text = $state('');
+  let picked = $state<Choice | null>(null);  // V10: the choice whose text is in the box
+  let input: HTMLInputElement | undefined = $state();
   let busy = $state(false);
   let saveName = $state('');
   let notice = $state('');
@@ -38,10 +41,23 @@
 
   function submit(e: SubmitEvent) {
     e.preventDefault();
-    const t = text.trim();
-    if (!t) return;
+    const inp = inputFor(text, picked, view.choices);
+    if (!inp) return;
+    const shown = text.trim();
     text = '';
-    send({ kind: 'text', text: t }, t);
+    picked = null;
+    send(inp, shown);
+  }
+
+  async function pick(c: Choice) {
+    if (c.kind === 'roll') {
+      send({ kind: 'choice', choice: c.id }, '');
+      return;
+    }
+    text = c.label;  // V10: edit it, or send it as it is
+    picked = c;
+    await tick();
+    input?.focus();
   }
 
   async function save() {
@@ -107,11 +123,11 @@
       <div class="choices">
         {#each view.choices as c (c.id)}
           <button class:primary={c.kind === 'roll'} disabled={busy}
-            onclick={() => send({ kind: 'choice', choice: c.id }, c.kind === 'roll' ? '' : c.label)}>{c.label}</button>
+            onclick={() => pick(c)}>{c.label}</button>
         {/each}
       </div>
       <form onsubmit={submit}>
-        <input bind:value={text} placeholder="What do you do?" maxlength="500" disabled={busy} />
+        <input bind:this={input} bind:value={text} placeholder="What do you do?" maxlength="500" disabled={busy} />
         <button type="submit" disabled={busy || !text.trim()}>Act</button>
       </form>
     {/if}
