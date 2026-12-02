@@ -4,6 +4,32 @@ One entry per milestone: what was built (by requirement ID), deviations from the
 
 ---
 
+## Milestone 4: Play quality (2026-12-02, not merged)
+
+### Stopped at / Next step
+Stopped at: m4 built on `m4-play-quality` (GREEN, pushed) in a cloud session: all seven IDs on the fake backend, code-reviewer run. Nothing live has run.
+Next step: on the PC, pull `m4-play-quality`, run the one approved Ypsilon 14 recompile (NPC section plus the new timers and rules sections, about US$0.90-1.40; see the checklist), then playtest Ypsilon 14 on the live backend against the checklist below.
+Open questions carried forward:
+- Does compiled Mothership have a "Shots"-style stat on its weapons (E14 uses)? If not, a free correction adds it.
+- Module rules extensions and companions: design later (Jarrad 2026-12-02: a new downstream section when needed).
+
+### Built
+- **V10:** clicking a choice fills the input box; sent unedited it is that choice (no Intent Parser call), edited it is free text (`frontend/src/lib/choices.ts`, vitest).
+- **H12:** a roll from the action map (a check, or a mechanic that rolls) stops the turn after the Intent Parser: a `pending` turn-log row, a Roll button, no Narrator call, no turn, time or timers. Roll rolls and narrates the original action in one Narrator call. Typing something else cancels the roll (the Narrator sees `hesitated_over_roll`) unless it is `committed` (Intent Parser output field; `request_check.committed`), then it is refused. A clarifying question keeps the pending roll. World rolls stay automatic.
+- **E14:** item uses from the first item stat named in `item_uses_fields` ("Shots: 3"); an item with uses is one per stack. Beats `use_item` (negative reloads, capped at full), `gain_item` (system ID or loose by name; `cost` paid from `currency_resource`, refused if unaffordable), `lose_item`, `adjust_resource` (only `narrator_resources`, i.e. credits). Trigger effects `gain_item`/`lose_item`. The sheet shows "Flare pistol (2/3 shots, damage 1d10)"; credits stay under Condition and change through these beats. The Narrator's cached prefix lists the system's items with prices.
+- **E12:** NPC state `known` (unseen, seen, introduced) and `engaged`. Seen NPCs show by `descriptor` (or `appearance`, or the description if it doesn't give the name away, or "a stranger") under an opaque `stranger_<n>` ID; `introduce_npc` shows the name and description; once engaged (npc_mood, npc_harm, or the target of an action other than move/look) the attitude shows as an impression from `npc_impressions`, never the exact value (npc_mood events are GM-only now).
+- **E13:** `npc_move` (node, offstage, follow, stay) with a GM-only task; followers move with the character (not when down or dead); trigger `move_npc` stops following; the packet's `npcs_elsewhere` roster (first to be cut when over budget); the player sees "with you".
+- **E11:** `data/time_costs.json` (kinds with default and bounds, intent -> kind, `timer_jitter`, `timer_adjust_max`). Each turn costs its kind's minutes; `pass_time` sets them within the kind's bounds; the opening, questions, clarifications and roll stops cost none. Timers in `minutes` (number or dice, rolled each cycle from the seeded RNG; fixed numbers vary by the jitter unless `exact`), `repeat` timers count up in their flag, `adjust_timer` shifts the next firing for a story reason within bounds (ledger, GM-only). The Narrator sees the clock and each timer's next firing; the player sees the clock ("Day 1, 22:15" with a module `clock_start`, else "T+1:35").
+- **N11:** graph `interpretations` and play rulings marked `interpretation` (saved to `library/compiled/<module>/rulings.json`, once per topic) load as precedents at session start; a replay never writes the library; `codex promote-ruling <module> <id>` makes a play ruling a correction (an interpretation in the graph); low-confidence interpretations are flagged in `review.md` by label; `full_review.md` lists them. Narrator prompt: rule silently, a short GM aside only when critical and unclear.
+- **C9 compile (for the one Ypsilon 14 re-run):** NPC wire fields `descriptor`, `start_known`, `start_task`, `appearance`, `carries`; the rules section split into `timers` (timers with minutes/repeat/exact, the flags they set, `clock_start`, interpretations) then `rules` (flags, hazards, triggers with item effects, endings). Schema sizes: npcs 3.4k, timers 2.9k, rules 4.0k characters (limit checked 4.7k). The module section cache key now sees the system by IDs and mechanic inputs only (a reworded trigger or a new dial preset re-runs nothing); m3 keys are still read and migrated, so Ypsilon 14's map and clue sections stay cached. The shared `module_compiler.md` is untouched on purpose (it still says "four sections").
+- **Debug:** `npcs <session>`, `clock <session> [+min]`, `give <session> <item> [uses]`, `rulings <module>`.
+- **Tests:** test_gear, test_npcs, test_clock, test_rulings, H12 harness tests (stop, back out, committed, replay), secrets test extended (unintroduced names and IDs, attitudes, tasks), cache-key tests (reworded mechanic, new preset, m3 key migrated), wire round trip with the new sections. Smoke: torch uses count down, the doctor introduced and following, a 60-minute rest, a repeating minute timer firing, station time, an action waiting for Roll, a module ruling carried into a second session.
+
+### Deviations and why
+- The rules section split puts timers *before* rules (the timers section declares the flags its timers set, so rules triggers can react to them).
+- An NPC whose description fact is hidden (discoverable) is still not noticed until revealed, as in m3; `seen` starts when they are noticed.
+- Old m3 saves load: NPCs met before show as strangers again until introduced (no migration).
+
 ## Milestone 3: Module ingestion (2026-12-01 to 2026-12-02, merged 2026-12-02)
 
 ### Stopped at / Next step
