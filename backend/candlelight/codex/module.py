@@ -50,6 +50,7 @@ from candlelight.codex.pipeline import (
     agent_fingerprint,
     classify_items,
     extract_items,
+    get_section,
     load_books,
     page_prompt,
     page_summary,
@@ -369,18 +370,26 @@ def _section_ids(earlier: dict[str, dict]) -> dict[str, list[str]]:
     return out
 
 
-def section_key(ctx: CodexContext, base: str, name: str, earlier: dict[str, dict]) -> str:
+def stable_base(base: str, system: SystemSchema, presets: list[str]) -> str:
+    """The compile base as a cache key sees it (m4): the system by IDs and mechanic inputs only, so
+    rewording a mechanic's trigger or adding a dial preset doesn't re-run (and re-pay for) every
+    module section. The compiler still sees the full summary."""
+    return base.replace(system_summary(system, presets), json.dumps(_system_ids(system), sort_keys=True))
+
+
+def section_keys(ctx: CodexContext, base: str, stable: str, name: str, earlier: dict[str, dict]) -> tuple[str, str]:
+    """(key, m3 key). The m3 key hashed the full base; it is still looked up (and a hit migrated)
+    so sections compiled before m4 stay cached."""
     repair = hashlib.sha256((ctx.defs.prompts_dir / REPAIR_PROMPT).read_bytes()).hexdigest()[:16]
-    return _digest(
-        {
-            "step": f"module_{name}",
-            **agent_fingerprint(ctx, MODULE_COMPILE_AGENTS[name]),
-            "graph_version": MODULE_GRAPH_VERSION,
-            "repair_prompt": repair,
-            "base": hashlib.sha256(base.encode()).hexdigest(),
-            "earlier_ids": _section_ids(earlier),
-        }
-    )
+    common = {
+        "step": f"module_{name}",
+        **agent_fingerprint(ctx, MODULE_COMPILE_AGENTS[name]),
+        "graph_version": MODULE_GRAPH_VERSION,
+        "repair_prompt": repair,
+        "earlier_ids": _section_ids(earlier),
+    }
+    key = _digest({**common, "v": 2, "base": hashlib.sha256(stable.encode()).hexdigest()})
+    return key, _digest({**common, "base": hashlib.sha256(base.encode()).hexdigest()})
 
 
 def section_request(
@@ -422,6 +431,7 @@ def downgrade(sections: dict[str, dict], errors: list[str]) -> tuple[list[str], 
     timer or trigger is dropped and described in the GM notes; an exit's broken lock becomes a GM
     note; a clue at an unknown place is dropped. Returns (remaining errors, what was downgraded)."""
     m, r, c = sections["map"], sections["rules"], sections["clues"]
+    owner = {"hazards": r, "timers": sections["timers"]}  # m4: timers have their own section
     nodes = {n["id"]: n for n in m["nodes"]}
     remaining: list[str] = []
     done: list[str] = []
@@ -436,11 +446,11 @@ def downgrade(sections: dict[str, dict], errors: list[str]) -> tuple[list[str], 
         problem = e.split(":", 1)[1].strip() if ":" in e else e
         if mm := _HAZARD.match(e):
             key = mm["what"]
-            found = next((x for x in r[key] if x["id"] == mm["id"]), None)
+            found = next((x for x in owner[key][key] if x["id"] == mm["id"]), None)
             if found is None:
                 remaining.append(e)
                 continue
-            r[key].remove(found)
+            owner[key][key].remove(found)
             text = found.get("fact", {}).get("text") or found.get("name", "")
             note(
                 nodes.get(mm["node"]), f"[GM rules {key[:-1]} {mm['id']}: {text} (compiled version invalid: {problem})]"
@@ -536,14 +546,16 @@ async def compile_module(
     passes_left = ctx.defs.game.codex_compile_repairs if planned else 0
     attempt = 0
     names = [n for n, _ in MODULE_SECTIONS]
+    stable = stable_base(base, system, sorted(presets))
     while True:
         restart = False
         for name, model in MODULE_SECTIONS:
             earlier = {n: outputs[n] for n in names[: names.index(name)]}
-            fp = section_key(ctx, base, name, earlier)
+            keys = section_keys(ctx, base, stable, name, earlier)
+            fp = keys[0]
             step = f"module_{name}"
             if name not in pending:
-                cached = cache.get(step, fp)
+                cached = get_section(cache, step, keys)
                 if cached is not None:
                     try:
                         model.model_validate(cached)
@@ -640,20 +652,22 @@ def _work(ctx: CodexContext, manifest_id: str, cache: StepCache) -> _Work:
 
 
 def _compile_estimates(
-    ctx: CodexContext, cache: StepCache, base: str | None, extract_out_tokens: int
+    ctx: CodexContext, cache: StepCache, base: str | None, extract_out_tokens: int, system: SystemSchema
 ) -> list[StepEstimate]:
     cpt = ctx.defs.game.estimate_chars_per_token
     text = base if base is not None else "x" * int(extract_out_tokens * cpt)
     out = []
     earlier: dict[str, dict] = {}
     missed = base is None
+    presets = sorted(ctx.defs.dial_presets)
     written_tokens = 0
     for name, model in MODULE_SECTIONS:
         agent_id = MODULE_COMPILE_AGENTS[name]
         agent = ctx.defs.agents[agent_id]
         cached = None
         if not missed:
-            cached = cache.get(f"module_{name}", section_key(ctx, text, name, earlier))
+            keys = section_keys(ctx, text, stable_base(text, system, presets), name, earlier)
+            cached = get_section(cache, f"module_{name}", keys)
             if cached is not None:
                 try:
                     model.model_validate(cached)
@@ -811,7 +825,7 @@ def estimate_module(ctx: CodexContext, manifest_id: str) -> Plan:
         for i in w.extract
         if i.cached is not None
     )
-    steps += _compile_estimates(ctx, cache, base, extract_out)
+    steps += _compile_estimates(ctx, cache, base, extract_out, system)
     upper = upper or any(s.step.startswith("module_") and "upper bound" in s.note for s in steps)
 
     created = datetime.now(UTC)

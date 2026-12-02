@@ -265,3 +265,47 @@ def test_sections_after_a_re_run_are_marked_as_an_upper_bound(ctx):
     assert steps["module_map"].note == "" or "upper bound" not in steps["module_map"].note
     assert "reused if the sections before it keep their IDs" in steps["module_npcs"].note
     assert plan.upper_bound
+
+
+def test_rewording_a_mechanic_or_adding_a_dial_preset_reruns_no_module_section(ctx):
+    """m4: the module section key sees the system by IDs and inputs only (it used to hash the
+    trigger prose and the dial preset list, so either would have re-paid every Top section)."""
+    import shutil
+
+    compile_system(ctx)
+    assert run(ctx, estimate(ctx, "lantern_wreck").plan_id).graph_valid
+    path = ctx.out_dir("salvage_rules") / "system_schema.json"
+    system = json.loads(path.read_text())
+    system["mechanics"][0]["trigger"] = "Reworded trigger text."
+    path.write_text(json.dumps(system))
+    preset = ctx.root / "data/dial_presets/balanced.json"
+    shutil.copy(preset, preset.with_name("gritty.json"))
+    from candlelight.data.loader import DataStore
+
+    ctx.defs = DataStore(ctx.root / "data", ctx.root / "mods", ctx.root / "prompts", ctx.root).current
+    assert "gritty" in ctx.defs.dial_presets
+    plan = estimate(ctx, "lantern_wreck")
+    module_steps = [s for s in plan.steps if s.step.startswith("module_") and s.step != "module_extract"]
+    assert module_steps and all(s.pages_to_run == 0 for s in module_steps), [
+        (s.step, s.pages_to_run) for s in module_steps
+    ]
+
+
+def test_sections_cached_under_the_m3_key_are_found_and_migrated(ctx):
+    from candlelight.codex.module import compile_base, section_keys, stable_base
+    from candlelight.codex.pipeline import StepCache
+
+    compile_system(ctx)
+    assert run(ctx, estimate(ctx, "lantern_wreck").plan_id).graph_valid
+    cache = StepCache(ctx.cache_dir("lantern_wreck"))
+    # Move the map section to the key an m3 run wrote it under, then estimate again.
+    from candlelight.codex.module import load_pages, load_system
+
+    pages = load_pages(ctx.out_dir("lantern_wreck"))
+    system = load_system(ctx, ctx.manifest("lantern_wreck", "module"))
+    base = compile_base(ctx.manifest("lantern_wreck", "module"), system, sorted(ctx.defs.dial_presets), pages)
+    new, legacy = section_keys(ctx, base, stable_base(base, system, sorted(ctx.defs.dial_presets)), "map", {})
+    assert new != legacy
+    cache.path("module_map", new).rename(cache.path("module_map", legacy))
+    steps = {s.step: s for s in estimate(ctx, "lantern_wreck").steps}
+    assert steps["module_map"].pages_to_run == 0 and cache.path("module_map", new).is_file()
