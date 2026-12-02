@@ -355,6 +355,20 @@ def clock(ctx: DebugContext, session: str, add: str | None = None) -> str:
     return "\n".join(lines + [f"  {e.kind}: {e.text}" for e in events])
 
 
+@command("rulings", "rulings <module>", "the module's rulings book: compiled interpretations and play rulings (N11)")
+def rulings(ctx: DebugContext, module: str) -> str:
+    from candlelight.harness.rulings import load_rulings, rulings_path
+
+    lines = []
+    if ctx.harness is not None and module in ctx.harness.scenarios():
+        for i in ctx.harness.world_for(module).graph.interpretations:
+            lines.append(f"compiled {i.id} ({i.confidence:.2f}): {i.text} -> {i.reading}")
+    for r in load_rulings(rulings_path(ctx.library, module)):
+        mark = " (promoted)" if r.promoted else ""
+        lines.append(f"play {r.id}{mark}: [{r.topic}] {r.text} (session {r.session}, turn {r.turn})")
+    return "\n".join(lines) or f"No rulings for {module} yet."
+
+
 @command("give", "give <session> <item> [uses]", "add an item to the character, optionally with uses left (E14)")
 def give(ctx: DebugContext, session: str, item: str, uses: str | None = None) -> str:
     gs = _gs(ctx, session)

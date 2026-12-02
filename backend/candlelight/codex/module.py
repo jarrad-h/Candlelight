@@ -884,6 +884,24 @@ def apply_graph_corrections(
     return fixed, applied, errors
 
 
+def interpretation_flags(manifest: SourceManifest, graph: ModuleGraph | None, below: float) -> list[Flag]:
+    """N11: low-confidence interpretations, for a human to check (labels only in review.md)."""
+    if graph is None:
+        return []
+    book = next((b.id for b in manifest.books if b.role == "module"), "-")
+    return [
+        Flag(
+            book=book,
+            page=i.page or 0,
+            record=i.id,
+            kind="interpretation",
+            message=f"low-confidence ruling ({i.confidence:.2f}): check it against the page",
+        )
+        for i in graph.interpretations
+        if i.confidence < below
+    ]
+
+
 def graph_counts(graph: ModuleGraph | None) -> dict[str, int]:
     if graph is None:
         return {}
@@ -895,6 +913,7 @@ def graph_counts(graph: ModuleGraph | None) -> dict[str, int]:
         "conclusions": len(graph.conclusions),
         "hazards": sum(len(n.hazards) for n in graph.nodes),
         "timers": sum(len(n.timers) for n in graph.nodes),
+        "interpretations": len(graph.interpretations),
         "triggers": len(graph.triggers),
         "endings": len(graph.endings),
     }
@@ -962,6 +981,7 @@ async def run_module_plan(ctx: CodexContext, plan: Plan) -> ModuleRunReport:
             write_compiled(out, GRAPH_FILE, RAW_GRAPH, compiled, graph, not errors and not failed)
     flags = list(st.flags)
     flags += [Flag(book="-", page=0, record="graph", kind="downgrade", message=d) for d in downgraded]
+    flags += interpretation_flags(manifest, graph, ctx.defs.game.codex_flag_below_confidence)
     thin = thin_conclusions(graph, ctx.defs.game.codex_clue_paths) if graph else []
     rows = [{"book": p.book_id, "page": p.page, "records": [r.model_dump() for r in p.records]} for p in st.pages]
     (out / "records.json").write_text(json.dumps(rows, ensure_ascii=False, indent=1), encoding="utf-8")
@@ -1024,6 +1044,34 @@ def reapply_module_corrections(ctx: CodexContext, manifest_id: str) -> ModuleRun
     flags = read_flags(out / "flags.json") + read_flags(out / "play_flags.json")
     text = module_review.render(manifest, fixed, flags, report, load_pages(out))
     (out / "review.md").write_text(text, encoding="utf-8")
+    return report
+
+
+def promote_ruling(ctx: CodexContext, manifest_id: str, ruling_id: str) -> ModuleRunReport:
+    """N11: ``codex promote-ruling <module> <id>``: a play ruling becomes a correction that adds it
+    to the graph's interpretations (so it survives recompiles). Free."""
+    from candlelight.harness.rulings import load_rulings, rulings_path
+
+    out = ctx.out_dir(manifest_id)
+    path = rulings_path(ctx.library, manifest_id)
+    rulings = load_rulings(path)
+    found = next((r for r in rulings if r.id == ruling_id), None)
+    if found is None:
+        known = ", ".join(r.id for r in rulings) or "none"
+        raise CodexError(f"no play ruling '{ruling_id}' for {manifest_id} (known: {known})")
+    fixes = corr.load(out / corr.FILE_NAME)
+    target = f"interpretations.{found.id}"
+    if not any(c.target == target for c in fixes):
+        value = {"text": found.topic, "reading": found.text, "reason": "ruled in play", "confidence": 1.0}
+        fixes.append(corr.Correction(target=target, op="replace", value=value, reason="promoted play ruling"))
+        (out / corr.FILE_NAME).write_text(
+            json.dumps([c.model_dump(exclude_none=True) for c in fixes], ensure_ascii=False, indent=1),
+            encoding="utf-8",
+        )
+    report = reapply_module_corrections(ctx, manifest_id)
+    if report.graph_valid:  # now loaded from the graph, not twice
+        found.promoted = True
+        path.write_text(json.dumps([r.model_dump() for r in rulings], indent=1), encoding="utf-8")
     return report
 
 

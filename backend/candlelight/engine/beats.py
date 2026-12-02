@@ -102,6 +102,11 @@ class RulingBeat(BeatModel):
     type: Literal["ruling"] = "ruling"
     topic: str = Field(description="A short reusable label, e.g. 'prices at the station bar'")
     text: str
+    interpretation: bool = Field(
+        False,
+        description="True when this rules how the module's own wording fits the rules (a wrong term, an "
+        "impossible number): it is kept for every later session of this module",
+    )
 
 
 class ApplyMechanicBeat(BeatModel):

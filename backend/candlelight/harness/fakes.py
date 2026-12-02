@@ -11,7 +11,7 @@ Nothing here names a module: they work from exits, clues, details and flags in t
   it may set when every word of the flag ID appears in the input (and the roll succeeded);
   nudges a present NPC's attitude up when talked to; spends a use of an item named in the input
   (E14); introduces an NPC talked to and makes them follow on 'follow' (E12, E13); rests on
-  'rest' or 'wait' (E11); always offers choices.
+  'rest' or 'wait' (E11); makes an interpretation ruling on 'rule' (N11); always offers choices.
 """
 
 from __future__ import annotations
@@ -162,6 +162,9 @@ def fake_narrator(call: ResolvedCall) -> dict | None:
                     lines.append("That does it.")  # never quote the flag's GM description
         else:
             lines.append("It doesn't go your way.")
+    if "rule" in words and text_in:  # N11: an interpretation ruling, kept for the module
+        topic = " ".join(w for w in WORD.findall(text_in.lower()) if w not in STOP and w != "rule")[:40]
+        beats.append({"type": "ruling", "topic": topic, "text": f"[fake] ruled: {topic}", "interpretation": True})
     if words & {"rest", "wait"}:  # E11: a long pause
         beats.append({"type": "pass_time", "kind": "rest", "minutes": 60, "reason": "fake"})
     for it in (p.get("character") or {}).get("items", []):  # E14: an item used by name spends a use

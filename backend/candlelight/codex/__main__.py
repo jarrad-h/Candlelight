@@ -5,6 +5,7 @@
       [--keep-compile]           reuse the last compiled rules instead of compiling (free)
   correct <manifest>             re-apply corrections.json to the last compiled schema or module (free)
   full-review <module>           write full_review.md: the whole compiled module, SPOILERS (free)
+  promote-ruling <module> <id>   turn a play ruling (rulings.json, N11) into a correction (free)
   status <manifest>              the last run's result
   search <manifest> <words...>   search the rules index, with citations (C8)
 
@@ -81,6 +82,9 @@ def main(argv: list[str] | None = None) -> int:
     )
     p = sub.add_parser("correct")
     p.add_argument("manifest")
+    p = sub.add_parser("promote-ruling")
+    p.add_argument("manifest")
+    p.add_argument("ruling_id")
     p = sub.add_parser("full-review")
     p.add_argument("manifest")
     p = sub.add_parser("status")
@@ -114,6 +118,13 @@ def main(argv: list[str] | None = None) -> int:
             path = full_review(ctx, args.manifest)
             print(f"Full review (spoilers): {path}")
             return 0
+        if args.command == "promote-ruling":
+            from candlelight.codex.module import promote_ruling
+
+            report = promote_ruling(ctx, args.manifest, args.ruling_id)
+            valid = "valid" if report.graph_valid else "NOT valid"
+            print(f"Ruling '{args.ruling_id}' is now a correction; graph {valid}.")
+            return 0 if report.graph_valid else 1
         if args.command == "correct":
             report = reapply_corrections(ctx, args.manifest)
             print(

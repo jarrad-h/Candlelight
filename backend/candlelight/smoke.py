@@ -139,6 +139,7 @@ MODULE_SCRIPT = [
     "go to the cargo hold",
     "attack the drone",
     "search the crates",
+    "check the hits rule on the drone",
     "go up the ladder to the bridge",
     "search the console",
     "search the log terminal",
@@ -197,6 +198,10 @@ async def module_session(library: Path) -> list[str]:
         report = await replay(h, gs.id, "created")
         if not report.identical:
             problems.append(f"module replay diverged: {report.divergence}")
+        # N11: the module's interpretation and the ruling made in play hold in the next session
+        topics = {e.topic for e in h.new_session(MODULE, seed=8).state.ledger if e.kind == "precedent"}
+        if not {"module ruling: hits_as_wounds", "check hits drone"} <= topics:
+            problems.append(f"module: rulings didn't carry into a second session (N11): {sorted(topics)}")
     return problems
 
 

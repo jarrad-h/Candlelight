@@ -93,6 +93,8 @@ def build_redactor(pages: list[ModulePage], graph: ModuleGraph | None) -> Redact
                 r.add("hazard", h.id)
             for t in n.timers:
                 r.add("timer", t.id, t.name)
+        for i in graph.interpretations:
+            r.add("interpretation", i.id)
         from candlelight.data.module_graph import all_facts
 
         for fid in all_facts(graph):
@@ -175,7 +177,8 @@ def render_full(
         "shown once found, [gm_only] never shown) and its page. Compare it with the book.",
         "",
         f"System `{g.system}`; start node `{g.start_node}`; attitudes {', '.join(g.attitudes)}"
-        + (f"; crunch override `{g.crunch_override}`" if g.crunch_override else ""),
+        + (f"; crunch override `{g.crunch_override}`" if g.crunch_override else "")
+        + (f"; clock starts {g.clock_start // 60:02d}:{g.clock_start % 60:02d}" if g.clock_start is not None else ""),
         "",
         "## Premise (player-facing)",
         "",
@@ -202,7 +205,9 @@ def render_full(
             out.append(f"- Hazard `{h.id}` ({h.fires}, mechanic `{h.mechanic}` {inputs}{when}): {_fact(h.fact)}")
         for t in n.timers:
             where = "anywhere" if t.anywhere else "here"
-            out.append(f"- Timer `{t.id}` {t.name}: {t.turns} turns {where}, sets `{t.sets_flag}` [{t.visibility}]")
+            every = f"{t.turns} turns" if t.minutes is None else f"{t.minutes} minutes"
+            how = (" repeating" if t.repeat else "") + (" exact" if t.exact else "")
+            out.append(f"- Timer `{t.id}` {t.name}: {every}{how} {where}, sets `{t.sets_flag}` [{t.visibility}]")
         if n.gm_notes:
             out.append(f"- GM notes: {n.gm_notes}")
         out.append("")
@@ -216,6 +221,12 @@ def render_full(
             f"- Voice: {_fact(p.voice)}",
         ]
         out += [f"- Secret `{s.id}`: {_fact(s)}" for s in p.secrets]
+        seen = f'seen as "{p.descriptor}"' if p.descriptor else "no descriptor"
+        out.append(f"- Known: {p.start_known}, {seen}" + (f"; looks: {p.appearance}" if p.appearance else ""))
+        if p.start_task:
+            out.append(f"- Starts: {p.start_task}")
+        if p.carries:
+            out.append(f"- Carries: {', '.join(p.carries)}")
         if p.stats:
             vals = ", ".join(f"{k} {v}" for k, v in p.stats.values.items())
             extra = ", ".join(f"{k}: {v}" for k, v in p.stats.fields.items())
@@ -246,6 +257,12 @@ def render_full(
             for e in t.effects
         )
         out.append(f"- `{t.id}` when `{t.when}`{' (once)' if t.once else ''}: {effects}")
+    out += ["", "## Interpretations (N11, GM only)", ""]
+    out += [
+        f"- `{i.id}` (p.{i.page or '?'}, confidence {i.confidence:.2f}): {i.text} Ruled: {i.reading}"
+        + (f" ({i.reason})" if i.reason else "")
+        for i in g.interpretations
+    ] or ["- none"]
     out += ["", "## Endings", ""]
     out += [f"- `{e.id}` {e.name} when `{e.when}`: {_fact(e.text)}" for e in g.endings]
     out += ["", "## Open flags", ""]

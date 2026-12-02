@@ -59,6 +59,7 @@ from candlelight.harness.packet import (
     scene_packet,
     sheet_summary,
 )
+from candlelight.harness.rulings import load_precedents, load_rulings, rulings_path, save_ruling
 from candlelight.llm.client import ModelClient, SpendCapError
 from candlelight.llm.pricing import estimate_text_tokens
 from candlelight.llm.types import ModelRequest, Part
@@ -132,6 +133,7 @@ class Harness:
         self.library = library
         self.library_modules = LibraryModules(library)
         self.open: dict[str, GameSession] = {}
+        self.readonly_library = False  # a replay never writes the library (N11 rulings, C13 cache)
         self._saved_at: dict[str, float] = {}  # our last auto save per session, to spot outside edits
 
     @property
@@ -172,7 +174,9 @@ class Harness:
         presets = set(self.defs.dial_presets)
         dial_id = resolve_dial(world.system.crunch_default, world.graph.crunch_override, dial, presets)
         sid = secrets.token_hex(6)
-        state, _ = start_creation(world, new_game(world, seed, dial_id))
+        state = new_game(world, seed, dial_id)
+        load_precedents(world, state, load_rulings(rulings_path(self.library, scenario)))  # N11
+        state, _ = start_creation(world, state)
         self.store.create_session(sid, scenario, title or world.graph.name, seed, dial_id)
         gs = self._session(sid, scenario, state)
         self.autosave(gs)
@@ -435,6 +439,7 @@ class Harness:
         state, ev, outcomes = apply_beats(world, state, beats)
         outcomes += refused
         events += ev
+        self._keep_rulings(gs, outcomes, turn)
         if intent is not None and not meta and intent.action not in ("move", "look"):
             here = set(noticed_npcs(world, state))  # E12: dealing with someone engages them
             engage(world, state, [t for t in intent.targets if t in here])
@@ -466,6 +471,14 @@ class Harness:
         return TurnResult(
             narration=prose, events=events, beats=outcomes, audit=audit, view=view, meta=meta, attacked=attacked
         )
+
+    def _keep_rulings(self, gs: GameSession, outcomes: list[BeatOutcome], turn: int) -> None:
+        """N11: an interpretation ruling is saved for the module, so later sessions rule the same."""
+        if self.readonly_library:
+            return
+        for o in outcomes:
+            if o.ok and o.beat.get("type") == "ruling" and o.beat.get("interpretation"):
+                save_ruling(rulings_path(self.library, gs.scenario), o.beat["topic"], o.beat["text"], gs.id, turn)
 
     async def _clarify(
         self, gs: GameSession, state: GameState, text: str, intent: IntentOutput, caller: AgentCaller, emit: Emit
@@ -827,6 +840,7 @@ async def replay(harness: Harness, sid: str, save: str) -> ReplayReport:
                 scratch.log_turn(sid, t["turn"], t["kind"], t["input"], t["output"])
         client = ModelClient(lambda: harness.defs, SessionLogBackend(responses), CostLog(Path(tmp) / "cost.db"))
         h = Harness(harness.data, client, scratch, harness.library)
+        h.readonly_library = True
         gs = h._session(sid, session.scenario, GameState.model_validate_json(raw))
         count = 0
 
