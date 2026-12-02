@@ -13,12 +13,6 @@
     "description": "The players have worked out what the captain did.",
     "narrator_sets": false,
     "initial": "false"
-   },
-   {
-    "id": "core_critical",
-    "description": "The leaking core has gone critical (set by the timer).",
-    "narrator_sets": false,
-    "initial": "false"
    }
   ],
   "hazards": [
@@ -43,18 +37,6 @@
     "when": ""
    }
   ],
-  "timers": [
-   {
-    "node": "engine_room",
-    "id": "core_countdown",
-    "name": "Core going critical",
-    "turns": 10,
-    "sets_flag": "core_critical",
-    "anywhere": true,
-    "when": "",
-    "visibility": "gm_only"
-   }
-  ],
   "triggers": [
    {
     "id": "truth_pieced",
@@ -76,6 +58,14 @@
       "target": "",
       "to": "",
       "text": "The player has pieced together what the captain did."
+     },
+     {
+      "op": "gain_item",
+      "flag": "",
+      "value": "1",
+      "target": "",
+      "to": "",
+      "text": "Captain's keycard"
      }
     ]
    }

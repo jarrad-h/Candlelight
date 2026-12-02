@@ -3,7 +3,9 @@
 export interface VisibleFact { id: string; text: string }
 export interface VisibleExit { to: string; name: string; open: boolean; locked_text: string }
 export interface VisibleNpc {
-  id: string; name: string; description: string; attitude: string; status: string; facts: VisibleFact[];
+  // E12: a stranger shows by descriptor; the attitude only as an impression once engaged
+  id: string; name: string; description: string; impression: string; introduced: boolean;
+  following: boolean; status: string; facts: VisibleFact[];
 }
 export interface VisibleNode {
   id: string; name: string; description: string; details: VisibleFact[]; exits: VisibleExit[]; npcs: VisibleNpc[];
@@ -21,7 +23,7 @@ export interface CreationView {
 }
 export interface Choice { id: string; label: string; kind: 'action' | 'roll' }
 export interface PlayerView {
-  module: string; module_name: string; overview: string; turn: number; dial: string;
+  module: string; module_name: string; overview: string; turn: number; clock: string; dial: string;
   sheet: SheetView; creation: CreationView | null; node: VisibleNode | null; map: MapNode[];
   clues: VisibleFact[]; choices: Choice[]; pending_check: { label: string; reason: string } | null;
   ending: { id: string; name: string; text: string } | null;

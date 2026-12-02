@@ -226,9 +226,10 @@ def test_nothing_extracted_means_no_compile_calls(ctx):
 
 
 def test_anywhere_timers_with_no_node_compile_without_a_repair(ctx):
-    """First Ypsilon 14 compile: the rules section left anywhere timers' node empty; that is valid."""
+    """First Ypsilon 14 compile: the rules section left anywhere timers' node empty; that is valid
+    (the timers section writes them from m4)."""
     compile_system(ctx)
-    fake = ctx.root / "backend/tests/fixtures/fake_responses/codex_module_rules.json"
+    fake = ctx.root / "backend/tests/fixtures/fake_responses/codex_module_timers.json"
     data = json.loads(fake.read_text())
     for t in data["default"]["timers"]:
         if t["anywhere"]:

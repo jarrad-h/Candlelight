@@ -1,0 +1,31 @@
+{
+  "kinds": {
+    "move": {"minutes": 5, "min": 1, "max": 60},
+    "search": {"minutes": 10, "min": 1, "max": 120},
+    "talk": {"minutes": 5, "min": 1, "max": 60},
+    "fight": {"minutes": 1, "min": 1, "max": 10},
+    "rest": {"minutes": 60, "min": 10, "max": 720},
+    "repair": {"minutes": 30, "min": 5, "max": 480},
+    "other": {"minutes": 5, "min": 0, "max": 60}
+  },
+  "actions": {
+    "move": "move",
+    "look": "search",
+    "talk": "talk",
+    "use": "other",
+    "other": "other",
+    "attack": "fight",
+    "shoot": "fight",
+    "melee": "fight",
+    "fight": "fight",
+    "grapple": "fight",
+    "ranged_attack": "fight",
+    "melee_attack": "fight",
+    "search": "search",
+    "repair": "repair",
+    "rest": "rest"
+  },
+  "default_kind": "other",
+  "timer_jitter": 0.25,
+  "timer_adjust_max": 0.5
+}

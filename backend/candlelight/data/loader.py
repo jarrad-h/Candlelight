@@ -28,12 +28,15 @@ from candlelight.data.models import (
     StyleBible,
     Theme,
     Tier,
+    TimeCosts,
 )
 from candlelight.data.module_graph import check_module_graph
 from candlelight.data.system_schema import check_system_schema
 
 ID_RE = re.compile(r"^[a-z][a-z0-9_]*$")
 GAME_FILE = "game.json"
+TIME_FILE = "time_costs.json"  # E11
+TOP_FILES = (GAME_FILE, TIME_FILE)  # single files at the top of data/ (mods override field by field)
 IGNORED_FILES = {"README.md", ".gitkeep"}
 
 
@@ -50,6 +53,7 @@ class Definitions:
     """One validated, cross-checked snapshot of all definitions."""
 
     game: GameSettings
+    time_costs: TimeCosts = field(default_factory=lambda: TimeCosts())
     tiers: dict[str, Tier] = field(default_factory=dict)
     agents: dict[str, Agent] = field(default_factory=dict)
     dial_presets: dict[str, DialPreset] = field(default_factory=dict)
@@ -93,22 +97,23 @@ def _read_json(path: Path, where: str, errors: list[str]) -> Any:
     return None
 
 
-def _scan(base: Path, root: Path, errors: list[str]) -> tuple[dict[str, Any] | None, dict[str, dict]]:
-    """Raw JSON from one tree (data/ or mods/): game.json and {type: {id: (raw, where)}}."""
-    game_raw = None
+def _scan(base: Path, root: Path, errors: list[str]) -> tuple[dict[str, Any], dict[str, dict]]:
+    """Raw JSON from one tree (data/ or mods/): {top file: raw} and {type: {id: (raw, where)}}."""
+    tops: dict[str, Any] = {}
     found: dict[str, dict] = {t: {} for t in DEFINITION_TYPES}
     if not base.is_dir():
-        return None, found
+        return tops, found
     for entry in sorted(base.iterdir()):
         where = _rel(entry, root)
         if entry.name in IGNORED_FILES or entry.name.startswith("."):
             continue
         if entry.is_file():
-            if entry.name == GAME_FILE:
-                game_raw = _read_json(entry, where, errors)
-                if game_raw is not None and not isinstance(game_raw, dict):
+            if entry.name in TOP_FILES:
+                raw = _read_json(entry, where, errors)
+                if raw is not None and not isinstance(raw, dict):
                     errors.append(f"{where}: (file): must be a JSON object")
-                    game_raw = None
+                elif raw is not None:
+                    tops[entry.name] = raw
             else:
                 errors.append(f"{where}: (file): unexpected file; definitions live in <type>/<id>.json")
             continue
@@ -137,7 +142,7 @@ def _scan(base: Path, root: Path, errors: list[str]) -> tuple[dict[str, Any] | N
                 errors.append(f"{fwhere}: (file): must be a JSON object")
                 continue
             found[entry.name][def_id] = (raw, fwhere)
-    return game_raw, found
+    return tops, found
 
 
 def load_definitions(
@@ -148,20 +153,26 @@ def load_definitions(
     prompts_dir = prompts_dir or root / "prompts"
     errors: list[str] = []
 
-    game_raw, found = _scan(data_dir, root, errors)
+    tops, found = _scan(data_dir, root, errors)
     if mods_dir is not None:
-        mod_game, mod_found = _scan(mods_dir, root, errors)
-        if mod_game is not None:
-            game_raw = {**(game_raw or {}), **mod_game}
+        mod_tops, mod_found = _scan(mods_dir, root, errors)
+        for name, raw in mod_tops.items():
+            tops[name] = {**tops.get(name, {}), **raw}
         for type_name, items in mod_found.items():
             found[type_name].update(items)  # same ID replaces the data/ file completely
 
     game = GameSettings()
-    if game_raw is not None:
+    if GAME_FILE in tops:
         try:
-            game = GameSettings.model_validate(game_raw)
+            game = GameSettings.model_validate(tops[GAME_FILE])
         except ValidationError as e:
             errors.extend(_pydantic_errors(GAME_FILE + " (data + mods)", e))
+    time_costs = TimeCosts()
+    if TIME_FILE in tops:
+        try:
+            time_costs = TimeCosts.model_validate(tops[TIME_FILE])
+        except ValidationError as e:
+            errors.extend(_pydantic_errors(TIME_FILE + " (data + mods)", e))
 
     parsed: dict[str, dict[str, Definition]] = {t: {} for t in DEFINITION_TYPES}
     origins: dict[str, str] = {}
@@ -177,7 +188,7 @@ def load_definitions(
             except ValidationError as e:
                 errors.extend(_pydantic_errors(where, e))
 
-    defs = Definitions(game=game, origins=origins, prompts_dir=prompts_dir, **parsed)  # type: ignore[arg-type]
+    defs = Definitions(game=game, time_costs=time_costs, origins=origins, prompts_dir=prompts_dir, **parsed)  # type: ignore[arg-type]
     errors.extend(check_references(defs))
     if errors:
         raise DataError(errors)

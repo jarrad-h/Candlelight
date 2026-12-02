@@ -1,0 +1,101 @@
+"""E12 knowing NPCs (seen -> introduced, impressions once engaged) and E13 whereabouts
+(npc_move: to a node, off-stage, follow, stay; followers move with the character)."""
+
+from __future__ import annotations
+
+from candlelight.engine.beats import apply_beats
+from candlelight.engine.game import enter_node, new_game
+from candlelight.engine.view import player_view
+from engine_helpers import created, make_world
+
+
+def bad(outcomes):
+    return [o.reason for o in outcomes if not o.ok]
+
+
+def at_med_bay():
+    w = make_world()
+    s = created(w)
+    for node in ("hab_corridor", "med_bay"):
+        s, _ = enter_node(w, s, node)
+    return w, s
+
+
+def test_seen_then_introduced_then_impression():
+    w, s = at_med_bay()
+    s, _, out = apply_beats(w, s, [{"type": "reveal", "target": "varga_desc"}])  # she steps out
+    assert not bad(out) and s.npcs["ilse_varga"].known == "seen"
+    npc = player_view(w, s).node.npcs[0]
+    assert npc.name == "a gaunt woman in a stained medical coat" and npc.id == "stranger_1"
+    assert npc.impression == "" and not npc.introduced
+    s, ev, out = apply_beats(w, s, [{"type": "npc_mood", "npc": "ilse_varga", "attitude": "neutral"}])
+    npc = player_view(w, s).node.npcs[0]
+    assert npc.impression == "seems indifferent" and npc.name != "Dr Ilse Varga"  # engaged, not named
+    assert all(e.data.get("gm") for e in ev if e.kind == "npc")  # the exact attitude never shows
+    s, ev, out = apply_beats(w, s, [{"type": "introduce_npc", "npc": "ilse_varga"}])
+    npc = player_view(w, s).node.npcs[0]
+    assert npc.name == "Dr Ilse Varga" and npc.id == "ilse_varga" and npc.introduced
+    assert "Dr Ilse Varga" in ev[0].text
+    _, _, out = apply_beats(w, s, [{"type": "introduce_npc", "npc": "ilse_varga"}])
+    assert bad(out) == ["already introduced"]
+
+
+def test_start_known_introduced_and_start_task():
+    w = make_world()
+    raw = w.graph.model_dump()
+    raw["npcs"][1]["start_known"] = "introduced"
+    from candlelight.data.module_graph import ModuleGraph
+    from candlelight.engine.world import World
+
+    w2 = World(w.system, ModuleGraph.model_validate(raw))
+    s = new_game(w2, 1, "balanced")
+    assert s.npcs["tender"].known == "introduced" and s.npcs["tender"].task.startswith("Tending")
+    assert s.npcs["ilse_varga"].known == "unseen"
+
+
+def test_followers_move_with_the_character_and_stay_on_request():
+    w, s = at_med_bay()
+    s, _, _ = apply_beats(w, s, [{"type": "reveal", "target": "varga_desc"}])
+    s, _, out = apply_beats(w, s, [{"type": "npc_move", "npc": "ilse_varga", "to": "follow", "task": "escort"}])
+    assert not bad(out) and s.npcs["ilse_varga"].following and s.npcs["ilse_varga"].task == "escort"
+    s, _, out = apply_beats(w, s, [{"type": "move_to", "node": "hab_corridor"}])
+    assert s.npcs["ilse_varga"].node == "hab_corridor"
+    view = player_view(w, s)
+    assert [n.following for n in view.node.npcs] == [True]
+    s, ev, out = apply_beats(w, s, [{"type": "npc_move", "npc": "ilse_varga", "to": "stay"}])
+    assert not bad(out) and not s.npcs["ilse_varga"].following
+    s, _, _ = apply_beats(w, s, [{"type": "move_to", "node": "docking_ring"}])
+    assert s.npcs["ilse_varga"].node == "hab_corridor"
+
+
+def test_npc_move_to_a_node_or_offstage_and_validation():
+    w, s = at_med_bay()
+    s, ev, out = apply_beats(w, s, [{"type": "npc_move", "npc": "tender", "to": "med_bay", "task": "hunting"}])
+    assert not bad(out) and s.npcs["tender"].node == "med_bay"
+    assert all(e.data.get("gm") for e in ev if e.kind == "npc")  # an arrival is narrated, not announced
+    s, _, out = apply_beats(w, s, [{"type": "npc_move", "npc": "tender", "to": "offstage"}])
+    assert not bad(out) and s.npcs["tender"].node is None
+    _, _, out = apply_beats(w, s, [{"type": "npc_move", "npc": "tender", "to": "follow"}])
+    assert bad(out) == ["tender must be here to follow the character"]
+    _, _, out = apply_beats(w, s, [{"type": "npc_move", "npc": "tender", "to": "the_moon"}])
+    assert "must be a node ID" in bad(out)[0]
+    s.npcs["ilse_varga"].alive = False
+    s.npcs["ilse_varga"].status = "dead"
+    _, _, out = apply_beats(w, s, [{"type": "npc_move", "npc": "ilse_varga", "to": "offstage"}])
+    assert "dead" in bad(out)[0]
+
+
+def test_narrator_packet_roster_lists_npcs_met_elsewhere():
+    import json
+
+    from candlelight.harness.packet import scene_packet
+
+    w, s = at_med_bay()
+    s, _, _ = apply_beats(w, s, [{"type": "reveal", "target": "varga_desc"}])
+    s, _, _ = apply_beats(w, s, [{"type": "move_to", "node": "hab_corridor"}])
+    kw = dict(player_input="", intent=None, mechanics=[], recent=[], dial_weight="", chars_per_token=4.0,
+              max_ledger=10)  # fmt: skip
+    p = json.loads(scene_packet(w, s, budget_tokens=100_000, **kw).text)
+    assert [(n["id"], n["at"]) for n in p["npcs_elsewhere"]] == [("ilse_varga", "Medical bay")]
+    small = scene_packet(w, s, budget_tokens=10, **kw)
+    assert "npc elsewhere ilse_varga" in small.dropped

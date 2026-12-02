@@ -53,7 +53,14 @@
     "health": 10,
     "stat_fields": [],
     "stats_page": 3,
-    "start_attitude": "wary"
+    "start_attitude": "wary",
+    "descriptor": "a hollow-eyed officer in a frayed captain's jacket",
+    "start_known": "stranger",
+    "start_task": "Hiding on the bridge, rehearsing his story.",
+    "appearance": "",
+    "carries": [
+     "Captain's sidearm"
+    ]
    },
    {
     "id": "loader_drone",
@@ -97,7 +104,12 @@
      }
     ],
     "stats_page": 2,
-    "start_attitude": "hostile"
+    "start_attitude": "hostile",
+    "descriptor": "a battered maintenance drone",
+    "start_known": "stranger",
+    "start_task": "Guarding the cargo hold.",
+    "appearance": "A battered maintenance drone with one working clamp.",
+    "carries": []
    }
   ]
  }

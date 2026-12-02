@@ -767,7 +767,12 @@
             "visibility": "discoverable"
           }
         ],
-        "start_attitude": "wary"
+        "start_attitude": "wary",
+        "descriptor": "a gaunt woman in a stained medical coat",
+        "start_task": "Guarding the medical bay and her notes; won't leave her patients.",
+        "carries": [
+          "Scalpel"
+        ]
       },
       {
         "id": "tender",
@@ -795,7 +800,13 @@
           },
           "health": 8
         },
-        "start_attitude": "hostile"
+        "start_attitude": "hostile",
+        "descriptor": "a spindly maintenance android",
+        "appearance": "A spindly maintenance android, its casing furred with pale growth.",
+        "start_task": "Tending the canisters on the reactor deck.",
+        "carries": [
+          "cutting_torch"
+        ]
       }
     ],
     "clues": [

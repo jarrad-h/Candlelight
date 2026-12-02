@@ -26,6 +26,12 @@ def _hidden_texts(world, state) -> dict[str, str]:
         hidden[f"conclusion:{c.id}"] = c.text
     for f in world.graph.flags:
         hidden[f"flag:{f.id}"] = f.description
+    for npc in world.graph.npcs:  # E12: a name only once introduced; E13: tasks never
+        if state.npcs[npc.id].known != "introduced":
+            hidden[f"npc-name:{npc.id}"] = npc.name
+            hidden[f"npc-id:{npc.id}"] = f'"{npc.id}"'
+        if state.npcs[npc.id].task:
+            hidden[f"npc-task:{npc.id}"] = state.npcs[npc.id].task
     return hidden
 
 
@@ -33,7 +39,9 @@ def _assert_clean(world, state):
     blob = player_view(world, state).model_dump_json()
     for key, text in _hidden_texts(world, state).items():
         assert text not in blob, f"{key} leaked into the player view"
-    for secret_field in ("rng_state", "ledger", "flags", "hazards_fired", "triggers_fired", "gm_notes", "motive"):
+    for secret_field in (
+        "rng_state", "ledger", "flags", "hazards_fired", "triggers_fired", "gm_notes", "motive", "attitude", "task"
+    ):  # fmt: skip
         assert f'"{secret_field}"' not in blob
 
 
@@ -46,6 +54,8 @@ def test_player_view_never_leaks_through_a_playthrough():
         [{"type": "move_to", "node": "hab_corridor"}],
         [{"type": "move_to", "node": "med_bay"}, {"type": "reveal", "target": "med_bay_tent"}],
         [{"type": "npc_mood", "npc": "ilse_varga", "attitude": "neutral"}, {"type": "reveal", "target": "medical_log"}],
+        [{"type": "introduce_npc", "npc": "ilse_varga"}],
+        [{"type": "npc_move", "npc": "ilse_varga", "to": "follow", "task": "Watching the character for a cure"}],
         [{"type": "reveal", "target": "varga_secret"}],
         [{"type": "move_to", "node": "hab_corridor"}, {"type": "set_flag", "flag": "bulkhead_open"}],
         [{"type": "move_to", "node": "reactor_deck"}],
@@ -102,5 +112,7 @@ def test_hiding_npc_is_absent_until_revealed():
     assert "Ilse" not in player_view(world, state).model_dump_json()
     assert json.loads(intent_packet(world, state, "hello"))["scene"]["npcs_here"] == []
     state, _, out = apply_beats(world, state, [{"type": "reveal", "target": "varga_desc"}])
-    assert out[0].ok and [n.id for n in player_view(world, state).node.npcs] == ["ilse_varga"]
+    assert out[0].ok and [n.id for n in player_view(world, state).node.npcs] == [
+        "stranger_1"
+    ]  # E12: not introduced yet
     _assert_clean(world, state)

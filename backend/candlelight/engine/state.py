@@ -51,6 +51,10 @@ class NpcState(Model):
     alive: bool = True
     health: int | None = None  # from the NPC's stat block; None = no stat block (E10)
     status: Literal["ok", "hurt", "down", "dead"] = "ok"
+    known: Literal["unseen", "seen", "introduced"] = "unseen"  # E12: what the character knows of them
+    engaged: bool = False  # E12: dealt with them; their attitude shows as an impression
+    following: bool = False  # E13: moves with the character
+    task: str = ""  # E13, GM only: what they are doing now
 
 
 LedgerKind = Literal["fact", "precedent", "reveal", "relocation", "ruling", "event"]
@@ -126,7 +130,12 @@ class GameState(Model):
     flags: dict[str, bool | int | str] = Field(default_factory=dict)
     npcs: dict[str, NpcState] = Field(default_factory=dict)
     hazards_fired: list[str] = Field(default_factory=list)
-    timers: dict[str, int] = Field(default_factory=dict)
+    timers: dict[str, int] = Field(default_factory=dict, description="Turns counted (turn timers)")
+    clock: int = Field(0, description="E11: in-game minutes since the session started")
+    turn_minutes: int | None = Field(None, description="E11: this turn's minutes, set by a pass_time beat")
+    timer_elapsed: dict[str, int] = Field(default_factory=dict, description="E11: minutes counted (minute timers)")
+    timer_interval: dict[str, int] = Field(default_factory=dict, description="E11: this cycle's rolled interval")
+    timer_shift: dict[str, int] = Field(default_factory=dict, description="E11: adjust_timer shift this cycle")
     triggers_fired: list[str] = Field(default_factory=list)
     choices: list[Choice] = Field(default_factory=list)
     pending_check: PendingCheck | None = None

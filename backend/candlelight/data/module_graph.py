@@ -22,9 +22,9 @@ from __future__ import annotations
 
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from candlelight.data.expr import ExprError, names_in, parse_expr
+from candlelight.data.expr import ExprError, names_in, parse_dice, parse_expr
 from candlelight.data.system_schema import ID_PATTERN, SystemSchema
 
 MODULE_GRAPH_VERSION = 1
@@ -71,16 +71,39 @@ class Hazard(Strict):
 
 
 class Timer(Strict):
-    """Counts turns spent at its node (or ``anywhere``) while ``when`` holds (default: always);
-    sets ``sets_flag`` when it reaches ``turns``."""
+    """Counts turns spent at its node (or ``anywhere``) while ``when`` holds (default: always),
+    or in-game minutes (E11, m4); sets ``sets_flag`` when it runs out. Exactly one of ``turns`` and
+    ``minutes``. ``minutes`` is a number or dice, rolled afresh each interval; a fixed number
+    varies by ``timer_jitter`` (data) unless ``exact`` (a countdown the player is told about). A
+    ``repeat`` timer starts again and counts up in its flag (1, 2, 3...)."""
 
     id: Id
     name: str
-    turns: int = Field(ge=1)
+    turns: int | None = Field(None, ge=1)
+    minutes: str | None = Field(None, description="E11: in-game minutes, a number or dice ('1d10+20')")
+    repeat: bool = False
+    exact: bool = False
     sets_flag: Id
     anywhere: bool = False
     when: str | None = None
     visibility: Visibility = "gm_only"
+
+    @model_validator(mode="after")
+    def _one_clock(self) -> Timer:
+        if (self.turns is None) == (self.minutes is None):
+            raise ValueError(f"timer {self.id}: give exactly one of turns or minutes")
+        return self
+
+
+class Interpretation(Strict):
+    """N11: where the module's wording doesn't fit the system, how it is ruled (GM only)."""
+
+    id: Id
+    text: str = Field(description="What the module says, paraphrased")
+    reading: str = Field(description="How it is ruled in this system")
+    reason: str = ""
+    page: int | None = None
+    confidence: float = Field(1.0, ge=0, le=1)
 
 
 class Node(Strict):
@@ -116,6 +139,15 @@ class Npc(Strict):
     secrets: list[Fact] = Field(default_factory=list)
     stats: NpcStats | None = None
     start_attitude: str = "neutral"
+    descriptor: str = Field("", description="E12: how a stranger is seen before their name is known ('a wiry miner')")
+    start_known: Literal["stranger", "introduced"] = Field(
+        "stranger", description="E12: introduced = the character knows their name from the start"
+    )
+    start_task: str = Field("", description="E13, GM only: what they are doing when the session starts")
+    appearance: str = Field("", description="Player-safe look, for portraits (m6, m7) and the first glance")
+    carries: list[str] = Field(
+        default_factory=list, description="E14: what can be taken from them: item IDs, or names of other gear"
+    )
 
 
 class Clue(Strict):
@@ -192,6 +224,10 @@ class ModuleGraph(Strict):
     conclusions: list[Conclusion] = Field(default_factory=list)
     triggers: list[Trigger] = Field(default_factory=list)
     endings: list[Ending] = Field(min_length=1)
+    clock_start: int | None = Field(
+        None, ge=0, lt=1440, description="E11: time of day play starts, in minutes after midnight"
+    )
+    interpretations: list[Interpretation] = Field(default_factory=list, description="N11: GM-only rulings")
 
 
 MODULE_ROOTS = ("flags", "clues", "visited", "at", "facts", "npcs")
@@ -239,6 +275,7 @@ def check_module_graph(graph: ModuleGraph, system: SystemSchema, dial_presets: s
     conclusions = unique("conclusions", [c.id for c in graph.conclusions])
     flags = unique("flags", [f.id for f in graph.flags])
     unique("triggers", [t.id for t in graph.triggers])
+    unique("interpretations", [i.id for i in graph.interpretations])
     unique("endings", [e.id for e in graph.endings])
     fact_ids: list[str] = []
     for n in graph.nodes:
@@ -298,6 +335,8 @@ def check_module_graph(graph: ModuleGraph, system: SystemSchema, dial_presets: s
             if t.sets_flag not in flags:
                 err(f"{at}.timers.{t.id}: unknown flag '{t.sets_flag}'")
             expr(f"{at}.timers.{t.id}.when", t.when)
+            if t.minutes is not None and _amount_error(t.minutes):
+                err(f"{at}.timers.{t.id}: minutes '{t.minutes}' {_amount_error(t.minutes)}")
     for npc in graph.npcs:
         at = f"npcs.{npc.id}"
         if npc.node is not None and npc.node not in nodes:
@@ -349,6 +388,18 @@ def check_module_graph(graph: ModuleGraph, system: SystemSchema, dial_presets: s
         if e.text.visibility == "gm_only":
             err(f"endings.{e.id}: text is gm_only but is shown when the ending is reached (make it discoverable)")
     return errors
+
+
+def _amount_error(text: str) -> str:
+    """'' if ``text`` is a positive whole number or dice notation."""
+    t = text.strip()
+    if t.isdigit():
+        return "" if int(t) >= 1 else "must be at least 1"
+    try:
+        parse_dice(t)
+    except ExprError:
+        return "is not a number or dice"
+    return ""
 
 
 def thin_conclusions(graph: ModuleGraph, paths: int = 3) -> list[str]:

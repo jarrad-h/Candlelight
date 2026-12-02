@@ -5,8 +5,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
-from candlelight.data.models import GameSettings
-from candlelight.data.module_graph import Clue, Conclusion, Fact, ModuleGraph, Node, Npc, all_facts
+from candlelight.data.models import GameSettings, TimeCosts
+from candlelight.data.module_graph import Clue, Conclusion, Fact, ModuleGraph, Node, Npc, Timer, all_facts
 from candlelight.data.system_schema import (
     ActionMapping,
     ConditionDef,
@@ -27,6 +27,7 @@ class World:
     system: SystemSchema
     graph: ModuleGraph
     settings: GameSettings = field(default_factory=GameSettings)  # play tunables from data/game.json
+    time_costs: TimeCosts = field(default_factory=TimeCosts)  # E11: data/time_costs.json
     stats: dict[str, StatDef] = field(init=False)
     saves: dict[str, StatDef] = field(init=False)
     resources: dict[str, ResourceDef] = field(init=False)
@@ -39,6 +40,7 @@ class World:
     actions: dict[str, ActionMapping] = field(init=False)
     item_defs: dict[str, ItemDef] = field(init=False)
     nodes: dict[str, Node] = field(init=False)
+    timers: dict[str, Timer] = field(init=False)
     npcs: dict[str, Npc] = field(init=False)
     clues: dict[str, Clue] = field(init=False)
     conclusions: dict[str, Conclusion] = field(init=False)
@@ -60,6 +62,7 @@ class World:
         self.actions = {x.intent: x for x in s.action_map}
         self.item_defs = {x.id: x for x in s.items}
         self.nodes = {x.id: x for x in g.nodes}
+        self.timers = {t.id: t for n in g.nodes for t in n.timers}
         self.npcs = {x.id: x for x in g.npcs}
         self.clues = {x.id: x for x in g.clues}
         self.conclusions = {x.id: x for x in g.conclusions}

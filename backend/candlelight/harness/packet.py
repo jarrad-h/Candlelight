@@ -16,6 +16,7 @@ from dataclasses import dataclass
 
 from candlelight.data.module_graph import Fact
 from candlelight.engine.game import (
+    clock_text,
     clue_available,
     clue_place,
     exit_known,
@@ -24,6 +25,7 @@ from candlelight.engine.game import (
     noticed_npcs,
     npcs_at,
     stranded_clues,
+    timer_due_in,
 )
 from candlelight.engine.gear import item_label
 from candlelight.engine.mechanics import max_holders, resource_max
@@ -209,6 +211,12 @@ def scene_packet(
             {
                 "id": npc.id,
                 "name": npc.name,
+                # E12: what the character knows of them; before "introduced" call them by descriptor
+                "known_to_player": state.npcs[n].known,
+                "descriptor": npc.descriptor,
+                "following": state.npcs[n].following,
+                "task": state.npcs[n].task,
+                "carries": npc.carries,
                 "attitude": state.npcs[n].attitude,
                 "status": state.npcs[n].status,
                 "health": state.npcs[n].health,
@@ -236,6 +244,19 @@ def scene_packet(
         "location": location,
         "npcs_here": npcs,
         "clues_here": clues_here,
+        # E13: everyone the character has met who isn't here: where they are now and what they're doing
+        "npcs_elsewhere": [
+            {
+                "id": i,
+                "name": world.npcs[i].name,
+                "known_to_player": st.known,
+                "at": world.nodes[st.node].name if st.node else "off-stage",
+                "task": st.task,
+                "status": st.status,
+            }
+            for i, st in state.npcs.items()
+            if st.known != "unseen" and st.node != state.node
+        ],
         "flags": [
             {"id": f.id, "value": state.flags.get(f.id), "description": f.description, "you_may_set": f.narrator_sets}
             for f in world.graph.flags
@@ -261,6 +282,24 @@ def scene_packet(
             }
             for c in missed_clues(world, state)
         ],
+        # E11: the clock, and when each timed event comes next (never told to the player as numbers)
+        "clock": clock_text(world, state),
+        "timers": [
+            {
+                "id": t.id,
+                "name": t.name,
+                "next_in": (
+                    None
+                    if (due := timer_due_in(state, t)) is None
+                    else f"{due} {'turns' if t.minutes is None else 'minutes'}"
+                ),
+                "repeats": t.repeat,
+                "fired": state.flags.get(t.sets_flag),
+                "shifted": state.timer_shift.get(t.id, 0),
+            }
+            for t in world.timers.values()
+            if t.repeat or state.flags.get(t.sets_flag) is not True
+        ],
         "pending_check": state.pending_check.model_dump() if state.pending_check else None,
         # H12: the player was asked to roll and chose to do something else instead.
         "hesitated_over_roll": abandoned_roll,
@@ -280,7 +319,10 @@ def scene_packet(
     def size() -> int:
         return estimate_text_tokens(json.dumps(packet, ensure_ascii=False, separators=(",", ":")), chars_per_token)
 
-    # Cut lowest priority first: older ledger facts, then precedents, then older recent turns.
+    # Cut lowest priority first: the roster of NPCs elsewhere, older ledger facts, then
+    # precedents, then older recent turns.
+    while size() > budget_tokens and packet["npcs_elsewhere"]:
+        dropped.append(f"npc elsewhere {packet['npcs_elsewhere'].pop()['id']}")
     while size() > budget_tokens and packet["ledger"]:
         dropped.append(f"ledger {packet['ledger'].pop()['seq']}")
     while size() > budget_tokens and packet["precedents"]:

@@ -23,7 +23,9 @@ def test_round_trip_keeps_the_graph():
     for name, model in MODULE_SECTIONS:
         model.model_validate(wire[name])  # every section is valid model output
     rebuilt = wire_to_graph(wire, graph.id, graph.name, graph.system)
-    assert rebuilt == graph
+    assert rebuilt.model_dump(exclude={"flags"}) == graph.model_dump(exclude={"flags"})
+    # timer flags come back after the others (two sections write them)
+    assert sorted(rebuilt.flags, key=lambda f: f.id) == sorted(graph.flags, key=lambda f: f.id)
     assert check_module_graph(rebuilt, system) == []
 
 
@@ -50,12 +52,13 @@ def test_hazard_on_unknown_node_is_an_error():
 def test_validation_errors_map_to_their_section():
     assert module_section_of("nodes.a.exits.b.requires: bad") == "map"
     assert module_section_of("nodes.a.hazards.h: unknown mechanic 'x'") == "rules"
-    assert module_section_of("nodes.a.timers.t: unknown flag 'x'") == "rules"
+    assert module_section_of("nodes.a.timers.t: unknown flag 'x'") == "timers"  # m4: own section
     assert module_section_of("npcs.doc: unknown node 'x'") == "npcs"
     assert module_section_of("clues.c1: points to unknown conclusion 'x'") == "clues"
     assert module_section_of("triggers.t.effects[0]: unknown flag 'x'") == "rules"
     assert module_section_of("endings.e: text is gm_only") == "rules"
-    assert module_section_of("timers.t: unknown node ''") == "rules"  # first Ypsilon 14 compile
+    assert module_section_of("timers.t: unknown node ''") == "timers"  # first Ypsilon 14 compile
+    assert module_section_of("interpretations: duplicate id 'x'") == "timers"
     assert module_section_of("hazards.h: unknown node 'x'") == "rules"
 
 
@@ -71,7 +74,7 @@ def test_anywhere_timer_needs_no_node():
     """First Ypsilon 14 compile: anywhere timers came with node '' and the graph failed."""
     _, graph = _scenario()
     wire = graph_to_wire(graph)
-    t = next(t for t in wire["rules"]["timers"] if t["anywhere"])
+    t = next(t for t in wire["timers"]["timers"] if t["anywhere"])
     t["node"] = ""
     rebuilt = wire_to_graph(wire, graph.id, graph.name, graph.system)
     start = next(n for n in rebuilt.nodes if n.id == graph.start_node)

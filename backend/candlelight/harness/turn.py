@@ -30,6 +30,7 @@ from candlelight.engine.creation import CreationAction, CreationError, creation_
 from candlelight.engine.dial import clerk_needed, narrator_tier, needs_roll, resolve_dial
 from candlelight.engine.game import (
     end_turn,
+    engage,
     fix_npc_health,
     new_game,
     noticed_npcs,
@@ -151,7 +152,7 @@ class Harness:
             if scenario in problems:
                 raise HarnessError(f"module '{scenario}' can't be played: {problems[scenario]}")
             raise HarnessError(f"unknown scenario '{scenario}'")
-        return World(sc.system, sc.module, self.defs.game)
+        return World(sc.system, sc.module, self.defs.game, self.defs.time_costs)
 
     def guidance_for(self, world: World) -> str:
         path = self.library / "compiled" / world.system.id / "guidance.md"
@@ -434,8 +435,13 @@ class Harness:
         state, ev, outcomes = apply_beats(world, state, beats)
         outcomes += refused
         events += ev
+        if intent is not None and not meta and intent.action not in ("move", "look"):
+            here = set(noticed_npcs(world, state))  # E12: dealing with someone engages them
+            engage(world, state, [t for t in intent.targets if t in here])
         if not meta:
-            state, ev = end_turn(world, state)
+            # E11: the turn's default time from its action kind (the opening scene takes none)
+            kind = world.time_costs.kinds[world.time_costs.kind_for(intent.action if intent else None)]
+            state, ev = end_turn(world, state, 0 if inp.kind == "start" else kind.minutes)
             events += ev
         for e in events[len(mech) :]:
             await emit("event", e.model_dump())

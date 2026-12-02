@@ -241,7 +241,7 @@ def test_npc_harm_needs_a_noticed_living_npc_and_kills_at_zero(world):
     _, _, out = apply_beats(world, state, [{"type": "npc_mood", "npc": "ilse_varga", "attitude": "friendly"}])
     assert not out[0].ok  # the dead don't change their minds
     view = player_view(world, state)
-    assert [(n.id, n.status) for n in view.node.npcs] == [("ilse_varga", "dead")]  # the body is still there
+    assert [(n.id, n.status) for n in view.node.npcs] == [("stranger_1", "dead")]  # the body is still there
 
 
 def test_npc_harm_uses_stat_block_health(world):

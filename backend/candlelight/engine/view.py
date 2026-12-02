@@ -12,7 +12,15 @@ from pydantic import BaseModel, Field
 
 from candlelight.data.module_graph import Fact
 from candlelight.engine.creation import current_step
-from candlelight.engine.game import exit_known, exit_open, noticed_npcs, present_npcs
+from candlelight.engine.game import (
+    clock_text,
+    exit_known,
+    exit_open,
+    noticed_npcs,
+    npc_display,
+    npc_impression,
+    present_npcs,
+)
 from candlelight.engine.gear import item_label
 from candlelight.engine.mechanics import max_holders, resource_max
 from candlelight.engine.state import Choice, Event, GameState
@@ -32,10 +40,15 @@ class VisibleExit(BaseModel):
 
 
 class VisibleNpc(BaseModel):
+    """E12: a stranger shows by descriptor under an opaque ID; the name (and the description fact)
+    once introduced; the attitude only as an impression once engaged, never the exact value."""
+
     id: str
     name: str
     description: str
-    attitude: str
+    impression: str = ""
+    introduced: bool = False
+    following: bool = False  # E13: with the character
     status: str = "ok"  # ok, hurt, down, dead (E10)
     facts: list[VisibleFact] = Field(default_factory=list)
 
@@ -108,6 +121,7 @@ class PlayerView(BaseModel):
     module_name: str
     overview: str
     turn: int
+    clock: str = ""  # E11
     dial: str
     sheet: SheetView
     creation: CreationView | None
@@ -125,6 +139,16 @@ def _visible(fact: Fact, state: GameState) -> bool:
     if fact.visibility == "discoverable":
         return fact.id in state.revealed
     return False
+
+
+def _nameless(npc, state: GameState) -> str:
+    """E12 fallback (a module compiled before descriptors): the visible description, unless it
+    gives the name away."""
+    if not _visible(npc.description, state):
+        return ""
+    text = npc.description.text
+    words = [w for w in npc.name.replace(".", " ").split() if len(w) >= 3]
+    return "" if any(w.lower() in text.lower() for w in words) else text
 
 
 def _sheet(world: World, state: GameState) -> SheetView:
@@ -184,15 +208,23 @@ def player_view(world: World, state: GameState) -> PlayerView:
             ok, _ = exit_open(world, state, node.id, x.to)
             exits.append(VisibleExit(to=x.to, name=x.name, open=ok, locked_text="" if ok else x.locked_text))
         npcs = []
+        order = {n.id: i for i, n in enumerate(world.graph.npcs)}
         for npc_id in noticed_npcs(world, state):
             npc = world.npcs[npc_id]
+            st = state.npcs[npc_id]
+            introduced = st.known == "introduced"
+            first_glance = npc.appearance or npc.descriptor or _nameless(npc, state)
             npcs.append(
                 VisibleNpc(
-                    id=npc.id,
-                    name=npc.name,
-                    description=npc.description.text if _visible(npc.description, state) else "",
-                    attitude=state.npcs[npc_id].attitude,
-                    status=state.npcs[npc_id].status,
+                    id=npc.id if introduced else f"stranger_{order[npc_id] + 1}",
+                    name=npc_display(world, state, npc_id),
+                    description=(npc.description.text if _visible(npc.description, state) else "")
+                    if introduced
+                    else first_glance,
+                    impression=npc_impression(world, state, npc_id),
+                    introduced=introduced,
+                    following=st.following,
+                    status=st.status,
                     facts=[VisibleFact(id=f.id, text=f.text) for f in npc.secrets if _visible(f, state)],
                 )
             )
@@ -224,6 +256,7 @@ def player_view(world: World, state: GameState) -> PlayerView:
         module_name=g.name,
         overview=g.overview,
         turn=state.turn,
+        clock=clock_text(world, state),
         dial=state.dial,
         sheet=_sheet(world, state),
         creation=_creation(world, state),

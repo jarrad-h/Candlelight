@@ -91,6 +91,13 @@ class WNpc(W):
     stat_fields: list[WKeyValue] = Field(description="Other stat-block entries (attacks, armour)")
     stats_page: int = Field(description="Page of the stat block; 0 if none")
     start_attitude: str
+    descriptor: str = Field(description="How a stranger sees them before learning their name: 'a wiry miner'")
+    start_known: Literal["stranger", "introduced"] = Field(
+        description="introduced only if the character knows their name from the start"
+    )
+    start_task: str = Field(description="GM only: what they are doing when play starts, or empty")
+    appearance: str = Field(description="One spoiler-free line on how they look, or empty")
+    carries: list[str] = Field(description="What can be taken from them: system item IDs, or names of other gear")
 
 
 class CompileNpcs(WOut):
@@ -141,20 +148,39 @@ class WTimer(W):
     node: str = Field(description="Node the timer counts at (ignored when anywhere)")
     id: str
     name: str
-    turns: int
+    turns: int = Field(description="Turns until it fires; 0 when it runs on in-game minutes")
+    minutes: str = Field(description="In-game minutes as a number or dice ('10', '1d10+20'), or empty")
+    repeat: bool = Field(description="Fires every interval, counting up in its flag")
+    exact: bool = Field(description="True only for a countdown the player is told about; otherwise it varies")
     sets_flag: str
     anywhere: bool
     when: str = Field(description="Expression, or empty")
     visibility: VIS
 
 
+class WInterpretation(W):
+    id: str
+    text: str = Field(description="What the module says that doesn't fit the system, paraphrased")
+    reading: str = Field(description="How to rule it in this system")
+    reason: str
+    page: int
+    confidence: float
+
+
+class CompileTimers(WOut):
+    clock_start: int = Field(description="Time of day play starts, in minutes after midnight; -1 if not given")
+    flags: list[WFlag] = Field(description="Flags the timers set")
+    timers: list[WTimer]
+    interpretations: list[WInterpretation]
+
+
 class WEffect(W):
-    op: Literal["set_flag", "reveal", "move_npc", "note"]
+    op: Literal["set_flag", "reveal", "move_npc", "note", "gain_item", "lose_item"]
     flag: str = Field(description="set_flag: flag ID, else empty")
-    value: str = Field(description="set_flag: 'true', 'false', a number or a word")
-    target: str = Field(description="reveal: fact or clue ID; move_npc: NPC ID; else empty")
+    value: str = Field(description="set_flag: 'true', 'false', a number or a word; gain/lose_item: quantity")
+    target: str = Field(description="reveal: fact or clue ID; move_npc: NPC ID; gain/lose_item: item ID; else empty")
     to: str = Field(description="move_npc: node ID, or empty to take them off-stage")
-    text: str = Field(description="note: ledger text, else empty")
+    text: str = Field(description="note: ledger text; gain/lose_item: name of gear not in the item list")
 
 
 class WTrigger(W):
@@ -174,7 +200,6 @@ class WEnding(W):
 class CompileRules(WOut):
     flags: list[WFlag]
     hazards: list[WHazard]
-    timers: list[WTimer]
     triggers: list[WTrigger]
     endings: list[WEnding]
 
@@ -183,6 +208,7 @@ MODULE_SECTIONS: tuple[tuple[str, type[WOut]], ...] = (
     ("map", CompileMap),
     ("npcs", CompileNpcs),
     ("clues", CompileClues),
+    ("timers", CompileTimers),  # m4: split from rules (grammar size); writes the flags its timers set
     ("rules", CompileRules),
 )
 
@@ -198,10 +224,14 @@ class WireError(ValueError):
 def module_section_of(error: str) -> str:
     """Which section owns a module-graph validation error, from its leading path."""
     head = error.split(":", 1)[0].strip()
-    if ".hazards." in head or ".timers." in head:
+    if ".timers." in head:
+        return "timers"
+    if ".hazards." in head:
         return "rules"
     root = head.split(".", 1)[0].split("[", 1)[0]
-    if root in ("hazards", "timers"):  # written by the rules section, wherever they sit
+    if root in ("timers", "interpretations", "clock_start"):  # the timers section, wherever they sit
+        return "timers"
+    if root == "hazards":
         return "rules"
     if root in ("npcs", "attitudes"):
         return "npcs"
@@ -236,7 +266,7 @@ def _opt(s: str) -> str | None:
 
 
 def wire_to_graph(sections: dict[str, dict], module_id: str, name: str, system: str) -> ModuleGraph:
-    m, n, c, r = (sections[k] for k, _ in MODULE_SECTIONS)
+    m, n, c, t_sec, r = (sections[k] for k, _ in MODULE_SECTIONS)
     hazards: dict[str, list] = {}
     for h in r["hazards"]:
         hazards.setdefault(h["node"], []).append(
@@ -252,7 +282,7 @@ def wire_to_graph(sections: dict[str, dict], module_id: str, name: str, system: 
         )
     node_ids = {x["id"] for x in m["nodes"]}
     timers: dict[str, list] = {}
-    for t in r["timers"]:
+    for t in t_sec["timers"]:
         # An ``anywhere`` timer counts on every turn, so its node doesn't matter: the compiler may
         # leave it empty (found on the first Ypsilon 14 compile); it is filed under the start node.
         node = m["start_node"] if t["anywhere"] and t["node"] not in node_ids else t["node"]
@@ -260,7 +290,10 @@ def wire_to_graph(sections: dict[str, dict], module_id: str, name: str, system: 
             {
                 "id": t["id"],
                 "name": t["name"],
-                "turns": t["turns"],
+                "turns": t["turns"] if t["turns"] > 0 else None,
+                "minutes": t["minutes"].strip() or None,
+                "repeat": t["repeat"],
+                "exact": t["exact"],
                 "sets_flag": t["sets_flag"],
                 "anywhere": t["anywhere"],
                 "when": _opt(t["when"]),
@@ -270,7 +303,7 @@ def wire_to_graph(sections: dict[str, dict], module_id: str, name: str, system: 
     errors = [f"hazards.{h['id']}: unknown node '{h['node']}'" for h in r["hazards"] if h["node"] not in node_ids]
     errors += [
         f"timers.{t['id']}: unknown node '{t['node']}' (set a node, or anywhere true)"
-        for t in r["timers"]
+        for t in t_sec["timers"]
         if t["node"] not in node_ids and not t["anywhere"]
     ]
     if errors:
@@ -320,6 +353,11 @@ def wire_to_graph(sections: dict[str, dict], module_id: str, name: str, system: 
                 "secrets": [_fact(f) for f in p["secrets"]],
                 "stats": stats,
                 "start_attitude": p["start_attitude"],
+                "descriptor": p["descriptor"],
+                "start_known": p["start_known"],
+                "start_task": p["start_task"],
+                "appearance": p["appearance"],
+                "carries": [x for x in p["carries"] if x.strip()],
             }
         )
     clues = [
@@ -370,13 +408,25 @@ def wire_to_graph(sections: dict[str, dict], module_id: str, name: str, system: 
                 "narrator_sets": f["narrator_sets"],
                 "initial": _value(f["initial"]) if f["initial"] else False,
             }
-            for f in r["flags"]
+            for f in r["flags"] + t_sec["flags"]
         ],
         "nodes": nodes,
         "npcs": npcs,
         "clues": clues,
         "conclusions": [{"id": x["id"], "text": x["text"], "visibility": "gm_only"} for x in c["conclusions"]],
         "triggers": triggers,
+        "clock_start": t_sec["clock_start"] if t_sec["clock_start"] >= 0 else None,
+        "interpretations": [
+            {
+                "id": i["id"],
+                "text": i["text"],
+                "reading": i["reading"],
+                "reason": i["reason"],
+                "page": i["page"] or None,
+                "confidence": i["confidence"],
+            }
+            for i in t_sec["interpretations"]
+        ],
         "endings": [
             {"id": e["id"], "name": e["name"], "when": e["when"], "text": _fact(e["text"])} for e in r["endings"]
         ],
@@ -397,7 +447,13 @@ def _wvalue(v: bool | int | str) -> str:
     return str(v).lower() if isinstance(v, bool) else str(v)
 
 
+def _wflag(f) -> dict:
+    return {"id": f.id, "description": f.description, "narrator_sets": f.narrator_sets, "initial": _wvalue(f.initial)}
+
+
 def graph_to_wire(g: ModuleGraph) -> dict[str, dict]:
+    """Flags a timer sets go to the timers section; the rest to rules (the order is kept)."""
+    timer_flags = {t.sets_flag for x in g.nodes for t in x.timers}
     return {
         "map": {
             "overview": g.overview,
@@ -444,6 +500,11 @@ def graph_to_wire(g: ModuleGraph) -> dict[str, dict]:
                     "stat_fields": [{"key": k, "value": v} for k, v in (p.stats.fields if p.stats else {}).items()],
                     "stats_page": (p.stats.source_page or 0) if p.stats else 0,
                     "start_attitude": p.start_attitude,
+                    "descriptor": p.descriptor,
+                    "start_known": p.start_known,
+                    "start_task": p.start_task,
+                    "appearance": p.appearance,
+                    "carries": list(p.carries),
                 }
                 for p in g.npcs
             ],
@@ -464,16 +525,40 @@ def graph_to_wire(g: ModuleGraph) -> dict[str, dict]:
                 for x in g.clues
             ],
         },
-        "rules": {
-            "flags": [
+        "timers": {
+            "clock_start": g.clock_start if g.clock_start is not None else -1,
+            "flags": [_wflag(f) for f in g.flags if f.id in timer_flags],
+            "timers": [
                 {
-                    "id": f.id,
-                    "description": f.description,
-                    "narrator_sets": f.narrator_sets,
-                    "initial": _wvalue(f.initial),
+                    "node": x.id,
+                    "id": t.id,
+                    "name": t.name,
+                    "turns": t.turns or 0,
+                    "minutes": t.minutes or "",
+                    "repeat": t.repeat,
+                    "exact": t.exact,
+                    "sets_flag": t.sets_flag,
+                    "anywhere": t.anywhere,
+                    "when": t.when or "",
+                    "visibility": t.visibility,
                 }
-                for f in g.flags
+                for x in g.nodes
+                for t in x.timers
             ],
+            "interpretations": [
+                {
+                    "id": i.id,
+                    "text": i.text,
+                    "reading": i.reading,
+                    "reason": i.reason,
+                    "page": i.page or 0,
+                    "confidence": i.confidence,
+                }
+                for i in g.interpretations
+            ],
+        },
+        "rules": {
+            "flags": [_wflag(f) for f in g.flags if f.id not in timer_flags],
             "hazards": [
                 {
                     "node": x.id,
@@ -487,20 +572,6 @@ def graph_to_wire(g: ModuleGraph) -> dict[str, dict]:
                 }
                 for x in g.nodes
                 for h in x.hazards
-            ],
-            "timers": [
-                {
-                    "node": x.id,
-                    "id": t.id,
-                    "name": t.name,
-                    "turns": t.turns,
-                    "sets_flag": t.sets_flag,
-                    "anywhere": t.anywhere,
-                    "when": t.when or "",
-                    "visibility": t.visibility,
-                }
-                for x in g.nodes
-                for t in x.timers
             ],
             "triggers": [
                 {

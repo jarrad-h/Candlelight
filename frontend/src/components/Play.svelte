@@ -3,7 +3,7 @@
   import { api, playTurn } from '../lib/api';
   import { addError, addEvent, addNarration, addPlayer, endStream, type LogEntry } from '../lib/log';
   import { inputFor } from '../lib/choices';
-  import type { Choice, PlayerInput, PlayerView } from '../lib/types';
+  import type { Choice, PlayerInput, PlayerView, VisibleNpc } from '../lib/types';
   import Sheet from './Sheet.svelte';
 
   // V1: streamed narration, choice buttons plus free text, roll results, character sheet.
@@ -37,6 +37,11 @@
       error: (m) => { log = addError(log, m); },
       done: () => { log = endStream(log); busy = false; scroll(); },
     });
+  }
+
+  function npcNote(n: VisibleNpc): string {
+    const state = n.status === 'ok' ? '' : n.status;
+    return [n.impression, state].filter(Boolean).join(', ');
   }
 
   function submit(e: SubmitEvent) {
@@ -136,6 +141,7 @@
   <div class="side">
     {#if view.node}
       <section class="panel">
+        {#if view.clock}<p class="clock">{view.clock}</p>{/if}
         <h3>{view.node.name}</h3>
         {#if view.node.description}<p class="room">{view.node.description}</p>{/if}
         {#if view.node.details.length}
@@ -144,7 +150,14 @@
         {#if view.node.npcs.length}
           <h4>Here</h4>
           <ul>
-            {#each view.node.npcs as n (n.id)}<li><strong>{n.name}</strong> <span class="muted">({n.status === 'ok' ? n.attitude : n.status === 'hurt' ? `${n.attitude}, hurt` : n.status})</span></li>{/each}
+            {#each view.node.npcs as n (n.id)}
+              <li>
+                <strong class:stranger={!n.introduced}>{n.name}</strong>
+                {#if n.following}<span class="with">with you</span>{/if}
+                {#if npcNote(n)}<span class="muted">({npcNote(n)})</span>{/if}
+                {#if !n.introduced && n.description && n.description !== n.name}<br /><span class="muted small">{n.description}</span>{/if}
+              </li>
+            {/each}
           </ul>
         {/if}
         <h4>Ways out</h4>
@@ -193,6 +206,10 @@
   .details { font-size: 0.85rem; color: var(--muted); margin-bottom: 0.5rem; }
   h4 { margin: 0.5rem 0 0.2rem; font-size: 0.8rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; }
   .locked { color: var(--muted); }
+  .clock { float: right; margin: 0; font-family: monospace; color: var(--accent); }
+  .stranger { font-style: italic; font-weight: 400; }
+  .with { margin-left: 0.4rem; font-size: 0.75rem; color: var(--good); border: 1px solid var(--good); border-radius: 3px; padding: 0 0.3rem; }
+  .small { font-size: 0.8rem; }
   .ending h2 { color: var(--accent); }
   ul { padding-left: 1.2rem; margin: 0; }
   @media (max-width: 800px) { .layout { grid-template-columns: 1fr; } .story { height: auto; } }

@@ -19,6 +19,60 @@ class Definition(BaseModel):
     id: str | None = Field(None, description="Optional; must match the file name if present")
 
 
+class TimeKind(BaseModel):
+    """E11: one kind of action's time cost, in in-game minutes."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    minutes: int = Field(ge=0, description="Default cost")
+    min: int = Field(ge=0, description="Least the Narrator may set")
+    max: int = Field(ge=0, description="Most the Narrator may set")
+
+    @model_validator(mode="after")
+    def _ordered(self) -> TimeKind:
+        if not self.min <= self.minutes <= self.max:
+            raise ValueError("needs min <= minutes <= max")
+        return self
+
+
+def _default_kinds() -> dict[str, TimeKind]:
+    k = TimeKind
+    return {
+        "move": k(minutes=5, min=1, max=60), "search": k(minutes=10, min=1, max=120),
+        "talk": k(minutes=5, min=1, max=60), "fight": k(minutes=1, min=1, max=10),
+        "rest": k(minutes=60, min=10, max=720), "repair": k(minutes=30, min=5, max=480),
+        "other": k(minutes=5, min=0, max=60),
+    }  # fmt: skip
+
+
+class TimeCosts(BaseModel):
+    """``data/time_costs.json`` (E11): the in-game clock. Each turn costs its action kind's default
+    minutes; the Narrator's ``pass_time`` beat may set them within the kind's bounds."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    kinds: dict[str, TimeKind] = Field(default_factory=_default_kinds)
+    actions: dict[str, str] = Field(
+        default_factory=lambda: {"move": "move", "look": "search", "talk": "talk", "use": "other", "other": "other"},
+        description="Intent action -> kind; action-map intents not listed use default_kind",
+    )
+    default_kind: str = "other"
+    timer_jitter: float = Field(0.25, ge=0, le=0.9, description="A fixed-minute timer varies by up to this fraction")
+    timer_adjust_max: float = Field(
+        0.5, ge=0, le=1, description="adjust_timer may move a firing by up to this fraction of its interval"
+    )
+
+    @model_validator(mode="after")
+    def _known_kinds(self) -> TimeCosts:
+        unknown = sorted({self.default_kind, *self.actions.values()} - set(self.kinds))
+        if unknown:
+            raise ValueError(f"unknown time kind(s) {unknown}; known: {', '.join(sorted(self.kinds))}")
+        return self
+
+    def kind_for(self, action: str | None) -> str:
+        return self.actions.get(action or "", self.default_kind)
+
+
 class GameSettings(BaseModel):
     """``data/game.json``. ``mods/game.json`` overrides only the fields it lists."""
 
@@ -76,6 +130,17 @@ class GameSettings(BaseModel):
         default_factory=lambda: ["shots", "ammo", "rounds", "uses", "charges"],
         description="E14: item stats (case-insensitive) whose leading number is the item's starting uses",
     )
+    npc_impressions: dict[str, str] = Field(
+        default_factory=lambda: {
+            "hostile": "seems hostile",
+            "wary": "seems wary",
+            "neutral": "seems indifferent",
+            "friendly": "seems friendly",
+            "allied": "seems to be on your side",
+        },
+        description="E12: how an engaged NPC's attitude reads to the player (other attitudes: 'seems <attitude>')",
+    )
+    npc_stranger: str = Field("a stranger", description="E12: a seen NPC with no compiled descriptor")
     currency_resource: str = Field("credits", description="E14: the resource gain_item costs are paid from")
     narrator_resources: list[str] = Field(
         default_factory=lambda: ["credits"],

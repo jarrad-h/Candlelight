@@ -1,0 +1,58 @@
+{
+ "_comment": "Lantern Wreck test module, compile section timers (generated)",
+ "default": {
+  "clock_start": 1320,
+  "flags": [
+   {
+    "id": "core_critical",
+    "description": "The leaking core has gone critical (set by the timer).",
+    "narrator_sets": false,
+    "initial": "false"
+   },
+   {
+    "id": "drone_sweeps",
+    "description": "How many patrol sweeps the drone has made (set by the timer).",
+    "narrator_sets": false,
+    "initial": "0"
+   }
+  ],
+  "timers": [
+   {
+    "node": "engine_room",
+    "id": "core_countdown",
+    "name": "Core going critical",
+    "turns": 10,
+    "minutes": "",
+    "repeat": false,
+    "exact": false,
+    "sets_flag": "core_critical",
+    "anywhere": true,
+    "when": "",
+    "visibility": "gm_only"
+   },
+   {
+    "node": "engine_room",
+    "id": "drone_patrol",
+    "name": "Drone patrol sweep",
+    "turns": 0,
+    "minutes": "1d10+15",
+    "repeat": true,
+    "exact": false,
+    "sets_flag": "drone_sweeps",
+    "anywhere": true,
+    "when": "",
+    "visibility": "gm_only"
+   }
+  ],
+  "interpretations": [
+   {
+    "id": "hits_as_wounds",
+    "text": "The drone's entry says it takes 2 Hits to stop.",
+    "reading": "Hits means Wounds: the drone has 2 wounds.",
+    "reason": "The system tracks Wounds, not Hits.",
+    "page": 2,
+    "confidence": 0.6
+   }
+  ]
+ }
+}

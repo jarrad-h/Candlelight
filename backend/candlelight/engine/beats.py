@@ -1,7 +1,9 @@
 """E6: validate and apply beats. Models only propose; this module decides.
 
 Beats: ``reveal``, ``move_to``, ``npc_mood``, ``set_flag``, ``offer_choices``, ``request_check``,
-``ruling``, ``apply_mechanic``, ``npc_harm`` and ``relocate_clue`` (N6, m3). An invalid beat is
+``ruling``, ``apply_mechanic``, ``npc_harm``, ``relocate_clue`` (N6, m3), ``introduce_npc`` and
+``npc_move`` (E12, E13, m4), ``use_item``, ``gain_item``, ``lose_item`` and ``adjust_resource``
+(E14, m4). An invalid beat is
 dropped, logged as an ``error`` event with the reason, and the turn is flagged for the
 Continuity Auditor (N8, m7). Pure.
 
@@ -21,9 +23,11 @@ from candlelight.engine.game import (
     _store_rng,
     clue_available,
     clue_place,
+    engage,
     enter_node,
     exit_open,
     noticed_npcs,
+    npc_display,
     present_npcs,
     reachable_nodes,
     reveal,
@@ -132,6 +136,43 @@ class RelocateClueBeat(BeatModel):
     reason: str = Field(description="Why it moved there, for the record")
 
 
+class IntroduceNpcBeat(BeatModel):
+    """E12: the character learns this NPC's name (they say it, someone names them, a badge)."""
+
+    type: Literal["introduce_npc"] = "introduce_npc"
+    npc: str
+
+
+class NpcMoveBeat(BeatModel):
+    """E13: an NPC goes somewhere: to a place (node ID), off-stage, to follow the character, or
+    stops following and stays where they are. ``task`` is what they are doing now (GM only)."""
+
+    type: Literal["npc_move"] = "npc_move"
+    npc: str
+    to: str = Field(description="A node ID, 'offstage', 'follow' or 'stay'")
+    task: str = Field("", description="What they are doing now, for your notes")
+
+
+class PassTimeBeat(BeatModel):
+    """E11: how long this turn took in the world, when it isn't the usual for its kind (a long
+    search, a rest). The engine keeps it within the kind's bounds."""
+
+    type: Literal["pass_time"] = "pass_time"
+    kind: str = Field(description="Time kind: move, search, talk, fight, rest, repair or other")
+    minutes: int
+    reason: str = ""
+
+
+class AdjustTimerBeat(BeatModel):
+    """E11: something in the story brings a timed event sooner (noise draws it) or pushes it later
+    (hiding, a barricade). ``amount``: minutes (or turns for a turn timer), negative = sooner."""
+
+    type: Literal["adjust_timer"] = "adjust_timer"
+    timer: str = Field(description="Timer ID from the packet")
+    amount: int
+    reason: str
+
+
 class UseItemBeat(BeatModel):
     """E14: the character uses up shots, charges or uses of an item they carry (a negative number
     reloads or recharges it, up to its full count)."""
@@ -184,6 +225,10 @@ Beat = Annotated[
     | ApplyMechanicBeat
     | NpcHarmBeat
     | RelocateClueBeat
+    | IntroduceNpcBeat
+    | NpcMoveBeat
+    | PassTimeBeat
+    | AdjustTimerBeat
     | UseItemBeat
     | GainItemBeat
     | LoseItemBeat
@@ -194,6 +239,8 @@ BEAT_TYPES: dict[str, type[BeatModel]] = {
     "reveal": RevealBeat, "move_to": MoveToBeat, "npc_mood": NpcMoodBeat, "set_flag": SetFlagBeat,
     "offer_choices": OfferChoicesBeat, "request_check": RequestCheckBeat, "ruling": RulingBeat,
     "apply_mechanic": ApplyMechanicBeat, "npc_harm": NpcHarmBeat, "relocate_clue": RelocateClueBeat,
+    "introduce_npc": IntroduceNpcBeat, "npc_move": NpcMoveBeat,
+    "pass_time": PassTimeBeat, "adjust_timer": AdjustTimerBeat,
     "use_item": UseItemBeat, "gain_item": GainItemBeat, "lose_item": LoseItemBeat,
     "adjust_resource": AdjustResourceBeat,
 }  # fmt: skip
@@ -339,6 +386,47 @@ def validate_beat(world: World, state: GameState, b: BeatModel) -> str:
             if clue_place(world, state, b.clue) == (b.node or None, b.npc or None):
                 return "the clue is already there"
             return "" if b.reason.strip() else "say why the clue moved"
+        case IntroduceNpcBeat():
+            if b.npc not in world.npcs:
+                return f"unknown npc '{b.npc}'"
+            return "already introduced" if state.npcs[b.npc].known == "introduced" else ""
+        case NpcMoveBeat():
+            if b.npc not in world.npcs:
+                return f"unknown npc '{b.npc}'"
+            npc = state.npcs[b.npc]
+            if not npc.alive or npc.status == "down":
+                return f"{b.npc} is {npc.status} and can't move"
+            if b.to == "follow":
+                if npc.node != state.node:
+                    return f"{b.npc} must be here to follow the character"
+                return "already following" if npc.following else ""
+            if b.to == "stay":
+                return "" if npc.following else f"{b.npc} isn't following"
+            if b.to != "offstage" and b.to not in world.nodes:
+                return f"'{b.to}' must be a node ID, offstage, follow or stay"
+            if (b.to == "offstage" and npc.node is None) or (b.to == npc.node and not npc.following):
+                return f"{b.npc} is already there"
+            return ""
+        case PassTimeBeat():
+            if b.kind not in world.time_costs.kinds:
+                return f"kind must be one of {', '.join(world.time_costs.kinds)}"
+            return "" if b.minutes >= 0 else "minutes can't be negative"
+        case AdjustTimerBeat():
+            t = world.timers.get(b.timer)
+            if t is None:
+                return f"unknown timer '{b.timer}'"
+            if not t.repeat and state.flags.get(t.sets_flag) is True:
+                return f"timer '{b.timer}' has already run out"
+            if b.timer not in state.timer_interval:
+                return f"timer '{b.timer}' hasn't started yet"
+            if not b.reason.strip():
+                return "say what in the story moves it"
+            base = state.timer_interval[b.timer]
+            limit = max(1, round(base * world.time_costs.timer_adjust_max))
+            total = state.timer_shift.get(b.timer, 0) + b.amount
+            if b.amount == 0 or abs(total) > limit:
+                return f"shift it by 1 to {limit} in total this cycle (now {state.timer_shift.get(b.timer, 0):+d})"
+            return ""
         case UseItemBeat():
             item = find_by_name(world, state.character, b.item)
             if item is None:
@@ -436,6 +524,7 @@ def apply_beats(
             case NpcMoodBeat():
                 before = state.npcs[b.npc].attitude
                 state.npcs[b.npc].attitude = b.attitude
+                engage(world, state, [b.npc])
                 if before != b.attitude:
                     state.log(
                         "fact",
@@ -447,7 +536,7 @@ def apply_beats(
                         Event(
                             kind="npc",
                             text=f"{world.npcs[b.npc].name}: {before} → {b.attitude}",
-                            data={"npc": b.npc, "attitude": b.attitude},
+                            data={"npc": b.npc, "attitude": b.attitude, "gm": True},  # E12: impressions only
                         )
                     )
             case SetFlagBeat():
@@ -481,7 +570,9 @@ def apply_beats(
             case NpcHarmBeat():
                 npc = state.npcs[b.npc]
                 name = world.npcs[b.npc].name
-                amount = _roll_amount(state, b.damage, events, f"Damage to {name}")
+                engage(world, state, [b.npc])
+                shown = npc_display(world, state, b.npc)
+                amount = _roll_amount(state, b.damage, events, f"Damage to {shown}")
                 npc.health = (npc.health if npc.health is not None else 0) - amount
                 if npc.health <= 0:
                     npc.health = 0
@@ -496,7 +587,7 @@ def apply_beats(
                     topic="npc",
                 )
                 events.append(
-                    Event(kind="npc", text=f"{name}: {npc.status}", data={"npc": b.npc, "status": npc.status})
+                    Event(kind="npc", text=f"{shown}: {npc.status}", data={"npc": b.npc, "status": npc.status})
                 )
                 settle(world, state, events)
             case RelocateClueBeat():
@@ -510,6 +601,47 @@ def apply_beats(
                 events.append(
                     Event(kind="relocation", text=f"clue {b.clue} -> {where}", data={"clue": b.clue, "gm": True})
                 )
+            case IntroduceNpcBeat():
+                state.npcs[b.npc].known = "introduced"
+                name = world.npcs[b.npc].name
+                state.log("fact", f"The character knows {name} by name.", refs=[b.npc], topic="npc")
+                events.append(Event(kind="npc", text=f"You learn their name: {name}", data={"npc": b.npc}))
+            case NpcMoveBeat():
+                npc = state.npcs[b.npc]
+                name = world.npcs[b.npc].name
+                if b.to == "follow":
+                    npc.following = True
+                    where = "follows the character"
+                elif b.to == "stay":
+                    npc.following = False
+                    where = f"stays at {world.nodes[npc.node].name}" if npc.node else "stays behind"
+                else:
+                    npc.following = False
+                    npc.node = None if b.to == "offstage" else b.to
+                    where = f"goes to {world.nodes[b.to].name}" if b.to != "offstage" else "goes off-stage"
+                if b.task.strip():
+                    npc.task = b.task.strip()[:200]
+                state.log("event", f"{name} {where}" + (f": {npc.task}" if b.task.strip() else "") + ".",
+                          refs=[b.npc], topic="npc")  # fmt: skip
+                if b.to in ("follow", "stay"):  # the player sees who comes with them
+                    shown = npc_display(world, state, b.npc)
+                    text = f"{shown} {'comes with you' if b.to == 'follow' else 'stays behind'}"
+                    events.append(Event(kind="npc", text=text[0].upper() + text[1:], data={"npc": b.npc}))
+                else:
+                    events.append(Event(kind="npc", text=f"npc {b.npc} -> {b.to}", data={"npc": b.npc, "gm": True}))
+                settle(world, state, events)
+            case PassTimeBeat():
+                kind = world.time_costs.kinds[b.kind]
+                state.turn_minutes = max(kind.min, min(kind.max, b.minutes))
+                events.append(
+                    Event(kind="note", text=f"{state.turn_minutes} minutes pass ({b.kind})", data={"gm": True})
+                )
+            case AdjustTimerBeat():
+                state.timer_shift[b.timer] = state.timer_shift.get(b.timer, 0) + b.amount
+                name = world.timers[b.timer].name
+                when = "later" if b.amount > 0 else "sooner"
+                state.log("event", f"{name} comes {abs(b.amount)} {when}: {b.reason}", refs=[b.timer], topic="timer")
+                events.append(Event(kind="timer", text=f"{name}: {b.amount:+d}", data={"timer": b.timer, "gm": True}))
             case UseItemBeat():
                 item = find_by_name(world, state.character, b.item) or b.item
                 stacks = [s for s in state.character.items if s.id == item and s.uses is not None]

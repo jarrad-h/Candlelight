@@ -12,7 +12,7 @@ from typing import ClassVar, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from candlelight.codex.module_wire import CompileClues, CompileMap, CompileNpcs, CompileRules
+from candlelight.codex.module_wire import CompileClues, CompileMap, CompileNpcs, CompileRules, CompileTimers
 from candlelight.codex.wire import CompileActions, CompileCore, CompileCreation, CompileGear, CompileMechanics
 from candlelight.data.expr import ExprError, parse_dice
 
@@ -169,6 +169,7 @@ OUTPUT_SCHEMAS: dict[str, type[BaseModel]] = {
     "module_compile_npcs": CompileNpcs,
     "module_compile_clues": CompileClues,
     "module_compile_rules": CompileRules,
+    "module_compile_timers": CompileTimers,
 }
 
 
