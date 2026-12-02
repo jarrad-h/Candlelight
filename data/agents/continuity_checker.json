@@ -1,0 +1,8 @@
+{
+  "tier": "small",
+  "prompt": "game/continuity_checker.md",
+  "input_budget_tokens": 10000,
+  "output_budget_tokens": 1200,
+  "estimate_output_tokens": 200,
+  "output_schema": "continuity"
+}

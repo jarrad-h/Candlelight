@@ -165,6 +165,9 @@ def fake_narrator(call: ResolvedCall) -> dict | None:
     if "rule" in words and text_in:  # N11: an interpretation ruling, kept for the module
         topic = " ".join(w for w in WORD.findall(text_in.lower()) if w not in STOP and w != "rule")[:40]
         beats.append({"type": "ruling", "topic": topic, "text": f"[fake] ruled: {topic}", "interpretation": True})
+    if "accept" in words and text_in:  # H13: an item handed over in prose with no gain_item (on purpose)
+        thing = " ".join(w for w in WORD.findall(text_in.lower()) if w not in STOP and w != "accept")
+        lines.append(f"Someone hands you a {thing}.")
     if words & {"rest", "wait"}:  # E11: a long pause
         beats.append({"type": "pass_time", "kind": "rest", "minutes": 60, "reason": "fake"})
     for it in (p.get("character") or {}).get("items", []):  # E14: an item used by name spends a use
@@ -185,4 +188,25 @@ def fake_narrator(call: ResolvedCall) -> dict | None:
     return {"text": " ".join(lines), "beats": beats}
 
 
-FAKE_HANDLERS = {"intent_parser": fake_intent, "narrator": fake_narrator}
+HANDED = re.compile(r"hands you an? ([a-z ]+?)[.,]")
+
+
+def fake_continuity(call: ResolvedCall) -> dict | None:
+    """H13: catches an item handed over in prose with no gain_item, and a stranger's name in prose."""
+    p = _packet(call)
+    prose = p.get("prose", "")
+    missed = []
+    gained = any(b.get("type") == "gain_item" for b in p.get("beats_proposed", []))
+    for m in HANDED.finditer(prose.lower()):
+        if not gained:
+            missed.append({"type": "gain_item", "npc": "", "target": "", "presence": "", "to": "", "item": "",
+                           "name": m.group(1).strip().capitalize(), "qty": 1, "evidence": m.group(0)})  # fmt: skip
+    named = [
+        n["id"]
+        for n in p.get("people_here", []) + p.get("people_elsewhere", [])
+        if n.get("secret_name_unknown_to_character") and n["secret_name_unknown_to_character"] in prose
+    ]
+    return {"missed": missed, "named_too_soon": named}
+
+
+FAKE_HANDLERS = {"intent_parser": fake_intent, "narrator": fake_narrator, "continuity_checker": fake_continuity}

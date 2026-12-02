@@ -107,7 +107,50 @@ class StatCheckOutput(Out):
     confidence: float = Field(description="0 to 1")
 
 
+class MissedBeat(Out):
+    """H13: one state change the prose shows but the Narrator's beats left out."""
+
+    type: Literal["reveal", "introduce_npc", "npc_presence", "npc_move", "gain_item", "lose_item", "use_item"]
+    npc: str = Field(description="NPC ID (introduce_npc, npc_presence, npc_move), else empty")
+    target: str = Field(description="reveal: fact or clue ID from the packet, else empty")
+    presence: str = Field(description="npc_presence: visible, obscured, hiding or remote, else empty")
+    to: str = Field(description="npc_move: node ID, offstage, follow, stay or remote, else empty")
+    item: str = Field(description="Item ID (system list or carried), else empty")
+    name: str = Field(description="gain_item for gear not in the item list: its name, else empty")
+    qty: int = Field(description="Quantity, or uses for use_item; 1 if unsure")
+    evidence: str = Field(description="The few words of prose that show it")
+
+
+class ContinuityOutput(Out):
+    """H13: what the Narrator's prose shows but its beats don't record."""
+
+    missed: list[MissedBeat]
+    named_too_soon: list[str] = Field(description="IDs of NPCs the prose names before the character knows the name")
+
+
+def missed_to_beat(m: MissedBeat) -> dict:
+    """H13: a checker proposal as an ordinary beat, validated by the engine like any other."""
+    qty = max(1, m.qty)
+    match m.type:
+        case "reveal":
+            return {"type": "reveal", "target": m.target}
+        case "introduce_npc":
+            return {"type": "introduce_npc", "npc": m.npc}
+        case "npc_presence":
+            return {"type": "npc_presence", "npc": m.npc, "presence": m.presence, "reason": m.evidence[:120]}
+        case "npc_move":
+            return {"type": "npc_move", "npc": m.npc, "to": m.to, "task": ""}
+        case "gain_item":
+            return {"type": "gain_item", "item": m.item, "name": "" if m.item else m.name, "qty": qty}
+        case "lose_item":
+            return {"type": "lose_item", "item": m.item or m.name, "qty": qty}
+        case "use_item":
+            return {"type": "use_item", "item": m.item or m.name, "uses": qty}
+    return {"type": m.type}
+
+
 GAME_OUTPUT_SCHEMAS: dict[str, type[BaseModel]] = {
+    "continuity": ContinuityOutput,
     "intent": IntentOutput,
     "ruling": RulingOutput,
     "lore_ranking": LoreRanking,

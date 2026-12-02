@@ -138,8 +138,7 @@ MODULE_SCRIPT = [
     "",
     "go to the cargo hold",
     "attack the drone",
-    "search the crates",
-    "check the hits rule on the drone",
+    "search the crates and rule on the hits",
     "go up the ladder to the bridge",
     "search the console",
     "search the log terminal",
@@ -185,8 +184,8 @@ async def module_session(library: Path) -> list[str]:
             f"module game: {gs.state.turn} turns, ending={gs.state.ending}, clues={gs.state.clues_found}, "
             f"verified={gs.state.verified_npcs}, gear={[i.id for i in gs.state.character.items]}"
         )
-        if gs.state.ending is None:
-            problems.append(f"module game: no ending reached (at {gs.state.node})")
+        if gs.state.ending != "proof":
+            problems.append(f"module game: ending {gs.state.ending}, expected proof (at {gs.state.node})")
         from candlelight.engine.game import clock_text
 
         if not gs.state.flags.get("drone_sweeps"):
@@ -200,7 +199,7 @@ async def module_session(library: Path) -> list[str]:
             problems.append(f"module replay diverged: {report.divergence}")
         # N11: the module's interpretation and the ruling made in play hold in the next session
         topics = {e.topic for e in h.new_session(MODULE, seed=8).state.ledger if e.kind == "precedent"}
-        if not {"module ruling: hits_as_wounds", "check hits drone"} <= topics:
+        if "module ruling: hits_as_wounds" not in topics or not any("hits" in t and "module" not in t for t in topics):
             problems.append(f"module: rulings didn't carry into a second session (N11): {sorted(topics)}")
     return problems
 
@@ -214,6 +213,7 @@ GAME_SCRIPT = [
     "talk to the doctor",
     "ask the doctor to follow me",
     "wait and rest a while",
+    "accept the spare battery",
     "look around",
     "go back to the corridor",
     "climb the comms room stairs",
@@ -254,12 +254,14 @@ async def game_session() -> list[str]:
                 inp = PlayerInput(kind="start") if not line else PlayerInput(kind="text", text=line)
             result = await h.take_turn(gs, inp)
             await h.post_turn(gs, result)
-            critical = [c.agent for c in gs.last.agents if c.agent not in ("scribe",)]
+            on_path = [c for c in gs.last.agents if c.agent not in ("scribe", "stat_verifier")]
+            critical = [c.agent for c in on_path]
+            small = [c for c in on_path if c.tier == "small"]
             dropped = [b for b in result.beats if not b.ok and not result.meta]  # H11 refuses world beats
             if dropped:
                 problems.append(f"turn {gs.state.turn} '{line}': beats dropped: {[b.reason for b in dropped]}")
-            if len(critical) > 2:
-                problems.append(f"turn {gs.state.turn}: {len(critical)} calls on the critical path: {critical}")
+            if len(small) > 2 or len(on_path) - len(small) > 1:  # criterion 2 (two Small since H13)
+                problems.append(f"turn {gs.state.turn}: too many calls on the critical path: {critical}")
             blob = player_view(world, gs.state).model_dump_json()
             problems += [f"turn {gs.state.turn}: hidden text in the player view" for t in hidden if t in blob]
             if gs.state.pending_check is not None and gs.state.pending_check.source == "action":
@@ -276,6 +278,8 @@ async def game_session() -> list[str]:
             problems.append("game: the doctor was never introduced (E12)")
         if not doctor.following or doctor.node != gs.state.node:
             problems.append(f"game: the doctor didn't follow the character (E13): at {doctor.node}")
+        if not any(i.id == "loose:spare_battery" for i in gs.state.character.items):
+            problems.append("game: the continuity checker didn't add the handed-over battery (H13)")
         if gs.state.clock < 60:
             problems.append(f"game: the clock only reached {gs.state.clock} minutes (E11)")
         if gs.state.turn < 10:

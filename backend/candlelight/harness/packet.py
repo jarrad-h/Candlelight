@@ -132,6 +132,52 @@ def sheet_summary(world: World, state: GameState) -> dict:
     }
 
 
+def item_list(world: World) -> str:
+    """H13: the rules' items by ID, for the continuity checker's (stable) system text."""
+    return "Items (id: name): " + "; ".join(f"{i.id}: {i.name}" for i in world.system.items)
+
+
+def continuity_packet(world: World, state: GameState, prose: str, beats: list[dict]) -> str:
+    """H13: the prose, the proposed beats and just the state they might have missed."""
+    node = world.nodes[state.node]
+    noticed = set(noticed_npcs(world, state))
+    data = {
+        "prose": prose,
+        "beats_proposed": beats,
+        "location": node.name,
+        "people_here": [
+            {
+                "id": n,
+                **_npc_names(world, state, n),
+                "known_to_player": state.npcs[n].known,
+                "presence": presence(world, state, n),
+                "noticed": n in noticed,
+                "following": state.npcs[n].following,
+                "status": state.npcs[n].status,
+            }
+            for n in npcs_at(world, state)
+        ],
+        "people_elsewhere": [
+            {"id": i, **_npc_names(world, state, i), "presence": st.presence or "", "at": st.node or "off-stage"}
+            for i, st in state.npcs.items()
+            if st.node != state.node and st.alive
+        ],
+        "exits": [{"to": x.to, "name": x.name} for x in node.exits if exit_known(state, x)],
+        "hidden_here": [
+            {"id": f.id, "text": f.text}
+            for f in node.details
+            if f.visibility == "discoverable" and f.id not in state.revealed
+        ]
+        + [
+            {"id": c.id, "text": c.fact.text}
+            for c in world.graph.clues
+            if c.id not in state.clues_found and clue_available(world, state, c.id)
+        ],
+        "carrying": [{"id": i.id, "item": item_label(world, i)} for i in state.character.items],
+    }
+    return json.dumps(data, ensure_ascii=False, separators=(",", ":"))
+
+
 def intent_packet(world: World, state: GameState, text: str) -> str:
     """H4: the player's words plus just enough scene to name targets."""
     node = world.nodes[state.node]

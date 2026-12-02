@@ -300,6 +300,7 @@ class BeatOutcome(BaseModel):
     beat: dict
     ok: bool
     reason: str = ""
+    source: str = "narrator"  # H13: "checker" for beats the continuity checker added
 
 
 def parse_beat(raw: dict) -> BeatModel:

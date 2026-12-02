@@ -47,6 +47,7 @@ Fields marked **required** have no default. Tables are filled in by the mileston
 | `verify_on_intents` | C13: action-map intent IDs that make the NPCs they target matter (re-verified, hit or miss). Use the compiled system's IDs (debug `schema-ids`) | `["attack", "shoot", "melee", "fight", "grapple", "ranged_attack", "melee_attack"]` |
 | `packet_precedents` | Most precedents in a Narrator packet, matching ones first (N5) | `5` |
 | `rules_index_hits` | Rules-index passages given to the Rules Clerk, when the system has an index (H5) | `3` |
+| `continuity_check` | H13: after the Narrator's prose, a Small `continuity_checker` adds beats the prose shows but the Narrator missed (reveal, introduce, presence, moves, items), validated by the engine | `true` |
 | `item_uses_fields` | E14: item stats (case-insensitive) whose leading number is an item's starting uses ("Shots: 4"); an item with uses is held one per stack | `["shots", "ammo", "rounds", "uses", "charges"]` |
 | `npc_impressions` | E12: how an engaged NPC's attitude reads to the player, by attitude ID; an attitude not listed reads "seems <attitude>" | `{"hostile": "seems hostile", "wary": "seems wary", "neutral": "seems indifferent", "friendly": "seems friendly", "allied": "seems to be on your side"}` |
 | `npc_stranger` | E12: how a seen NPC with no compiled descriptor is named | `"a stranger"` |
@@ -192,4 +193,4 @@ Outputs in `library/compiled/<module>/`: `module_graph.json` (after corrections)
 
 ## Game agents (m2)
 
-`narrator` (mid; `story` dial steps up to top), `intent_parser`, `rules_clerk`, `lorekeeper`, `scribe`, `creation_guide` (small). Prompts in `prompts/game/`. The Narrator's cached prefix is its prompt plus the rules summary, any `guidance.md` from the Codex, and the module overview without secrets (H10); the per-turn packet (JSON) comes last.
+`narrator` (mid; `story` dial steps up to top), `intent_parser`, `rules_clerk`, `lorekeeper`, `scribe`, `creation_guide`, `continuity_checker` (m4, H13) (small). Prompts in `prompts/game/`. The Narrator's cached prefix is its prompt plus the rules summary, any `guidance.md` from the Codex, and the module overview without secrets (H10); the per-turn packet (JSON) comes last.

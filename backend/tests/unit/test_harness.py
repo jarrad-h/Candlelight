@@ -59,7 +59,7 @@ def test_streamed_turn_with_beats_and_events(h):
     r = run(h.take_turn(gs, text("Go through the inner hatch to the habitation corridor")))
     assert gs.state.node == "hab_corridor" and not r.audit
     agents = [c.agent for c in gs.last.agents]
-    assert agents == ["intent_parser", "narrator"]  # H3: one Small + one Mid on the critical path
+    assert agents == ["intent_parser", "narrator", "continuity_checker"]  # criterion 2: two Small + one Mid
     assert '"location"' in gs.last.packet and "Rules: Salvage Rules" in gs.last.prompt
 
 
@@ -70,7 +70,7 @@ def test_choice_skips_intent_parser(h):
     go = next(c for c in gs.state.choices if "habitation" in c.label.lower())
     run(h.take_turn(gs, PlayerInput(kind="choice", choice=go.id)))
     assert gs.state.node == "hab_corridor"
-    assert [c.agent for c in gs.last.agents] == ["narrator"]
+    assert [c.agent for c in gs.last.agents] == ["narrator", "continuity_checker"]
 
 
 def test_mapped_risky_action_waits_for_the_roll_button(h):
@@ -91,7 +91,7 @@ def test_mapped_risky_action_waits_for_the_roll_button(h):
     r = run(h.take_turn(gs, PlayerInput(kind="choice", choice="roll")))
     checks = [e for e in r.events if e.kind == "check"]
     assert checks and checks[0].data["forced"] and checks[0].data["success"]
-    assert [c.agent for c in gs.last.agents] == ["narrator"] and gs.state.turn == turn + 1
+    assert [c.agent for c in gs.last.agents] == ["narrator", "continuity_checker"] and gs.state.turn == turn + 1
     assert gs.state.flags["bulkhead_open"] is True  # fake Narrator sets it on success: it saw the action
     flag_text = next(f.description for f in gs.world.graph.flags if f.id == "bulkhead_open")
     assert flag_text not in h.store.turns(gs.id)[-1]["output"]["narration"]
@@ -367,3 +367,32 @@ def test_turns_cost_clock_time_but_questions_and_roll_stops_do_not(h):
     run(h.take_turn(gs, text("Would forcing the bulkhead hurt me?")))
     run(h.take_turn(gs, text("force the bulkhead open")))
     assert gs.state.clock == before and gs.state.pending_check is not None
+
+
+def test_continuity_checker_adds_what_the_prose_showed(h):
+    """H13: the prose hands over an item with no gain_item; the checker adds it in the same turn,
+    validated by the engine; the turn is marked for the Auditor."""
+    gs = h.new_session("derelict_station", seed=3)
+    create_character(h, gs)
+    run(h.take_turn(gs, PlayerInput(kind="start")))
+    r = run(h.take_turn(gs, text("accept the spare battery")))
+    assert any(i.id == "loose:spare_battery" for i in gs.state.character.items)
+    added = [b for b in r.beats if b.source == "checker"]
+    assert added and added[0].ok and added[0].beat["type"] == "gain_item" and r.audit
+    assert [c.agent for c in gs.last.agents] == ["intent_parser", "narrator", "continuity_checker"]
+    r = run(h.take_turn(gs, text("Would the battery fit my torch?")))  # H11: no check on GM answers
+    assert "continuity_checker" not in [c.agent for c in gs.last.agents]
+
+
+def test_continuity_check_can_be_switched_off(tmp_path):
+    h = make_harness(tmp_path, copy_repo=True)
+    mod = tmp_path / "repo/mods/game.json"
+    mod.parent.mkdir(parents=True, exist_ok=True)
+    mod.write_text(json.dumps({"continuity_check": False}))
+    assert h.data.reload() == []
+    gs = h.new_session("derelict_station", seed=3)
+    create_character(h, gs)
+    run(h.take_turn(gs, PlayerInput(kind="start")))
+    run(h.take_turn(gs, text("accept the spare battery")))
+    assert "continuity_checker" not in [c.agent for c in gs.last.agents]
+    assert not any(i.id == "loose:spare_battery" for i in gs.state.character.items)

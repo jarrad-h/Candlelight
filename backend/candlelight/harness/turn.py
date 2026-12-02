@@ -45,16 +45,20 @@ from candlelight.engine.view import PlayerView, player_events, player_view
 from candlelight.engine.world import World
 from candlelight.harness.agents import AgentCall, AgentCaller, SessionLogBackend
 from candlelight.harness.outputs import (
+    ContinuityOutput,
     FlavourOutput,
     IntentOutput,
     LoreRanking,
     RulingOutput,
     ScribeOutput,
     StatCheckOutput,
+    missed_to_beat,
 )
 from candlelight.harness.packet import (
+    continuity_packet,
     intent_packet,
     intent_prefix,
+    item_list,
     narrator_prefix,
     over_budget_candidates,
     scene_packet,
@@ -440,9 +444,17 @@ class Harness:
                 if b.get("type") not in META_BEATS
             ]
             beats = [b for b in beats if b.get("type") in META_BEATS]
+        missed: list[dict] = []
+        if not meta and res.parsed is not None:
+            missed = await self._continuity(gs, state, prose, beats, caller, turn)
         state, ev, outcomes = apply_beats(world, state, beats)
         outcomes += refused
         events += ev
+        leaks = name_leaks(world, state, prose)  # D-check (playtest 2026-12-02): before any fix-up
+        if missed:  # H13: what the prose showed but the Narrator didn't record, validated as usual
+            state, ev, checked = apply_beats(world, state, missed)
+            outcomes += [o.model_copy(update={"source": "checker"}) for o in checked]
+            events += ev
         self._keep_rulings(gs, outcomes, turn)
         if intent is not None and not meta and intent.action not in ("move", "look"):
             here = set(noticed_npcs(world, state))  # E12: dealing with someone engages them
@@ -454,12 +466,16 @@ class Harness:
             events += ev
         for e in events[len(mech) :]:
             await emit("event", e.model_dump())
-        leaks = name_leaks(world, state, prose)  # D-check (playtest 2026-12-02): flag, never change
         for why in leaks:
             ev_leak = Event(kind="error", text=f"continuity: {why}", data={"gm": True})
             events.append(ev_leak)
             await emit("event", ev_leak.model_dump())
-        audit = res.parsed is None or any(not o.ok for o in outcomes) or bool(leaks)
+        audit = (
+            res.parsed is None
+            or any(not o.ok and o.source == "narrator" for o in outcomes)
+            or bool(leaks)
+            or any(o.ok and o.source == "checker" for o in outcomes)  # the Narrator missed something
+        )
         gs.state = state
         gs.last = TurnDebug(
             packet=packet.text,
@@ -480,6 +496,28 @@ class Harness:
         return TurnResult(
             narration=prose, events=events, beats=outcomes, audit=audit, view=view, meta=meta, attacked=attacked
         )
+
+    async def _continuity(
+        self, gs: GameSession, state: GameState, prose: str, beats: list[dict], caller: AgentCaller, turn: int
+    ) -> list[dict]:
+        """H13: a Small check of the prose against the state and the proposed beats; returns the
+        missed beats (only the kinds the checker may add). Empty when switched off or on failure."""
+        if not self.defs.game.continuity_check or "continuity_checker" not in self.defs.agents or not prose.strip():
+            return []
+        try:
+            res = await caller.call(
+                ModelRequest(
+                    "continuity_checker",
+                    (Part(text=continuity_packet(gs.world, state, prose, beats)),),
+                    custom_id=f"cc-{turn}",
+                    system_extra=item_list(gs.world),
+                )
+            )
+        except SpendCapError:
+            return []
+        if not isinstance(res.parsed, ContinuityOutput):
+            return []
+        return [missed_to_beat(m) for m in res.parsed.missed]
 
     def _keep_rulings(self, gs: GameSession, outcomes: list[BeatOutcome], turn: int) -> None:
         """N11: an interpretation ruling is saved for the module, so later sessions rule the same."""
