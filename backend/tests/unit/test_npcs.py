@@ -173,3 +173,55 @@ def test_graphs_without_start_presence_keep_the_m3_rule():
 
     g = ModuleGraph.model_validate(raw)
     assert [start_presence(n) for n in g.npcs] == ["hiding", "visible"]  # discoverable vs known description
+
+
+def test_checker_beats_are_limited_to_npcs_here_and_never_repeat_an_item_change():
+    """H13 review: the checker can't touch people not here (or never met) and can't double a
+    gear change the Narrator made."""
+    from candlelight.engine.beats import BeatOutcome
+    from candlelight.engine.continuity import checker_beats
+
+    w, s = at_med_bay()
+    narrator = [BeatOutcome(beat={"type": "gain_item", "item": "flare_pistol", "qty": 1}, ok=True)]
+    proposed = [
+        {"type": "introduce_npc", "npc": "tender"},  # on the reactor deck, never met
+        {"type": "npc_presence", "npc": "ilse_varga", "presence": "visible"},  # here: allowed
+        {"type": "gain_item", "item": "", "name": "Flare gun", "qty": 1},  # the Narrator already gained gear
+        {"type": "use_item", "item": "cutting_torch", "uses": 1},
+        {"type": "use_item", "item": "cutting_torch", "uses": 1},  # the same change twice
+    ]
+    kept = checker_beats(w, s, proposed, narrator)
+    assert [b["type"] for b in kept] == ["npc_presence", "use_item"]
+
+
+def test_a_leaked_name_is_introduced_in_the_same_turn(tmp_path):
+    """H13: a name the prose used too early is flagged, and introduced so the panel matches."""
+    import asyncio
+
+    from candlelight.harness import fakes
+    from candlelight.harness.turn import PlayerInput
+    from harness_helpers import make_harness
+    from test_harness import create_character
+
+    real = fakes.FAKE_HANDLERS["narrator"]
+
+    def leaky(call):
+        out = real(call)
+        return out and {**out, "text": out["text"] + " Varga watches you."}
+
+    fakes.FAKE_HANDLERS["narrator"] = leaky
+    try:
+        h = make_harness(tmp_path)
+        gs = h.new_session("derelict_station", seed=3)
+        create_character(h, gs)
+        asyncio.run(h.take_turn(gs, PlayerInput(kind="start")))
+        for node in ("hab_corridor", "med_bay"):
+            gs.state, _ = enter_node(gs.world, gs.state, node)
+        asyncio.run(h.take_turn(gs, PlayerInput(kind="text", text="look around")))
+    finally:
+        fakes.FAKE_HANDLERS["narrator"] = real
+    assert gs.state.npcs["ilse_varga"].known == "introduced"
+    beats = gs.last.beats
+    assert any(b.source == "checker" and b.beat == {"type": "introduce_npc", "npc": "ilse_varga"} for b in beats)
+    log = h.store.turns(gs.id)[-1]["output"]
+    assert any("continuity: prose names ilse_varga" in e["text"] for e in log["events"]) and log["audit"]

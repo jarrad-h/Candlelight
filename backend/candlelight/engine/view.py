@@ -218,6 +218,8 @@ def player_view(world: World, state: GameState) -> PlayerView:
             st = state.npcs[npc_id]
             introduced = st.known == "introduced"
             first_glance = npc.appearance or npc.descriptor or _nameless(npc, state)
+            if npc_id not in here and st.known in ("unseen", "heard_of"):
+                first_glance = ""  # E15: only a voice on the comms so far
             npcs.append(
                 VisibleNpc(
                     id=npc_view_id(world, state, npc_id),

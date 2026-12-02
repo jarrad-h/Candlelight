@@ -160,7 +160,7 @@ def continuity_packet(world: World, state: GameState, prose: str, beats: list[di
         "people_elsewhere": [
             {"id": i, **_npc_names(world, state, i), "presence": st.presence or "", "at": st.node or "off-stage"}
             for i, st in state.npcs.items()
-            if st.node != state.node and st.alive
+            if st.node != state.node and st.alive and st.known != "unseen"  # never people not yet met
         ],
         "exits": [{"to": x.to, "name": x.name} for x in node.exits if exit_known(state, x)],
         "hidden_here": [

@@ -26,7 +26,7 @@ from candlelight.data.library_modules import LibraryModules
 from candlelight.data.loader import DataStore
 from candlelight.data.models import Scenario
 from candlelight.engine.beats import BeatOutcome, apply_beats
-from candlelight.engine.continuity import name_leaks
+from candlelight.engine.continuity import checker_beats, leaked_npcs, name_leaks
 from candlelight.engine.creation import CreationAction, CreationError, creation_act, current_step, start_creation
 from candlelight.engine.dial import clerk_needed, narrator_tier, needs_roll, resolve_dial
 from candlelight.engine.game import (
@@ -451,6 +451,11 @@ class Harness:
         outcomes += refused
         events += ev
         leaks = name_leaks(world, state, prose)  # D-check (playtest 2026-12-02): before any fix-up
+        # H13: a name the player has read is known: introduce them so the panel matches the prose
+        missed = [b for b in missed if b.get("type") != "introduce_npc"] + [
+            {"type": "introduce_npc", "npc": n} for n in leaked_npcs(world, state, prose)
+        ]
+        missed = checker_beats(world, state, missed, outcomes)
         if missed:  # H13: what the prose showed but the Narrator didn't record, validated as usual
             state, ev, checked = apply_beats(world, state, missed)
             outcomes += [o.model_copy(update={"source": "checker"}) for o in checked]
