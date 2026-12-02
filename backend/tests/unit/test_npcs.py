@@ -225,3 +225,31 @@ def test_a_leaked_name_is_introduced_in_the_same_turn(tmp_path):
     assert any(b.source == "checker" and b.beat == {"type": "introduce_npc", "npc": "ilse_varga"} for b in beats)
     log = h.store.turns(gs.id)[-1]["output"]
     assert any("continuity: prose names ilse_varga" in e["text"] for e in log["events"]) and log["audit"]
+
+
+def test_recording_where_a_caller_is_keeps_them_on_the_comms():
+    """Playtest 2026-12-02: Sonya spoke over the comms; recording that she is in the workspace
+    (npc_move to her node) took her off the channel. Only arriving where the character is does."""
+    w, s = at_med_bay()
+    s, _, _ = apply_beats(w, s, [{"type": "npc_presence", "npc": "tender", "presence": "remote"}])
+    s, _, out = apply_beats(w, s, [{"type": "npc_move", "npc": "tender", "to": "hab_corridor", "task": "at a panel"}])
+    assert not bad(out) and s.npcs["tender"].presence == "remote"
+    assert [n.remote for n in player_view(w, s).node.npcs] == [True]
+    s, _, _ = apply_beats(w, s, [{"type": "npc_move", "npc": "tender", "to": "med_bay"}])
+    assert s.npcs["tender"].presence == "visible"
+
+
+def test_the_checker_may_put_an_unmet_speaker_on_the_comms_but_not_introduce_them():
+    from candlelight.engine.continuity import checker_beats
+
+    w, s = at_med_bay()
+    kept = checker_beats(
+        w,
+        s,
+        [
+            {"type": "npc_presence", "npc": "tender", "presence": "remote", "reason": "speaks over the comms"},
+            {"type": "introduce_npc", "npc": "tender"},
+        ],
+        [],
+    )
+    assert [b["type"] for b in kept] == ["npc_presence"]

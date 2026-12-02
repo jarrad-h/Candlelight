@@ -48,7 +48,8 @@ ITEM_BEATS = ("gain_item", "lose_item", "use_item")
 
 def checker_beats(world: World, state: GameState, beats: list[dict], narrator: list[BeatOutcome]) -> list[dict]:
     """H13 limits on the continuity checker's beats, beyond the engine's usual checks: it may only
-    touch NPCs here (or in contact), and never repeats an item change the Narrator already made."""
+    touch NPCs here (or in contact), except to put someone on the comms, and never repeats an item
+    change the Narrator already made."""
     here = {i for i, n in state.npcs.items() if n.node == state.node} | set(remote_npcs(world, state))
     done = {
         (o.beat.get("type"), str(o.beat.get("item") or o.beat.get("name") or "").lower())
@@ -59,7 +60,10 @@ def checker_beats(world: World, state: GameState, beats: list[dict], narrator: l
     out, seen = [], set()
     for b in beats:
         kind = b.get("type")
-        if kind in NPC_BEATS and b.get("npc") not in here:
+        opens_channel = (kind == "npc_move" and b.get("to") == "remote") or (
+            kind == "npc_presence" and b.get("presence") == "remote"
+        )  # a voice on the comms can be anyone, met or not (playtest 2026-12-02: Sonya)
+        if kind in NPC_BEATS and b.get("npc") not in here and not opens_channel:
             continue
         if kind in ITEM_BEATS:
             key = (kind, str(b.get("item") or b.get("name") or "").lower())

@@ -222,7 +222,10 @@ def render_full(
         ]
         out += [f"- Secret `{s.id}`: {_fact(s)}" for s in p.secrets]
         seen = f'seen as "{p.descriptor}"' if p.descriptor else "no descriptor"
-        out.append(f"- Known: {p.start_known}, {seen}" + (f"; looks: {p.appearance}" if p.appearance else ""))
+        out.append(
+            f"- Known: {p.start_known}, {seen}; presence {p.start_presence or 'not compiled'}"
+            + (f"; looks: {p.appearance}" if p.appearance else "")
+        )
         if p.start_task:
             out.append(f"- Starts: {p.start_task}")
         if p.carries:

@@ -157,10 +157,18 @@ def continuity_packet(world: World, state: GameState, prose: str, beats: list[di
             }
             for n in npcs_at(world, state)
         ],
+        # Everyone alive elsewhere: a voice on the comms may be someone not met yet (then only an ID and
+        # how the character would think of them; the checker may only put such a person on the comms)
         "people_elsewhere": [
-            {"id": i, **_npc_names(world, state, i), "presence": st.presence or "", "at": st.node or "off-stage"}
+            {
+                "id": i,
+                **_npc_names(world, state, i),
+                "known_to_player": st.known,
+                "presence": st.presence or "",
+                "at": st.node or "off-stage",
+            }
             for i, st in state.npcs.items()
-            if st.node != state.node and st.alive and st.known != "unseen"  # never people not yet met
+            if st.node != state.node and st.alive
         ],
         "exits": [{"to": x.to, "name": x.name} for x in node.exits if exit_known(state, x)],
         "hidden_here": [

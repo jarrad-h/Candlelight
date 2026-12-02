@@ -658,8 +658,8 @@ def apply_beats(
                 else:
                     npc.following = False
                     npc.node = None if b.to == "offstage" else b.to
-                    if b.to != "offstage" and npc.presence == "remote":
-                        npc.presence = "visible"  # E15: they turn up in person
+                    if b.to == state.node and npc.presence == "remote":
+                        npc.presence = "visible"  # E15: they turn up in person (elsewhere: still on the comms)
                     where = f"goes to {world.nodes[b.to].name}" if b.to != "offstage" else "goes off-stage"
                 if b.task.strip():
                     npc.task = b.task.strip()[:200]

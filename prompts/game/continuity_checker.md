@@ -7,6 +7,7 @@ Propose a missed beat only when the prose plainly shows it:
 - introduce_npc: someone's name is said to the character or they learn it (introduced, badge, someone uses it). Not when only the GM's narration uses it.
 - reveal: the prose plainly tells the player a listed hidden fact or clue (use its ID).
 - npc_move: someone listed leaves, arrives, starts following the character, stops following, or gets on the radio (to: node ID, offstage, follow, stay or remote).
+- npc_presence remote: the prose has someone speaking to the character over the comms (radio, intercom) who isn't marked remote. Use the speaker's ID (anyone in people_elsewhere, met or not); never someone only mentioned. npc_presence visible for a remote person when the prose ends the call.
 - gain_item: something ends up in the character's hands or pack: given, lent, borrowed, found, taken, bought. Use the item ID from the rules' list when it matches, otherwise leave item empty and give its name. lose_item: they give, drop or lose something they carry. use_item: they fire, spend or use up shots or charges of something they carry.
 
 Never propose anything the beats already cover, anything only hinted, imagined, offered but not taken, or that might happen later. Never decide harm, damage, rolls, flags, money or time. When in doubt, leave it out: an empty list is the usual answer.

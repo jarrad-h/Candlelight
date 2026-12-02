@@ -18,7 +18,16 @@ from typing import Any
 
 from candlelight.data.loader import DataStore
 from candlelight.engine.dice import seed_state
-from candlelight.engine.game import clock_text, clue_place, end_turn, enter_node, settle, stranded_clues, timer_due_in
+from candlelight.engine.game import (
+    clock_text,
+    clue_place,
+    end_turn,
+    enter_node,
+    presence,
+    settle,
+    stranded_clues,
+    timer_due_in,
+)
 from candlelight.engine.gear import add_item, item_label
 from candlelight.engine.view import gm_view
 from candlelight.harness.turn import GameSession, Harness, HarnessError, replay
@@ -322,7 +331,7 @@ def npcs(ctx: DebugContext, session: str) -> str:
         st = gs.state.npcs[npc.id]
         where = st.node or "off-stage"
         tags = (
-            [st.known, st.status, st.attitude]
+            [st.known, f"presence {presence(gs.world, gs.state, npc.id)}", st.status, st.attitude]
             + (["engaged"] if st.engaged else [])
             + (["FOLLOWING"] if st.following else [])
         )
