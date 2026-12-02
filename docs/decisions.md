@@ -175,6 +175,11 @@ Rolls from the action map wait for the Roll button with no Narrator call; backin
 Why: only already-compiled books pay for format changes, so batching the foreseeable fields for the sections being re-run, and keeping later needs in new sections, keeps paid re-runs to one.
 Rejected: a full four-section recompile now (about US$0.6 more for no new data); fixed-interval timers (predictable); forcing every roll once shown (a player can reconsider an action that hasn't happened yet).
 
+## 2026-12-02 — NPC presence is its own state; a continuity checker runs before beats apply (E15, H13)
+Presence (visible, obscured, hiding, remote; disguised and heard_of reserved) is separate from what the character knows (E12) and from fact visibility: Dana's "[discoverable]" description is right for its text (her bunk's contents) but had been read as "can't be seen". Visible NPCs are seen automatically. The module compiler writes `start_presence`; Ypsilon 14 re-runs its NPC section to test that ingestion gets it right without Jarrad checking the module (Jarrad: ingestion must work blind). C2 (Jarrad): a Small continuity checker after the prose streams and before beats apply proposes only beats the prose shows but the Narrator missed; validated by the engine; a leaked name is flagged and introduced. Success criterion 2 allows two Small calls on the critical path.
+Why: the Narrator missed reveals, an introduction and an item in play; firm engine rules (presence) plus a cheap second look (checker) beat relying on one model remembering.
+Rejected: holding prose back for a check (loses streaming, slower); folding the check into the post-turn Scribe (fixes a turn late); free hand corrections for Ypsilon 14 presence (Jarrad would have to know the module).
+
 <!-- Template:
 ## YYYY-MM-DD — <Decision in one line> (IDs)
 <What was decided, in a sentence or two.>
