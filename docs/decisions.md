@@ -170,6 +170,11 @@ From the first Ypsilon 14 playtests Jarrad picked: editable choices (sent unedit
 Why: each note came from real play and changes what a session feels like; telemetry is better tuned on sessions that already have them.
 Rejected: folding them into m4 with telemetry (too large a milestone); NPC tracking in the ledger only (what failed in play); keeping automatic rolls (players should know when they are rolling).
 
+## 2026-12-02 — m4 plan: committed rolls, fuzzy timers, one targeted Ypsilon 14 recompile (H12, E11, E12, E13, E14, N11, C9)
+Rolls from the action map wait for the Roll button with no Narrator call; backing out is allowed unless the roll is marked `committed` for a narrative reason (Jarrad). Timers are fuzzy: dice intervals, jitter on fixed intervals unless `exact`, and an `adjust_timer` beat for narrative reasons within data bounds (Jarrad: the player must not learn "every 10 minutes the monster comes out"). Ypsilon 14 re-runs only its NPC and rules sections, loaded with every field foreseeable for them (descriptor, start_known, start_task, appearance, carries; minute timers, clock_start, interpretations, item trigger effects); the rules section splits in two because its output schema is at the API grammar limit. The module cache key is narrowed to what each section uses, read through the legacy key once. Module rules extensions stay for later (Jarrad): they will be a new downstream section. m4 works on branch `m4-play-quality`.
+Why: only already-compiled books pay for format changes, so batching the foreseeable fields for the sections being re-run, and keeping later needs in new sections, keeps paid re-runs to one.
+Rejected: a full four-section recompile now (about US$0.6 more for no new data); fixed-interval timers (predictable); forcing every roll once shown (a player can reconsider an action that hasn't happened yet).
+
 <!-- Template:
 ## YYYY-MM-DD — <Decision in one line> (IDs)
 <What was decided, in a sentence or two.>
