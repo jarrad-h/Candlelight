@@ -380,6 +380,9 @@
             ],
             "grants_skills": [
               "scavenging"
+            ],
+            "grants_items": [
+              "cutting_torch"
             ]
           },
           {
@@ -397,6 +400,9 @@
               "rigging"
             ]
           }
+        ],
+        "grants_items": [
+          "hand_lamp"
         ],
         "source": {
           "book": "homebrew",

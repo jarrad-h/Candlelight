@@ -125,6 +125,8 @@ class WCreationOption(W):
     description: str
     effects: list[WStep]
     grants_skills: list[str]
+    grants_items: list[str] = Field(description="Item IDs this option gives as starting gear")
+    loose_items: list[str] = Field(description="Starting gear with no item ID (a pet, a keepsake), by name")
 
 
 class WCreationStep(W):
@@ -138,6 +140,9 @@ class WCreationStep(W):
     options: list[WCreationOption]
     choose: int
     text: str
+    grants_items: list[str] = Field(description="Item IDs every character gets at this step")
+    loose_items: list[str] = Field(description="Gear with no item ID every character gets here, by name")
+    when: str = Field(description="Expression; the step runs only if true (e.g. choices.<step>.<option>), or empty")
     source: WCite
 
 
@@ -149,6 +154,13 @@ class WAction(W):
     mechanic: str = Field(description="Mechanic ID, or empty when a resolution is used")
     notes: str
     source: WCite
+
+
+class WTableItems(W):
+    table: str = Field(description="Attached table ID")
+    low: int = Field(description="The row's low roll")
+    items: list[str] = Field(description="Item IDs the row gives")
+    loose: list[str] = Field(description="Gear the row gives that has no item ID, by name")
 
 
 class CompileOutput(W):
@@ -167,6 +179,7 @@ class CompileOutput(W):
     creation: list[WCreationStep]
     action_map: list[WAction]
     crunch_default: str
+    table_items: list[WTableItems] = []
 
 
 class CompileCore(W):
@@ -190,25 +203,43 @@ class CompileMechanics(W):
 
 
 class CompileCreation(W):
-    """Compile section 3: character creation and the action map."""
+    """Compile section 3: character creation steps."""
+
+    schema_version: ClassVar[int] = 2
+    creation: list[WCreationStep]
+
+
+class CompileGear(W):
+    """Compile section 4: starting gear on rolled tables (loadouts), per row (V9)."""
 
     schema_version: ClassVar[int] = 1
-    creation: list[WCreationStep]
+    table_items: list[WTableItems] = Field(description="Starting gear from rolled tables (loadouts), per row")
+
+
+class CompileActions(W):
+    """Compile section 5: the action map (player intents to resolutions or mechanics)."""
+
+    schema_version: ClassVar[int] = 1
     action_map: list[WAction]
 
 
 # Sections in compile order. Each is one call with its own (small) output schema, because the
-# API rejects a single grammar for the whole schema as too large.
+# API rejects a grammar that is too large: first for the whole schema (m1), then for creation with
+# its action map and gear once creation steps gained conditions and loose gear (2026-12-01).
 COMPILE_SECTIONS: tuple[tuple[str, type[W]], ...] = (
     ("core", CompileCore),
     ("mechanics", CompileMechanics),
     ("creation", CompileCreation),
+    ("gear", CompileGear),
+    ("actions", CompileActions),
 )
 
 
 def section_of(error: str) -> str:
     """Which section a validation error belongs to, from its leading path."""
     head = error.split(".", 1)[0].split("[", 1)[0].split(":", 1)[0].strip()
+    if head == "tables" and "grants unknown item" in error:
+        return "gear"  # row gear comes from the gear section's table_items (V9)
     for name, model in COMPILE_SECTIONS:
         if head in model.model_fields:
             return name
@@ -270,6 +301,7 @@ def _clean(d: dict) -> dict:
 def wire_to_fields(out: CompileOutput) -> dict:
     """``SystemSchema`` keyword arguments (minus schema_version, id, name, sources, tables, items)."""
     data = out.model_dump()
+    data.pop("table_items", None)  # attached to the tables by code: see ``attach_table_items``
     fields = {k: [_clean(x) for x in v] for k, v in data.items() if isinstance(v, list)}
     fields["crunch_default"] = data["crunch_default"]
     return fields
@@ -314,4 +346,37 @@ def schema_to_wire(schema: SystemSchema) -> dict:
     }
     wire = {k: [_wire(x, m) for x in data[k]] for k, m in models.items()}
     wire["crunch_default"] = data["crunch_default"]
+    wire["table_items"] = [
+        {"table": t["id"], "low": r["low"], "items": r["grants_items"], "loose": r["loose_items"]}
+        for t in data["tables"]
+        for r in t["rows"]
+        if r["grants_items"] or r["loose_items"]
+    ]
     return CompileOutput.model_validate(wire).model_dump()
+
+
+def attach_table_items(tables: list, table_items: list[dict]) -> tuple[list, list[str]]:
+    """V9: put the compiler's starting gear onto the attached tables' rows (by table ID and the
+    row's low roll). Returns (tables, errors); errors are traced to the creation section."""
+    errors: list[str] = []
+    by_id = {t.id: t for t in tables}
+    grants: dict[str, dict[int, list[str]]] = {}
+    for i, ti in enumerate(table_items):
+        t = by_id.get(ti["table"])
+        if t is None:
+            errors.append(f"table_items[{i}]: unknown table '{ti['table']}'")
+        elif not any(r.low == ti["low"] for r in t.rows):
+            errors.append(f"table_items[{i}]: table '{t.id}' has no row starting at {ti['low']}")
+        else:
+            grants.setdefault(t.id, {})[ti["low"]] = (list(ti["items"]), list(ti.get("loose", [])))
+
+    def with_items(t):
+        rows = [
+            r.model_copy(update={"grants_items": grants[t.id][r.low][0], "loose_items": grants[t.id][r.low][1]})
+            if r.low in grants[t.id]
+            else r
+            for r in t.rows
+        ]
+        return t.model_copy(update={"rows": rows})
+
+    return [with_items(t) if t.id in grants else t for t in tables], errors

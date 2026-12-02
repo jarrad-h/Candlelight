@@ -75,3 +75,25 @@ def test_wire_errors_surface_as_validation_errors():
         SystemSchema(schema_version=1, id="x", name="x", sources=[], **fields)
     text = str(exc.value)
     assert "stats.0.id" in text and "store_as" in text
+
+
+def test_row_gear_errors_go_to_the_gear_section():
+    from candlelight.codex.wire import section_of
+
+    assert section_of("tables.loadout.rows[2]: grants unknown item 'laser'") == "gear"
+    assert section_of("table_items[0]: unknown table 'x'") == "gear"
+    assert section_of("action_map[3] (attack): unknown resolution 'x'") == "actions"
+    assert section_of("creation.roll_kit.when: unknown name 'x'") == "creation"
+    assert section_of("tables.loadout: no rows") == "core"
+
+
+# Largest output schema the API has accepted so far (Ypsilon 14's module rules section, 2026-12-01);
+# a 6.1k creation schema was refused as "compiled grammar is too large". Checked here so a schema
+# that grows past what is known to work fails the health check before any paid run.
+GRAMMAR_BUDGET_CHARS = 4700
+
+
+@pytest.mark.parametrize("name", sorted(n for n in OUTPUT_SCHEMAS if n != "narration"))
+def test_output_schema_stays_under_the_known_grammar_size(name):
+    size = len(json.dumps(output_json_schema(OUTPUT_SCHEMAS[name])))
+    assert size <= GRAMMAR_BUDGET_CHARS, f"{name}: {size} chars; split the section (API grammar limit)"

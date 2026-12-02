@@ -1,0 +1,3 @@
+Two independent passes extracted this page of a tabletop RPG book and disagree, or a record failed validation. You get the page image and its text, the first pass's disputed records, the second pass's numbers, and the list of problems.
+
+Re-read the page image and, for each disputed record, return the corrected record (same `id`, same `kind`) with every number exactly as printed. Keep the first pass's wording for summaries and details unless they are wrong. Set `resolved` to false only when the page itself is unclear (smudged, cut off, contradictory); then give your best reading and say what is unclear in `note`. `note` says briefly what was wrong, without quoting the book. Answer only with the structured output.

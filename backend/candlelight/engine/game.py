@@ -184,6 +184,63 @@ def _apply_effect(world: World, state: GameState, e: Effect, events: list[Event]
             events.append(Event(kind="note", text=e.text, data={"gm": True}))
 
 
+def clue_place(world: World, state: GameState, clue_id: str) -> tuple[str | None, str | None]:
+    """(node, npc) where a clue can be found now: the module's place unless it was relocated (N6)."""
+    move = state.clue_moves.get(clue_id)
+    if move is not None:
+        return move.node, move.npc
+    clue = world.clues[clue_id]
+    return clue.node, clue.npc
+
+
+def clue_available(world: World, state: GameState, clue_id: str) -> bool:
+    node, npc = clue_place(world, state, clue_id)
+    return (node is not None and node == state.node) or (npc is not None and npc in present_npcs(world, state))
+
+
+def reachable_nodes(world: World, state: GameState) -> set[str]:
+    """Nodes the character could still get to from here: every exit except gm_only ones, locks
+    included (a lock can still be opened in play)."""
+    seen = {state.node}
+    todo = [state.node]
+    while todo:
+        for x in world.nodes[todo.pop()].exits:
+            if x.visibility != "gm_only" and x.to not in seen:
+                seen.add(x.to)
+                todo.append(x.to)
+    return seen
+
+
+def stranded_clues(world: World, state: GameState) -> list[str]:
+    """N6: clues not found yet that can no longer be found where they are: the NPC holding them is
+    dead and no reachable place holds them, or their place can't be reached any more."""
+    reach = reachable_nodes(world, state)
+    out = []
+    for clue in world.graph.clues:
+        if clue.id in state.clues_found:
+            continue
+        node, npc = clue_place(world, state, clue.id)
+        npc_ok = npc is not None and (st := state.npcs.get(npc)) is not None and st.alive
+        node_ok = node is not None and node in reach
+        if not (npc_ok or node_ok):
+            out.append(clue.id)
+    return out
+
+
+def missed_clues(world: World, state: GameState) -> list[str]:
+    """N6 (fail forward): clues not found at places the character has been to and left. The
+    Narrator judges whether the player is likely to come back for them."""
+    stranded = set(stranded_clues(world, state))
+    out = []
+    for clue in world.graph.clues:
+        if clue.id in state.clues_found or clue.id in stranded:
+            continue
+        node, _ = clue_place(world, state, clue.id)
+        if node is not None and node != state.node and state.knowledge.get(node) in ("visited", "cleared"):
+            out.append(clue.id)
+    return out
+
+
 def reveal(world: World, state: GameState, target: str, events: list[Event], source: str = "beat") -> None:
     """Reveal a fact or clue (no validation here: callers check visibility and location)."""
     clue = world.clues.get(target) or world.clue_by_fact.get(target)
@@ -296,3 +353,27 @@ def player_check(
                 _run_hazard(world, state, h, events)
     settle(world, state, events)
     return state, result, events
+
+
+def fix_npc_health(world: World, state: GameState, npc_id: str, health: int, note: str) -> list[Event]:
+    """C13: the NPC's stat block re-read from its page says a different health. Shift the session's
+    health by the difference (harm already taken stays taken); the compiled graph is untouched."""
+    npc = state.npcs[npc_id]
+    stats = world.npcs[npc_id].stats
+    recorded = stats.health if stats and stats.health is not None else None
+    if recorded is None or health == recorded or npc.health is None or not npc.alive or npc.status in ("down", "dead"):
+        return []  # a downed or dead NPC stays as play left them
+    before = npc.health
+    npc.health = max(1, npc.health + health - recorded)  # a re-read never knocks anyone out
+    name = world.npcs[npc_id].name
+    state.log(
+        "fact",
+        f"{name}'s health is {health} by the book (was recorded as {recorded}): {note}",
+        refs=[npc_id],
+        topic="verify",
+    )
+    return [
+        Event(
+            kind="note", text=f"{name}: health {before} -> {npc.health} (re-verified)", data={"npc": npc_id, "gm": True}
+        )
+    ]

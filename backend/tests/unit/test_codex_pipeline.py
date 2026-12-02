@@ -54,6 +54,9 @@ def test_estimate_then_run_compiles_valid_schema(ctx):
     assert [t.id for t in schema.tables] == ["shaken"]
     assert {i.id: i.cost for i in schema.items} == {"cutting_torch": 40, "hand_lamp": 5}
     assert schema.tables[0].source.page == 4
+    role = next(c for c in schema.creation if c.id == "choose_role")  # V9 starting gear from the compiler
+    assert role.grants_items == ["hand_lamp"]
+    assert next(o for o in role.options if o.id == "salvager").grants_items == ["cutting_torch"]
     (cover,) = schema.reference_tables
     assert [(e.id, e.fields[0].value) for e in cover.entries] == [("crates", "5"), ("bulkheads", "15")]
     assert cover.source.page == 5
@@ -140,10 +143,16 @@ def _compile_calls(ctx) -> list[str]:
     return [r["agent"] for r in ctx.client.cost_log.rows() if r["agent"].startswith("codex_compile_")]
 
 
-def test_compile_runs_in_three_sections_with_a_shared_prefix(ctx):
+def test_compile_runs_in_sections_with_a_shared_prefix(ctx):
     report = run(ctx, estimate(ctx, "salvage_rules").plan_id)
     assert report.schema_valid
-    assert _compile_calls(ctx) == ["codex_compile_core", "codex_compile_mechanics", "codex_compile_creation"]
+    assert _compile_calls(ctx) == [
+        "codex_compile_core",
+        "codex_compile_mechanics",
+        "codex_compile_creation",
+        "codex_compile_gear",
+        "codex_compile_actions",
+    ]
     prompts = {ctx.defs.agents[a].prompt for a in _compile_calls(ctx)}
     assert prompts == {"codex/schema_compiler.md"}  # one cached system prompt for all sections
 
@@ -160,20 +169,23 @@ def test_compile_repair_fixes_only_the_broken_section(ctx):
     ctx.client.backend._rules.clear()
     report = run(ctx, estimate(ctx, "salvage_rules").plan_id)
     assert report.schema_valid, report.schema_errors
-    # core, mechanics, creation, then core again as a repair; mechanics and creation re-run because
-    # they were written against the broken core section (their inputs changed).
-    assert _compile_calls(ctx) == [
-        "codex_compile_core",
-        "codex_compile_mechanics",
-        "codex_compile_creation",
-        "codex_compile_core",
-        "codex_compile_mechanics",
-        "codex_compile_creation",
-    ]
+    # every section, then core again as a repair; the later sections re-run because they were
+    # written against the broken core section (their inputs changed).
+    assert (
+        _compile_calls(ctx)
+        == [
+            "codex_compile_core",
+            "codex_compile_mechanics",
+            "codex_compile_creation",
+            "codex_compile_gear",
+            "codex_compile_actions",
+        ]
+        * 2
+    )
 
 
 def test_compile_repair_targets_later_section(ctx):
-    path = _fakes(ctx) / "codex_compile_creation.json"
+    path = _fakes(ctx) / "codex_compile_actions.json"
     data = json.loads(path.read_text())
     good = data["default"]
     bad = json.loads(json.dumps(good))
@@ -184,8 +196,8 @@ def test_compile_repair_targets_later_section(ctx):
     ctx.client.backend._rules.clear()
     report = run(ctx, estimate(ctx, "salvage_rules").plan_id)
     assert report.schema_valid, report.schema_errors
-    assert _compile_calls(ctx)[3:] == ["codex_compile_creation"]  # only the section with the error
-    assert report.repairs and report.repairs[0].startswith("pass 1: creation (1 errors)")
+    assert _compile_calls(ctx)[5:] == ["codex_compile_actions"]  # only the section with the error
+    assert report.repairs and report.repairs[0].startswith("pass 1: actions (1 errors)")
     assert "Repair passes this run" in (ctx.out_dir("salvage_rules") / "review.md").read_text()
 
 
@@ -263,7 +275,7 @@ def test_compile_sections_share_one_cached_prefix(ctx):
     ]
     assert len({c.system_text for c in calls}) == 1  # identical system prefix -> cache reads after the first
     assert "RECORDS" in calls[0].system_text
-    assert all(c.request.parts[0].text.startswith("Write section") for c in calls)  # task prompt after prefix
+    assert all(c.request.parts[0].text.startswith("Write ") for c in calls)  # task prompt after prefix
 
 
 def test_fingerprint_shape_is_stable_for_existing_caches(ctx):
@@ -285,7 +297,7 @@ def test_invalid_step_becomes_flagged_gm_note_without_repair(ctx):
     ctx.client.backend._rules.clear()
     report = run(ctx, estimate(ctx, "salvage_rules").plan_id)
     assert report.schema_valid and not report.repairs, report.schema_errors
-    assert len(_compile_calls(ctx)) == 3  # no repair call
+    assert len(_compile_calls(ctx)) == 5  # one call per section, no repair call
     schema = SystemSchema.model_validate_json((ctx.out_dir("salvage_rules") / "system_schema.json").read_text())
     (step,) = next(c for c in schema.conditions if c.id == "down").steps
     assert step.op == "note" and "empty expression" in step.text
@@ -307,7 +319,7 @@ def test_legacy_compile_keys_are_migrated_not_rerun(ctx):
     from candlelight.codex.pipeline import COMPILE_SECTIONS, StepCache, section_fingerprint
 
     run(ctx, estimate(ctx, "salvage_rules").plan_id)
-    cache_dir = ctx.out_dir("salvage_rules") / "cache"
+    cache_dir = ctx.cache_dir("salvage_rules")
     pages = json.loads((ctx.out_dir("salvage_rules") / "records.json").read_text())
     from candlelight.codex.pipeline import PageRecords, records_digest
     from candlelight.codex.records import ExtractedRecord
@@ -389,7 +401,7 @@ def test_run_stops_before_unplanned_compile(ctx):
     run(ctx, estimate(ctx, "salvage_rules").plan_id)
     plan = estimate(ctx, "salvage_rules")
     assert plan.total_usd == 0
-    for f in (ctx.out_dir("salvage_rules") / "cache" / "compile_creation").glob("*.json"):
+    for f in (ctx.cache_dir("salvage_rules") / "compile_creation").glob("*.json"):
         f.unlink()  # something the plan counted as cached is gone
     calls = len(_compile_calls(ctx))
     with pytest.raises(CodexError, match="did not include"):
@@ -415,7 +427,7 @@ def test_keep_compile_attaches_new_data_without_compiling(ctx):
     ]
     path.write_text(json.dumps(data))
     ctx.client.backend._rules.clear()
-    for f in (ctx.out_dir("salvage_rules") / "cache" / "extract").glob("*.json"):
+    for f in (ctx.cache_dir("salvage_rules") / "extract").glob("*.json"):
         if "EQUIPMENT" in f.read_text() or "cutting_torch" in f.read_text():
             f.unlink()
     calls = len(_compile_calls(ctx))
@@ -454,11 +466,12 @@ def test_invalid_cached_compile_is_planned_as_a_repair_not_a_deadlock(ctx):
 
 def test_plan_guard_checks_each_section(ctx):
     run(ctx, estimate(ctx, "salvage_rules").plan_id)
-    cache = ctx.out_dir("salvage_rules") / "cache"
+    cache = ctx.cache_dir("salvage_rules")
     for f in (cache / "compile_creation").glob("*.json"):
         f.unlink()
-    plan = estimate(ctx, "salvage_rules")  # plans creation only
-    assert [s.step for s in plan.steps if s.step.startswith("compile_") and s.pages_to_run] == ["compile_creation"]
+    plan = estimate(ctx, "salvage_rules")  # plans creation and the sections after it, not core or mechanics
+    planned = [s.step for s in plan.steps if s.step.startswith("compile_") and s.pages_to_run]
+    assert planned == ["compile_creation", "compile_gear", "compile_actions"]
     for f in (cache / "compile_core").glob("*.json"):
         f.unlink()  # core goes missing after the estimate
     calls = len(_compile_calls(ctx))
@@ -506,9 +519,13 @@ def test_corrections_applied_after_compile_and_reapplied_for_free(ctx):
     again = reapply_corrections(ctx, "salvage_rules")
     assert len(ctx.client.cost_log.rows()) == calls  # free
     assert not again.schema_valid and "no such entry" in again.schema_errors[0]
-    assert (
-        SystemSchema.model_validate_json((out / "system_schema.json").read_text()).crunch_default == raw.crunch_default
-    )
+    # A failing result never replaces the last good schema: it goes beside it as .rejected.json.
+    assert SystemSchema.model_validate_json((out / "system_schema.json").read_text()).crunch_default == "story"
+    rejected = SystemSchema.model_validate_json((out / "system_schema.rejected.json").read_text())
+    assert rejected.crunch_default == raw.crunch_default
+    (out / "corrections.json").write_text("[]")
+    assert reapply_corrections(ctx, "salvage_rules").schema_valid  # promotes and clears the rejected files
+    assert not (out / "system_schema.rejected.json").exists()
 
 
 def test_correction_naming_a_missing_id_lists_what_exists(ctx):
@@ -533,3 +550,23 @@ def test_correction_naming_a_missing_id_lists_what_exists(ctx):
     assert not report.schema_valid
     hint = report.schema_errors[-1]
     assert hint.startswith("IDs in this compile:") and "saves:" in hint and "resolutions:" in hint
+
+
+def test_fake_backend_results_never_land_in_the_live_cache(ctx):
+    """C15 (2026-12-01): a fake run caches under cache_fake/, so a later live run can't reuse a fake answer."""
+    run(ctx, estimate(ctx, "salvage_rules").plan_id)
+    out = ctx.out_dir("salvage_rules")
+    assert ctx.cache_dir("salvage_rules") == out / "cache_fake"
+    assert any((out / "cache_fake").rglob("*.json")) and not (out / "cache").exists()
+
+
+def test_a_failing_compile_keeps_the_last_good_schema(ctx):
+    run(ctx, estimate(ctx, "salvage_rules").plan_id)
+    out = ctx.out_dir("salvage_rules")
+    good = (out / "system_schema.json").read_text()
+    # A correction that breaks validation stands in for a bad compile.
+    (out / "corrections.json").write_text(json.dumps([{"target": "stats.grit", "op": "remove"}]))
+    report = run(ctx, estimate(ctx, "salvage_rules").plan_id)
+    assert not report.schema_valid
+    assert (out / "system_schema.json").read_text() == good
+    assert (out / "system_schema.rejected.json").is_file()

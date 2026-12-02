@@ -1,0 +1,10 @@
+{
+  "tier": "mid",
+  "prompt": "codex/module_extractor.md",
+  "input_budget_tokens": 12000,
+  "output_budget_tokens": 16000,
+  "estimate_output_tokens": 3000,
+  "output_schema": "module_page_extraction",
+  "effort": "medium",
+  "batch": true
+}

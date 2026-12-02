@@ -78,6 +78,8 @@ class ModelClient:
 
     def system_text(self, agent_id: str, extra: str = "") -> str:
         text = self.defs.prompt_path(agent_id).read_text(encoding="utf-8").strip()
+        for skill in self.defs.agents[agent_id].skills:  # stable: stays in the cached prefix (H10)
+            text += "\n\n" + (self.defs.prompts_dir / skill).read_text(encoding="utf-8").strip()
         return f"{text}\n\n{extra.strip()}" if extra.strip() else text
 
     def resolve(self, request: ModelRequest) -> ResolvedCall:

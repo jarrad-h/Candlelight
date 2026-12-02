@@ -4,6 +4,92 @@ One entry per milestone: what was built (by requirement ID), deviations from the
 
 ---
 
+## Milestone 3: Module ingestion (2026-12-01 to 2026-12-02, merged 2026-12-02)
+
+### Stopped at / Next step
+Stopped at: m3 merged to `main` (GREEN). The Haunting of Ypsilon 14 compiled live (US$1.57 plus free rebuilds), Mothership recompiled with conditional creation, gear and action sections (US$0.91), and Ypsilon 14 played in the browser on the live backend; Jarrad confirmed m3.
+Next step: say "start", then plan m4 "Play quality" (E11 clock, N11 rulings book, E12 knowing NPCs, E13 NPC whereabouts, E14 gear in use, H12 explicit rolls, V10 editable choices) on a new branch `m4-play-quality`. Ypsilon 14's NPC descriptors (E12) and timer minutes (E11) need compile changes: batch them into one module re-run.
+Open questions carried forward:
+- Credits: do they show under Condition? (Jarrad to check.)
+- Module rules extensions and companions (pets, drones as NPC-like): design first (spec review list).
+- Gemini MCP choice (m7); subscription-plan backend (after m5 telemetry).
+
+### Built
+- **C9 module compile:** module manifests compile against their system's compiled schema (`library/compiled/<system>/system_schema.json`, Mothership with corrections on the PC). Four Top sections (map; NPCs; clues and conclusions; flags, hazards, timers, triggers, endings), each a flat all-required wire shape (`codex/module_wire.py`) converted to module graph v1 and checked against the system. Errors go back to the owning section (`codex_compile_repairs`), then what still fails is downgraded: a hazard, timer or trigger becomes a GM note, an exit lock becomes a GM note, a clue at an unknown place is dropped, each flagged. Clues gained `relocate_hint` (GM only) and `added`; conclusions with fewer than `codex_clue_paths` clues are a review warning. Hand corrections work for modules (`corrections.py` is generic now; `codex correct <module>`).
+- **C3 for modules:** `codex_module_extractor` (Mid, batch) with module record kinds (location, npc, clue, hazard, timer, event, ending, item, table, background, other), paraphrased details and a `secret` hint.
+- **C4:** `codex_second_pass` (Small, batch, different prompt) reads only numbers on the page types in `codex_second_pass_types`; `diff_numbers` flags numbers read differently, missed or found by one pass only.
+- **C6:** `codex_settler` (Top) re-reads the page image for pages with disagreements or failed records; resolved records replace the first pass (`settled.json`), unresolved ones stay flagged with the settler's note. Cached; estimated exactly once both passes are cached, otherwise as an upper bound.
+- **C10:** `review.md` is spoiler-safe: problems and page references only, every name and ID replaced by a label ("NPC #2: health extracted as 10 vs 12, lantern_wreck_book p.3"). `codex full-review <module>` (free) writes `full_review.md` with everything and each field's visibility, for checking against the book (Jarrad's request for Ypsilon 14).
+- **Play from the library:** valid compiled modules with their compiled system are offered next to `data/scenarios/` (`data/library_modules.py`); an invalid or system-less one is not offered and says why. No code names a module (C14).
+- **V9 starting gear:** `grants_items` on creation options, steps and table rows; the creation compile writes row gear as `table_items` (Mothership loadout tables), attached by code; creation adds the items. The homebrew scenario's roles now give a cutting torch / hand lamp.
+- **N6:** the engine lists stranded clues (holder dead, no place); the packet shows them with the module's hint; a `relocate_clue` beat moves an unfound clue to a living NPC or a node, validated, recorded as a ledger `relocation`, never shown to the player. Clue location reads go through `clue_place` everywhere.
+- **C13:** the first time an NPC matters (an attack on them, hit or miss, harm, or the character hit while they are present) the `stat_verifier` (Small) re-reads their stat block against the source page's text, in the post-turn step (off the critical path; replays run it at the same row). Cached per module in `library/compiled/<module>/verify/`; a disagreement at or above `verify_min_confidence` shifts the session's NPC health by the difference; every disagreement is listed in `play_flags.json` and shown in the review for a correction. Hand-written scenarios are never re-verified.
+- **Debug:** `clues <session>` (each conclusion's clues, where they are now, found, stranded, relocated).
+- **Tests:** module wire round trip; module pipeline end to end (settle fixes a planted misread, review names nothing, full review shows everything, corrections, cached re-estimate, changed prompt refuses the plan); library modules (listed, play to an ending, invalid or system-less not offered); V9 gear from options, steps and rows; N6 stranded/relocate/validation/packet; C13 once per NPC, fix applied, flag listed, replay identical; tool list. Smoke: system compile, module compile, module play to an ending with gear and C13, the m2 game.
+
+### Deviations and why
+- C13 triggers on an attack attempt as well as harm (a missed attack still means the stat block matters).
+- C13 reads the source page's text (from the Codex split cache), not the image, to keep it a cheap Small call; a module whose pages aren't on the machine skips re-verification.
+- The module compile is keyed on the full records prompt, so re-extracting any module page re-runs all four sections (modules are small; system-style partial keys can come later if it costs).
+- The Lantern Wreck (original, hand-written) is the module test fixture; its fake compile responses are generated from its target graph by `backend/tests/fixtures/codex/make_module_fakes.py`.
+- Adding `grants_items`/`table_items` to the system creation wire shape means the next Mothership run re-runs the creation section only (about US$0.23 at the m2 rate); core and mechanics stay cached.
+
+### 2026-12-01 — Playtest notes (Jarrad)
+- Mothership creation recompile "NOT VALID", every error naming the homebrew test rules (`salvage_rules_book`, `stats.grit`, `cutting_torch`) → bug: the run used the fake backend (the CLI default; the handover steps didn't say to set `CANDLELIGHT_MODEL_BACKEND=live`). Three fixes: (1) the fake backend's step cache is `cache_fake/`, so a fake answer can never be reused by a live run (it had been cached under the live key); (2) a schema or module graph that fails validation never replaces the last good `system_schema.json` / `module_graph.json`: it goes to `*.rejected.json`, and `codex correct` starts from the rejected compile and promotes it once valid; (3) `codex run` refuses the fake backend on real books (no `--sources-dir`) and `codex estimate` warns. One-off cleanup on the PC: delete the poisoned `library/compiled/mothership/cache/compile_creation/*`, then a live estimate and run (creation section only).
+
+- Ypsilon 14 estimate: 2 PDF pages (pamphlet sheets), US$1.63 upper bound → before the run: every module page with text is extracted unless classified pure art (a map sheet carries the room key; the classifier's `needs_extraction` and the map skip no longer apply to module books); `map` added to `codex_second_pass_types`; a module run with no records stops before compile (no Top calls on nothing).
+
+- Answers to the review questions → built: C13 attack intents are data (`verify_on_intents`); N6 fails forward (stranded now also means out of reach; `missed_clues` in the packet; destinations must be reachable or a living NPC, off-stage allowed); a reusable Narrator skill `prompts/game/skills/gm_craft.md` via a new agent field `skills` (cached prefix). Design for later: modules adding their own items, conditions and mechanics (spec review list).
+
+- First live Ypsilon 14 compile (US$1.57, 2 PDF pages, 17 disagreements settled): NOT VALID, eight "timers: unknown node ''" → bug in the converter: `anywhere` timers needn't name a node (the compiler left it empty, as the field description allowed); they are now filed under the start node. The error had also been routed to the map section, so the one repair pass re-ran the map for nothing (about US$0.35) → timer and hazard errors go to the rules section; wire errors are reported one per problem. Also: a plan with every compile section cached makes no paid repair calls (straight to the free downgrade); `full-review` shows the latest compile even when it was rejected. Re-run: estimate should be US$0 (all cached).
+
+### 2026-12-01 — Playtest notes (Jarrad, first Ypsilon 14 session on the live backend)
+- Max health shown beside health ("Max health 15/20", "Health 15/15") → bug (V1 sheet): a resource that only holds another's maximum is folded into it (sheet and Narrator).
+- Android's extra wound missing (max wounds 2 of 3) → bug (E3/E4): a class bonus adjusted `max_wounds` before it had its start value, so it started from 0 and the low clamp ate the +1; a resource adjusted before it is set now starts from its `start`.
+- Four loadouts for one Android, skill guidance with no skills to pick → bug (E4): creation steps couldn't depend on earlier choices. Creation steps gained `when` (`choices.<step>.<option>`), skipped when false; skill picks are choice steps checked against `requires_any`; the creation compile prompt now asks for per-class steps, follow-up stat choices and real skill picks, and the compiler sees each table row's result.
+- Loadout gear not on the sheet; the Narrator said "no items, no pet" → bugs (V9): the Narrator's sheet lacked the rolled notes (now sent, with item names); loadout rows can give items via `table_items` and, decided by Jarrad (option A), loose gear by name (`loose_items`, kept as `loose:<slug>`). Pets and drones as companions (NPC-like) → spec review list.
+- A suggested choice named the goo before it appeared → bug (E9, prompt): `prompts/game/narrator.md` now puts choices and GM answers under the secrets rule and says to build choices only from what the character has met.
+- "Mike's old bunk has been cleaned out" shown on entering the quarters → compile judgement (C9): the detail was `known`. Holistic fix, no spot correction (Jarrad): first a map prompt change (reverted, see below), then a converter rule: compiled room details are always hidden until revealed.
+- Credits: Jarrad to check whether they show under Condition (compiled as a resource).
+- Paid re-runs needed: Mothership creation section (about US$0.25-0.40), then Ypsilon 14 map section.
+- Ypsilon 14 map re-run estimate showed all four sections (US$1.43): sections after a re-run were counted without saying they are reused when IDs stay the same → the estimate now marks them "upper bound: reused if the sections before it keep their IDs". Jarrad picked option B over paying: the map prompt change is reverted (the cached map is valid again) and a converter rule hides every compiled room detail until the Narrator reveals it (`hide_details`; the description is the first glance). Re-run cost: US$0.
+- Mothership creation, gear and actions recompile: schema VALID, creation section right (Jarrad), US$0.91 against a US$0.35-0.55 quote ("expensive; minimise rebuilds"). Why: each section sends the full records prefix (now with every table row) and runs at high effort (thinking billed as output). Done now: a health-check test keeps every Codex output schema under the largest size the API has accepted (4,700 characters), so a grammar refusal is caught before a paid run. Practice: free corrections before recompiles; batch format changes into one recompile; new schema fields optional. m4: calibrate Codex `estimate_output_tokens` from the cost log; lower effort for the small gear and actions sections when they next re-run.
+- Mothership creation recompile: API 400 "compiled grammar is too large" (nothing spent) → the creation section's output schema grew past the API's grammar limit with step conditions and loose gear. Split as in m1 (decision 2026-11-30, compile in sections): `creation` (steps), `gear` (loadout `table_items`), `actions` (action map); schema sizes 4.5k / 1.0k / 1.3k characters against 6.1k that failed (Ypsilon 14's accepted rules section is 4.7k). Core and mechanics stay cached (their shared prompt is untouched; it still says "three sections", to fix with the next full recompile).
+
+### 2026-12-02 — Playtest notes (Jarrad, Ypsilon 14 on the live backend)
+- A suggested choice "Say plainly: I think something is hunting the crew, and noise matters" gave the mystery away → tuning: `prompts/game/narrator.md` (offer_choices: choices are actions, not conclusions; never put a theory or deduction in the player's mouth) and `prompts/game/skills/gm_craft.md` (never make the deduction for them).
+- Advantage granted but only one die shown → bug (E2): the engine rolled the compiled `advantage_dice` (evidently 1 for Mothership); advantage and disadvantage now always roll at least two dice. Regression test.
+- Shooting sometimes resolved with no roll → tuning: `prompts/game/intent_parser.md` risk: attacking, shooting at or fighting someone is always at least medium (the balanced dial rolls from medium). An explicit "Roll" step for every roll → design (below).
+- Design changes → Jarrad picked A1 (editable choices, V10), B1 (seen / introduced / impression, E12), C1 (NPC whereabouts with a move/follow beat, E13), D1 (gear quantities and uses with beats, E14), E1 (every roll waits for a Roll button, H12); all in a new m4 "Play quality" with E11 and N11; cost telemetry moves to m5, later milestones shift by one. m3 merged.
+
+### Review (code-reviewer) fixes
+- Fix first, fixed: the creation compiler was never shown item IDs or table row ranges (the live Mothership recompile would have guessed gear IDs) → `compile_prompt` lists items by ID and each table's row ranges (prefix text only: no extra recompile).
+- Fix first, fixed: a table row's unknown gear sent the repair to the core section → routed to creation.
+- Fix first, fixed: C13 changed state outside a logged row (a spend-cap or error after it broke replay) and replay read and wrote the library cache → verification works on the copied state; verdicts are logged in the post-turn row (also when the Scribe is skipped at the cap) and replay applies them as logged, touching nothing in `library/`; an NPC is only marked verified once checked; the cache key includes the verifier's prompt and model.
+- Fix first, fixed: a re-read could leave a dead NPC with health or knock a living one to 0 → down or dead NPCs are left alone, living ones stay at 1 or more (engine test).
+- Fix first, fixed: free text from the settler and verifier reached `review.md`, and the redactor missed a second ID for an already-labelled thing → notes go to `settle_notes.json` and `full_review.md` only; every term is registered under its label.
+- Fix first, fixed: settling could make Top calls the plan didn't count (pages outside the second-pass types, or not extracted yet) → every page whose records aren't known yet counts in the settle upper bound, and a run refuses more settle calls than its plan listed.
+- Later, done now: the Scribe sees player-visible events only (no relocation or verify notes in future journal entries); `codex_second_pass_types` is checked against the classifier's page types (broken fixture).
+- Later, not done: the clue prompt and `WClue.added` say "three" while `codex_clue_paths` is data; the module compile base includes dial preset IDs and mechanic trigger text, so editing either re-runs all four Top sections; the settle fingerprint leaves out the image edge size; a repair pass can re-call a later section whose earlier IDs changed (cap still applies); blocking file reads in `_verify_npcs` and `LibraryModules.scan`; the smoke run doesn't exercise a relocation or a C13 fix that changes health (unit tests do).
+- Questions for Jarrad (answered 2026-12-01, see playtest notes): (1) C13 fires on the intent ID `attack` (from the compiled action map); if Mothership names it differently, C13 only fires on harm. Make the trigger intents a data list? (2) N6 is broader than the spec text: `relocate_clue` doesn't require the clue to be stranded or the node reachable, and accepts an off-stage NPC; stranded detection covers dead holders only. Tighten now or keep for m3?
+
+### What to look at (playtest)
+- See the checklist in the handover message.
+
+### Known gaps and questions
+- Nothing live has run in m3: module prompts, visibility judgement and settle volume are untested against a real book.
+- Item records found in a module (C3 `item`) are not yet placed in the graph (no item format in module graph v1); C13 covers NPC stat blocks only.
+- Stranded-clue detection covers dead holders only; a skipped place is left to the Narrator's judgement (the beat allows it).
+
+### Key tuning values
+- `codex_second_pass_types`: stat_block, table, npc, location. `codex_clue_paths`: 3. `verify_min_confidence`: 0.8.
+- Agents: module extractor mid (batch), second pass small (batch), settler top, module compile sections top (effort high, 48000 out), stat verifier small.
+
+### Cost (from the cost log)
+- No live calls in m3. Fake-backend list prices: Lantern Wreck (5 pages) estimate US$1.98 upper bound, actual run US$0.12 at list prices on estimated tokens.
+
+---
+
 ## Milestone 2: Engine + harness, text only (2026-11-30 to 2026-12-01, merged 2026-12-01)
 
 ### Stopped at / Next step

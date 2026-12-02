@@ -1,0 +1,10 @@
+{
+  "tier": "small",
+  "prompt": "codex/second_pass.md",
+  "input_budget_tokens": 8000,
+  "output_budget_tokens": 8000,
+  "estimate_output_tokens": 800,
+  "output_schema": "numbers_extraction",
+  "effort": "low",
+  "batch": true
+}

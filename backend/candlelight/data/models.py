@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from candlelight.data.module_graph import ModuleGraph
 from candlelight.data.system_schema import SystemSchema
@@ -33,6 +33,26 @@ class GameSettings(BaseModel):
     codex_flag_below_confidence: float = Field(0.7, ge=0, le=1)
     codex_rules_chunk_chars: int = Field(1200, ge=200)
     codex_compile_repairs: int = Field(1, ge=0)
+    codex_second_pass_types: list[str] = Field(
+        default_factory=lambda: ["stat_block", "table", "npc", "location", "map"],
+        description="C4: module page types the numbers-only second pass re-reads",
+    )
+    codex_clue_paths: int = Field(3, ge=1, description="C9: clues each conclusion should have")
+    verify_on_intents: list[str] = Field(
+        default_factory=lambda: ["attack", "shoot", "melee", "fight", "grapple", "ranged_attack", "melee_attack"],
+        description="C13: action-map intents that make the NPCs they target matter (hit or miss)",
+    )
+
+    @field_validator("codex_second_pass_types")
+    @classmethod
+    def _page_types(cls, v: list[str]) -> list[str]:
+        from candlelight.codex.records import PAGE_TYPES  # local: the codex imports data models
+
+        unknown = [t for t in v if t not in PAGE_TYPES]
+        if unknown:
+            raise ValueError(f"unknown page type(s) {unknown}; known: {', '.join(PAGE_TYPES)}")
+        return v
+
     estimate_chars_per_token: float = Field(4.0, gt=0)
     batch_poll_seconds: int = Field(30, ge=1)
     batch_timeout_seconds: int = Field(86400, ge=60)
@@ -47,6 +67,9 @@ class GameSettings(BaseModel):
     player_input_max_chars: int = Field(500, ge=20, description="Longest free-text action accepted (H4)")
     scribe_max_journal: int = Field(3, ge=0, description="Most journal entries the Scribe adds per turn (H8)")
     scribe_max_entities: int = Field(5, ge=0, description="Most entity notes the Scribe adds per turn (H8)")
+    verify_min_confidence: float = Field(
+        0.8, ge=0, le=1, description="C13: a stat re-read below this confidence is listed but not applied"
+    )
     packet_precedents: int = Field(5, ge=0, description="Most precedents in a Narrator packet (N5)")
     rules_index_hits: int = Field(3, ge=0, description="Rules-index passages given to the Rules Clerk (H5)")
 
@@ -91,6 +114,11 @@ class Agent(Definition):
         None,
         description="Prompt file sent first in the user content, after the "
         "cached prefix (lets agents share one cached system prompt)",
+    )
+    skills: list[str] = Field(
+        default_factory=list,
+        description="Prompt files under prompts/ appended to the system prompt, inside the cached prefix "
+        "(e.g. the Narrator's game-mastering craft)",
     )
     effort: Literal["low", "medium", "high", "xhigh", "max"] | None = None
     batch: bool = Field(False, description="Send through the Batch API (K5)")

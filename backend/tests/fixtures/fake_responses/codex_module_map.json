@@ -1,0 +1,124 @@
+{
+ "_comment": "Lantern Wreck test module, compile section map (generated)",
+ "default": {
+  "overview": "The ore hauler Lantern drifts dark at the edge of the belt. The salvage claim is yours if nobody aboard objects.",
+  "gm_overview": "Captain Oda Renn smuggled a stolen reactor core aboard. When it leaked she vented the crew to hide it, and now hides on the bridge. The core goes critical ten turns after the players board.",
+  "start_node": "airlock",
+  "crunch_override": "",
+  "nodes": [
+   {
+    "id": "airlock",
+    "name": "Airlock",
+    "start_knowledge": "visited",
+    "description": {
+     "id": "airlock_desc",
+     "text": "A cold airlock with a cracked window. Your tug's umbilical hisses behind you.",
+     "visibility": "known",
+     "page": 2
+    },
+    "details": [],
+    "exits": [
+     {
+      "to": "cargo_hold",
+      "name": "Hatch into the cargo hold",
+      "visibility": "known",
+      "requires": "",
+      "locked_text": ""
+     }
+    ],
+    "set_piece": false,
+    "gm_notes": "The players can undock from here at any time (set left_wreck)."
+   },
+   {
+    "id": "cargo_hold",
+    "name": "Cargo hold",
+    "start_knowledge": "rumoured",
+    "description": {
+     "id": "cargo_hold_desc",
+     "text": "Crates stacked to the ceiling, most of them empty, and a damaged loader drone twitching by the far wall.",
+     "visibility": "known",
+     "page": 2
+    },
+    "details": [
+     {
+      "id": "cargo_marked_crate",
+      "text": "One crate is stencilled with radiation warnings.",
+      "visibility": "discoverable",
+      "page": 2
+     }
+    ],
+    "exits": [
+     {
+      "to": "airlock",
+      "name": "Hatch back to the airlock",
+      "visibility": "known",
+      "requires": "",
+      "locked_text": ""
+     },
+     {
+      "to": "bridge",
+      "name": "Ladder up to the bridge",
+      "visibility": "known",
+      "requires": "",
+      "locked_text": ""
+     },
+     {
+      "to": "engine_room",
+      "name": "Heavy door aft",
+      "visibility": "known",
+      "requires": "",
+      "locked_text": ""
+     }
+    ],
+    "set_piece": false,
+    "gm_notes": ""
+   },
+   {
+    "id": "bridge",
+    "name": "Bridge",
+    "start_knowledge": "unknown",
+    "description": {
+     "id": "bridge_desc",
+     "text": "A dim bridge that smells of stale coffee; the navigation console glows.",
+     "visibility": "known",
+     "page": 3
+    },
+    "details": [],
+    "exits": [
+     {
+      "to": "cargo_hold",
+      "name": "Ladder down to the cargo hold",
+      "visibility": "known",
+      "requires": "",
+      "locked_text": ""
+     }
+    ],
+    "set_piece": false,
+    "gm_notes": ""
+   },
+   {
+    "id": "engine_room",
+    "name": "Engine room",
+    "start_knowledge": "unknown",
+    "description": {
+     "id": "engine_room_desc",
+     "text": "Hot, close air that glows faintly around the reactor housing.",
+     "visibility": "known",
+     "page": 4
+    },
+    "details": [],
+    "exits": [
+     {
+      "to": "cargo_hold",
+      "name": "Heavy door forward",
+      "visibility": "known",
+      "requires": "",
+      "locked_text": ""
+     }
+    ],
+    "set_piece": true,
+    "gm_notes": ""
+   }
+  ]
+ }
+}

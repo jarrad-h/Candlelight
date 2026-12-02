@@ -89,6 +89,21 @@ class NarrationOutput(Out):
     beats: list[dict]
 
 
+class StatValue(Out):
+    key: str
+    value: int
+
+
+class StatCheckOutput(Out):
+    """C13: an NPC's compiled stat block re-read against its source page."""
+
+    matches: bool = Field(description="true if the recorded numbers match the page")
+    health: int = Field(description="Health as printed on the page; -1 if the page gives none")
+    values: list[StatValue] = Field(description="Each stat as printed, by the recorded stat's key")
+    note: str = Field(description="What differs, briefly, without quoting the book")
+    confidence: float = Field(description="0 to 1")
+
+
 GAME_OUTPUT_SCHEMAS: dict[str, type[BaseModel]] = {
     "intent": IntentOutput,
     "ruling": RulingOutput,
@@ -96,6 +111,7 @@ GAME_OUTPUT_SCHEMAS: dict[str, type[BaseModel]] = {
     "scribe": ScribeOutput,
     "flavour": FlavourOutput,
     "narration": NarrationOutput,
+    "stat_check": StatCheckOutput,
 }
 # Tool sets an agent can use instead of a structured output (agent field ``tools``).
 TOOL_SETS: dict[str, dict[str, type[BaseModel]]] = {"beats": BEAT_TYPES}

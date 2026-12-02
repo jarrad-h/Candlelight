@@ -209,6 +209,10 @@ def check_references(defs: Definitions) -> list[str]:
             task = Path(agent.task_prompt)
             if task.is_absolute() or ".." in task.parts or not (defs.prompts_dir / task).is_file():
                 errors.append(f"{where}: task_prompt: no file prompts/{agent.task_prompt}")
+        for skill in agent.skills:
+            path = Path(skill)
+            if path.is_absolute() or ".." in path.parts or not (defs.prompts_dir / path).is_file():
+                errors.append(f"{where}: skills: no file prompts/{skill}")
         if agent.estimate_output_tokens > agent.output_budget_tokens:
             errors.append(f"{where}: estimate_output_tokens: larger than output_budget_tokens")
 

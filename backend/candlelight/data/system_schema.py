@@ -169,6 +169,10 @@ class TableRow(Strict):
     high: int
     result: str
     effects: list[Step] = Field(default_factory=list)
+    grants_items: list[Id] = Field(default_factory=list, description="V9: items this row gives in creation")
+    loose_items: list[str] = Field(
+        default_factory=list, description="V9: gear this row gives that isn't in the item list (a pet, a keepsake)"
+    )
 
 
 class Table(Strict):
@@ -237,6 +241,8 @@ class CreationOption(Strict):
     description: str = ""
     effects: list[Step] = Field(default_factory=list)
     grants_skills: list[Id] = Field(default_factory=list)
+    grants_items: list[Id] = Field(default_factory=list, description="V9: starting gear (item IDs)")
+    loose_items: list[str] = Field(default_factory=list, description="V9: gear not in the item list, by name")
 
 
 class CreationStep(Strict):
@@ -252,6 +258,13 @@ class CreationStep(Strict):
     options: list[CreationOption] = Field(default_factory=list)
     choose: int = 1
     text: str = ""
+    grants_items: list[Id] = Field(default_factory=list, description="V9: gear everyone gets at this step")
+    loose_items: list[str] = Field(default_factory=list, description="V9: gear not in the item list, by name")
+    when: str | None = Field(
+        None,
+        description="E4 (playtest 2026-12-01): the step runs only if true, e.g. 'choices.choose_class.android'; "
+        "otherwise it is skipped",
+    )
     source: Cite | None = None
 
 
@@ -338,7 +351,9 @@ def check_system_schema(schema: SystemSchema, dial_presets: set[str] | None = No
         except ExprError as e:
             err(f"{where}: {e}")
 
-    def expr(where: str, text: str | None, local_vars: dict[str, str], inputs: set[str]) -> None:
+    def expr(
+        where: str, text: str | None, local_vars: dict[str, str], inputs: set[str], choices: dict | None = None
+    ) -> None:
         if text is None:
             return
         try:
@@ -360,6 +375,9 @@ def check_system_schema(schema: SystemSchema, dial_presets: set[str] | None = No
             elif root == "input":
                 if len(path) != 2 or path[1] not in inputs:
                     err(f"{where}: '{'.'.join(path)}' is not a declared input")
+            elif root == "choices" and choices is not None:
+                if len(path) != 3 or path[1] not in choices or path[2] not in choices[path[1]]:
+                    err(f"{where}: '{'.'.join(path)}' is not an option of an earlier choice step")
             else:
                 err(f"{where}: unknown name '{'.'.join(path)}'")
 
@@ -457,6 +475,9 @@ def check_system_schema(schema: SystemSchema, dial_presets: set[str] | None = No
             err(f"{at}: rows cover {covered[0][0]}-{covered[-1][1]} but {t.dice} rolls {lo}-{hi}")
         for j, row in enumerate(t.rows):
             steps(f"{at}.rows[{j}]", row.effects, {}, set())
+            for item in row.grants_items:
+                if item not in ids["items"]:
+                    err(f"{at}.rows[{j}]: grants unknown item '{item}'")
 
     for rt in schema.reference_tables:
         at = f"reference_tables.{rt.id}"
@@ -490,11 +511,15 @@ def check_system_schema(schema: SystemSchema, dial_presets: set[str] | None = No
     for item in schema.items:
         cite(f"items.{item.id}", item.source)
 
+    earlier_choices: dict[str, set[str]] = {}
     for c in schema.creation:
         at = f"creation.{c.id}"
         cite(at, c.source)
         dice(at, c.dice)
         expr(f"{at}.value", c.value, {}, set())
+        expr(f"{at}.when", c.when, {}, set(), earlier_choices)
+        if c.kind == "choice":
+            earlier_choices[c.id] = {o.id for o in c.options}
         if c.table is not None and c.table not in ids["tables"]:
             err(f"{at}: unknown table '{c.table}'")
         if c.kind == "roll" and not (c.dice or c.table):
@@ -510,6 +535,12 @@ def check_system_schema(schema: SystemSchema, dial_presets: set[str] | None = No
             for sk in opt.grants_skills:
                 if sk not in ids["skills"]:
                     err(f"{at}.options.{opt.id}: grants unknown skill '{sk}'")
+            for item in opt.grants_items:
+                if item not in ids["items"]:
+                    err(f"{at}.options.{opt.id}: grants unknown item '{item}'")
+        for item in c.grants_items:
+            if item not in ids["items"]:
+                err(f"{at}: grants unknown item '{item}'")
 
     intents: set[str] = set()
     for i, a in enumerate(schema.action_map):

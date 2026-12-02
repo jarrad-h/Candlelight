@@ -22,16 +22,33 @@ from typing import Any, Literal
 
 from pydantic import BaseModel
 
+from candlelight.data.library_modules import LibraryModules
 from candlelight.data.loader import DataStore
+from candlelight.data.models import Scenario
 from candlelight.engine.beats import BeatOutcome, apply_beats
 from candlelight.engine.creation import CreationAction, CreationError, creation_act, current_step, start_creation
 from candlelight.engine.dial import clerk_needed, narrator_tier, needs_roll, resolve_dial
-from candlelight.engine.game import end_turn, new_game, player_check, run_mechanic_on_state
+from candlelight.engine.game import (
+    end_turn,
+    fix_npc_health,
+    new_game,
+    noticed_npcs,
+    player_check,
+    present_npcs,
+    run_mechanic_on_state,
+)
 from candlelight.engine.state import Event, GameState, JournalEntry
-from candlelight.engine.view import PlayerView, player_view
+from candlelight.engine.view import PlayerView, player_events, player_view
 from candlelight.engine.world import World
 from candlelight.harness.agents import AgentCall, AgentCaller, SessionLogBackend
-from candlelight.harness.outputs import FlavourOutput, IntentOutput, LoreRanking, RulingOutput, ScribeOutput
+from candlelight.harness.outputs import (
+    FlavourOutput,
+    IntentOutput,
+    LoreRanking,
+    RulingOutput,
+    ScribeOutput,
+    StatCheckOutput,
+)
 from candlelight.harness.packet import (
     intent_packet,
     intent_prefix,
@@ -93,6 +110,7 @@ class TurnResult(BaseModel):
     audit: bool
     view: PlayerView
     meta: bool = False  # H11: an out-of-game question; the world didn't change
+    attacked: list[str] = []  # C13: NPCs the character attacked this turn (hit or miss)
 
 
 META_BEATS = ("offer_choices", "ruling")  # H11: all an answer to an out-of-game question may do
@@ -109,6 +127,7 @@ class Harness:
         self.client = client
         self.store = sessions
         self.library = library
+        self.library_modules = LibraryModules(library)
         self.open: dict[str, GameSession] = {}
         self._saved_at: dict[str, float] = {}  # our last auto save per session, to spot outside edits
 
@@ -118,9 +137,17 @@ class Harness:
 
     # --- sessions (S1-S3) ---
 
+    def scenarios(self) -> dict[str, Scenario]:
+        """Hand-written scenarios plus playable compiled modules from the library (m3)."""
+        compiled, _ = self.library_modules.scan(self.defs)
+        return {**compiled, **self.defs.scenarios}
+
     def world_for(self, scenario: str) -> World:
-        sc = self.defs.scenarios.get(scenario)
+        sc = self.scenarios().get(scenario)
         if sc is None:
+            _, problems = self.library_modules.scan(self.defs)
+            if scenario in problems:
+                raise HarnessError(f"module '{scenario}' can't be played: {problems[scenario]}")
             raise HarnessError(f"unknown scenario '{scenario}'")
         return World(sc.system, sc.module)
 
@@ -397,7 +424,13 @@ class Harness:
         view = player_view(world, state)
         await emit("state", view.model_dump())
         await emit("done", {"audit": audit})
-        return TurnResult(narration=prose, events=events, beats=outcomes, audit=audit, view=view, meta=meta)
+        attacked: list[str] = []
+        if intent is not None and intent.action in defs.game.verify_on_intents and not meta:
+            here = [n for n in noticed_npcs(world, state) if n in present_npcs(world, state)]
+            attacked = [t for t in intent.targets if t in here] or here[:1]
+        return TurnResult(
+            narration=prose, events=events, beats=outcomes, audit=audit, view=view, meta=meta, attacked=attacked
+        )
 
     async def _clarify(
         self, gs: GameSession, state: GameState, text: str, intent: IntentOutput, caller: AgentCaller, emit: Emit
@@ -497,34 +530,161 @@ class Harness:
 
     # --- after the turn (H8) ---
 
-    async def post_turn(self, gs: GameSession, result: TurnResult) -> int:
-        """Scribe: new ledger facts and journal lines from the turn just played. Returns facts added."""
+    async def post_turn(self, gs: GameSession, result: TurnResult, logged: dict | None = None) -> int:
+        """Post-turn step, off the critical path: C13 re-verification, then the Scribe (new ledger
+        facts and journal lines). Returns facts added. ``logged`` is the row a replay re-applies:
+        its verifier verdicts are used as logged, so a replay never depends on the library cache."""
         if not result.narration or result.meta or gs.state.creation is not None:
             return 0
         caller = AgentCaller(self.client, self.store, gs.id, gs.state.turn)
+        state = gs.state.model_copy(deep=True)
+        verdicts = await self._verify_npcs(
+            gs, state, result, caller, None if logged is None else logged.get("verify", [])
+        )
         content = json.dumps(
             {
                 "narration": result.narration,
-                "events": [e.text for e in result.events if e.kind != "error"],
-                "location": gs.world.nodes[gs.state.node].name,
-                "recent_facts": [e.text for e in gs.state.ledger[-10:]],
+                "events": [e["text"] for e in player_events(result.events)],  # nothing GM-only in the journal
+                "location": gs.world.nodes[state.node].name,
+                "recent_facts": [e.text for e in state.ledger[-10:]],
             },
             ensure_ascii=False,
         )
-        try:
-            res = await caller.call(ModelRequest("scribe", (Part(text=content),), custom_id=f"sc-{gs.state.turn}"))
-        except SpendCapError:
+        res = None
+        if not (logged or {}).get("scribe_skipped"):
+            try:
+                res = await caller.call(ModelRequest("scribe", (Part(text=content),), custom_id=f"sc-{state.turn}"))
+            except SpendCapError:
+                res = None
+        if res is None and not verdicts:
             return 0
-        state = gs.state.model_copy(deep=True)
-        added = 0
-        if isinstance(res.parsed, ScribeOutput):
-            added = self._apply_scribe(state, res.parsed)
+        added = self._apply_scribe(state, res.parsed) if res is not None and isinstance(res.parsed, ScribeOutput) else 0
         gs.state = state
-        # Logged as its own row, so a replay runs the Scribe exactly where it ran (S2).
-        self.store.log_turn(gs.id, state.turn, "scribe", {}, {"state_hash": state_hash(state), "facts": added})
+        # Logged as its own row, so a replay runs this step exactly where it ran (S2).
+        self.store.log_turn(
+            gs.id,
+            state.turn,
+            "scribe",
+            {},
+            {"state_hash": state_hash(state), "facts": added, "verify": verdicts, "scribe_skipped": res is None},
+        )
         self.autosave(gs)
         gs.last.agents += caller.calls
         return added
+
+    # --- C13: lazy re-verification ---
+
+    def _verify_candidates(self, gs: GameSession, state: GameState, result: TurnResult) -> list[str]:
+        """NPCs that just started to matter: attacked or harmed this turn, or present when the
+        character was hit."""
+        out: list[str] = list(result.attacked)
+        for b in result.beats:
+            if not b.ok:
+                continue
+            if b.beat.get("type") == "npc_harm":
+                out.append(b.beat["npc"])
+            elif b.beat.get("type") == "apply_mechanic":
+                out += [n for n in noticed_npcs(gs.world, state) if n in present_npcs(gs.world, state)]
+        return [n for n in dict.fromkeys(out) if n not in state.verified_npcs]
+
+    def _source_page(self, module: str, page: int) -> str | None:
+        manifest = self.defs.sources.get(module)
+        if manifest is None:
+            return None
+        for book in manifest.books:
+            path = self.library / "compiled" / module / "pages" / f"{book.id}.json"
+            if book.role == "module" and path.is_file():
+                pages = json.loads(path.read_text(encoding="utf-8"))["pages"]
+                found = next((p["text"] for p in pages if p["page"] == page), None)
+                if found is not None:
+                    return found
+        return None
+
+    async def _verify_npcs(
+        self, gs: GameSession, state: GameState, result: TurnResult, caller: AgentCaller, logged: list[dict] | None
+    ) -> list[dict]:
+        """C13: the first time an NPC matters, re-read their stat block against its page (Small).
+        Verdicts are cached per module in the library and returned for the turn log; a confident
+        disagreement fixes this session's NPC health and is listed in ``play_flags.json``."""
+        if logged is not None:  # replay: apply what was logged, touch nothing in the library
+            for v in logged:
+                state.verified_npcs.append(v["npc"])
+                if v.get("check"):
+                    self._apply_check(gs, state, result, v["npc"], StatCheckOutput.model_validate(v["check"]), False)
+            return logged
+        if gs.scenario in self.defs.scenarios or "stat_verifier" not in self.defs.agents:
+            return []  # hand-written scenarios have no source pages
+        out = self.library / "compiled" / gs.scenario
+        agent = self.defs.agents["stat_verifier"]
+        verdicts: list[dict] = []
+        for npc_id in self._verify_candidates(gs, state, result):
+            npc = gs.world.npcs[npc_id]
+            stats = npc.stats
+            page_text = self._source_page(gs.scenario, stats.source_page) if stats and stats.source_page else None
+            check: StatCheckOutput | None = None
+            if stats is not None and page_text is not None:
+                record = {"name": npc.name, "stats": stats.model_dump()}
+                prompt = self.defs.prompt_path("stat_verifier").read_text(encoding="utf-8")
+                model = self.defs.tiers[agent.tier].model
+                key = hashlib.sha256(
+                    json.dumps([record, page_text, prompt, model], sort_keys=True).encode()
+                ).hexdigest()[:24]
+                cache = out / "verify" / f"{npc_id}.json"
+                cached = json.loads(cache.read_text(encoding="utf-8")) if cache.is_file() else None
+                if cached is not None and cached.get("key") == key:
+                    check = StatCheckOutput.model_validate(cached["result"])
+                else:
+                    content = json.dumps(
+                        {"npc": record, "page": stats.source_page, "page_text": page_text}, ensure_ascii=False
+                    )
+                    try:
+                        res = await caller.call(
+                            ModelRequest("stat_verifier", (Part(text=content),), custom_id=f"sv-{npc_id}")
+                        )
+                    except SpendCapError:
+                        break  # not verified: it is tried again next time the NPC matters
+                    if isinstance(res.parsed, StatCheckOutput):
+                        check = res.parsed
+                        cache.parent.mkdir(parents=True, exist_ok=True)
+                        cache.write_text(
+                            json.dumps({"key": key, "result": check.model_dump()}, indent=1), encoding="utf-8"
+                        )
+            state.verified_npcs.append(npc_id)
+            verdicts.append({"npc": npc_id, "check": check.model_dump() if check else None})
+            if check is not None:
+                self._apply_check(gs, state, result, npc_id, check, True)
+        return verdicts
+
+    def _apply_check(
+        self, gs: GameSession, state: GameState, result: TurnResult, npc_id: str, check: StatCheckOutput, write: bool
+    ) -> None:
+        stats = gs.world.npcs[npc_id].stats
+        if stats is None or check.matches or check.health < 0 or check.health == stats.health:
+            return
+        applied = check.confidence >= self.defs.game.verify_min_confidence
+        if applied:
+            result.events.extend(fix_npc_health(gs.world, state, npc_id, check.health, check.note))
+        if write:
+            self._play_flag(
+                self.library / "compiled" / gs.scenario, npc_id, stats.source_page or 0, check, stats.health, applied
+            )
+
+    def _play_flag(
+        self, out: Path, npc_id: str, page: int, check: StatCheckOutput, recorded: int | None, applied: bool
+    ) -> None:
+        """Listed for a correction. The verifier's free-text note stays out (C10: review.md shows this)."""
+        path = out / "play_flags.json"
+        flags = json.loads(path.read_text(encoding="utf-8")) if path.is_file() else []
+        book = next((b.id for b in self.defs.sources[out.name].books if b.role == "module"), "?")
+        message = (
+            f"health re-read in play as {check.health} (compiled {recorded}); "
+            + ("applied to the session" if applied else f"not applied (confidence {check.confidence:.2f})")
+            + "; add a correction"
+        )
+        flags = [f for f in flags if f["record"] != npc_id] + [
+            {"book": book, "page": page, "record": npc_id, "kind": "npc", "message": message}
+        ]
+        path.write_text(json.dumps(flags, indent=1), encoding="utf-8")
 
     def _apply_scribe(self, state: GameState, out: ScribeOutput) -> int:
         added = 0
@@ -621,7 +781,7 @@ async def replay(harness: Harness, sid: str, save: str) -> ReplayReport:
                 if t["kind"] == "scribe":
                     if last_result is None:
                         return diverged(f"turn log {t['seq']}: Scribe row without a turn before it")
-                    await h.post_turn(gs, last_result)
+                    await h.post_turn(gs, last_result, logged=t["output"])
                 elif t["kind"] == "creation":
                     h.create(gs, CreationAction.model_validate(t["input"]))
                 elif t["kind"] == "debug":

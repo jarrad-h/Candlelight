@@ -31,8 +31,10 @@ Clone outside OneDrive to `C:\Dev\Candlelight`:
 gh repo clone jarrad-h/Candlelight C:\Dev\Candlelight
 cd C:\Dev\Candlelight
 uv sync                          # once the backend exists (m1)
-npm --prefix frontend install    # once the frontend exists (m2)
+npm --prefix frontend ci         # once the frontend exists (m2); after pulls that change frontend/package-lock.json
 ```
+
+If PowerShell says `npm.ps1 cannot be loaded because running scripts is disabled on this system`, either use `npm.cmd` in place of `npm` (no settings change), or allow local scripts once for your user: `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` (answer `Y`).
 
 ## 3. API keys (local only, never committed)
 

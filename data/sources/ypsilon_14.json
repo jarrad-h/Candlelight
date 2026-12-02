@@ -1,0 +1,9 @@
+{
+  "name": "The Haunting of Ypsilon 14",
+  "kind": "module",
+  "system": "mothership",
+  "sources_dir": "library/sources",
+  "books": [
+    {"id": "ypsilon_14", "title": "The Haunting of Ypsilon 14", "file": "the_haunting_of_ypsilon_14.pdf", "role": "module"}
+  ]
+}

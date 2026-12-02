@@ -9,15 +9,16 @@ module's start node.
 
 from __future__ import annotations
 
+import re
 from typing import Literal
 
 from pydantic import BaseModel, Field
 
 from candlelight.data.system_schema import CreationStep
-from candlelight.engine.evaluate import evaluate_int
+from candlelight.engine.evaluate import evaluate_int, truthy
 from candlelight.engine.game import _rng, _store_rng, enter_node
 from candlelight.engine.mechanics import run_steps, set_value, sheet_lookup
-from candlelight.engine.state import Event, GameState
+from candlelight.engine.state import Event, GameState, ItemStack
 from candlelight.engine.world import World
 
 SET_ROOTS = ("stats", "saves", "resources")
@@ -49,6 +50,44 @@ def _write(world: World, state: GameState, step: CreationStep, value: int, text:
     return f"{step.name}: {state.character.fields[target]}"
 
 
+def _give(
+    world: World, state: GameState, items: list[str], events: list[Event], why: str, loose: list[str] = ()
+) -> None:
+    """V9: starting gear into the sheet (stacking repeats). ``loose`` are items not in the system's
+    item list, kept by name (a pet, a keepsake)."""
+    names = {i.id: i.name for i in world.system.items}
+    stacks = [(i, "") for i in items] + [(f"loose:{_slug(n)}", n.strip()) for n in loose if n.strip()]
+    if not stacks:
+        return
+    for item, name in stacks:
+        stack = next((s for s in state.character.items if s.id == item), None)
+        if stack is None:
+            state.character.items.append(ItemStack(id=item, name=name))
+        else:
+            stack.qty += 1
+    labels = [name or names.get(i, i) for i, name in stacks]
+    events.append(Event(kind="note", text=f"{why}: {', '.join(labels)}", data={"items": [i for i, _ in stacks]}))
+
+
+def _slug(text: str) -> str:
+    return re.sub(r"[^a-z0-9]+", "_", text.lower()).strip("_") or "item"
+
+
+def _choices_lookup(state: GameState):
+    """``choices.<step>.<option>`` is 1 once that option was chosen (creation step conditions)."""
+
+    def lookup(path: tuple[str, ...]) -> float:
+        if path[0] == "choices" and len(path) == 3:
+            return 1 if path[2] in state.character.choices.get(path[1], []) else 0
+        return 0
+
+    return lookup
+
+
+def step_applies(world: World, state: GameState, step: CreationStep) -> bool:
+    return truthy(step.when, sheet_lookup(world, state.character, extra=_choices_lookup(state)))
+
+
 def _finish(world: World, state: GameState, events: list[Event]) -> GameState:
     lookup = sheet_lookup(world, state.character)
     for r in world.system.resources:
@@ -69,6 +108,9 @@ def _auto(world: World, state: GameState, events: list[Event]) -> GameState:
         step = current_step(world, state)
         if step is None:
             return _finish(world, state, events)
+        if not step_applies(world, state, step):  # e.g. another class's loadout
+            state.creation.step += 1
+            continue
         if step.kind != "derived":
             return state
         value = evaluate_int(step.value or "0", sheet_lookup(world, state.character))
@@ -111,6 +153,7 @@ def creation_act(world: World, state: GameState, act: CreationAction) -> tuple[G
                 row = next((row for row in table.rows if row.low <= r.total <= row.high), table.rows[-1])
                 text = _write(world, state, step, r.total, row.result)
                 run_steps(rng, world, state.character, row.effects, events)
+                _give(world, state, row.grants_items, events, "Gear", row.loose_items)
             else:
                 r = rng.roll(step.dice or "d100")
                 text = _write(world, state, step, r.total)
@@ -129,6 +172,13 @@ def creation_act(world: World, state: GameState, act: CreationAction) -> tuple[G
             picked = list(dict.fromkeys(act.options))
             if len(picked) != step.choose or any(p not in valid for p in picked):
                 raise CreationError(f"choose {step.choose} of {sorted(valid)}")
+            held = set(state.character.skills) | {sk for p in picked for sk in valid[p].grants_skills}
+            for p in picked:
+                for sk in valid[p].grants_skills:
+                    needs = world.skills[sk].requires_any if sk in world.skills else []
+                    if needs and not set(needs) & held:
+                        names = ", ".join(world.skills[n].name if n in world.skills else n for n in needs)
+                        raise CreationError(f"{valid[p].name} needs one of: {names}")
             rng = _rng(state)
             for p in picked:
                 opt = valid[p]
@@ -136,6 +186,7 @@ def creation_act(world: World, state: GameState, act: CreationAction) -> tuple[G
                 for sk in opt.grants_skills:
                     if sk not in state.character.skills:
                         state.character.skills.append(sk)
+                _give(world, state, opt.grants_items, events, f"Gear from {opt.name}", opt.loose_items)
             _store_rng(state, rng)
             state.character.choices[step.id] = picked
             text = f"{step.name}: {', '.join(valid[p].name for p in picked)}"
@@ -144,6 +195,7 @@ def creation_act(world: World, state: GameState, act: CreationAction) -> tuple[G
             if act.action != "continue":
                 raise CreationError(f"step '{step.name}' is read and continued")
             text = step.name
+    _give(world, state, step.grants_items, events, "Gear", step.loose_items)
     state.creation.log.append(text)
     state.creation.step += 1
     return _auto(world, state, events), events

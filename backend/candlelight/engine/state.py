@@ -21,6 +21,7 @@ class Model(BaseModel):
 class ItemStack(Model):
     id: str
     qty: int = 1
+    name: str = ""  # V9 loose gear: an item not in the system's item list ("loose:<slug>" IDs)
 
 
 class CharacterSheet(Model):
@@ -33,6 +34,13 @@ class CharacterSheet(Model):
     items: list[ItemStack] = Field(default_factory=list)
     choices: dict[str, list[str]] = Field(default_factory=dict, description="Creation step -> chosen option IDs")
     fields: dict[str, str] = Field(default_factory=dict, description="Free sheet fields (table results, notes)")
+
+
+class ClueMove(Model):
+    """N6: where a clue now is after the plan broke (exactly one of node or npc)."""
+
+    node: str | None = None
+    npc: str | None = None
 
 
 class NpcState(Model):
@@ -104,6 +112,8 @@ class GameState(Model):
     knowledge: dict[str, Knowledge] = Field(default_factory=dict)
     revealed: list[str] = Field(default_factory=list)
     clues_found: list[str] = Field(default_factory=list)
+    clue_moves: dict[str, ClueMove] = Field(default_factory=dict, description="N6: relocated clues")
+    verified_npcs: list[str] = Field(default_factory=list, description="C13: stat blocks re-read this session")
     flags: dict[str, bool | int | str] = Field(default_factory=dict)
     npcs: dict[str, NpcState] = Field(default_factory=dict)
     hazards_fired: list[str] = Field(default_factory=list)
@@ -151,6 +161,7 @@ class Event(Model):
         "choices",
         "pending_check",
         "ruling",
+        "relocation",
         "error",
     ]
     text: str

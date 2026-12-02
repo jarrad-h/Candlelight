@@ -15,8 +15,17 @@ import re
 from dataclasses import dataclass
 
 from candlelight.data.module_graph import Fact
-from candlelight.engine.game import exit_known, exit_open, noticed_npcs, npcs_at, present_npcs
-from candlelight.engine.mechanics import resource_max
+from candlelight.engine.game import (
+    clue_available,
+    clue_place,
+    exit_known,
+    exit_open,
+    missed_clues,
+    noticed_npcs,
+    npcs_at,
+    stranded_clues,
+)
+from candlelight.engine.mechanics import max_holders, resource_max
 from candlelight.engine.state import Event, GameState, LedgerEntry
 from candlelight.engine.world import World
 from candlelight.harness.outputs import IntentOutput
@@ -80,6 +89,7 @@ def _fact(f: Fact, state: GameState) -> dict:
 
 def sheet_summary(world: World, state: GameState) -> dict:
     c = state.character
+    items = {i.id: i for i in world.system.items}
 
     def named(defs: dict, store: dict[str, int]) -> dict[str, int]:
         return {defs[k].name: v for k, v in store.items() if k in defs}
@@ -91,11 +101,17 @@ def sheet_summary(world: World, state: GameState) -> dict:
         "resources": {
             world.resources[k].name: (f"{v}/{m}" if (m := resource_max(world, c, k)) is not None else v)
             for k, v in c.resources.items()
-            if k in world.resources
+            if k in world.resources and k not in max_holders(world)
         },
         "skills": [world.skills[k].name for k in c.skills if k in world.skills],
         "conditions": [world.conditions[k].name for k in c.conditions if k in world.conditions],
-        "items": [i.id for i in c.items],
+        "items": [
+            (items[i.id].name if i.id in items else (i.name or i.id)) + (f" x{i.qty}" if i.qty != 1 else "")
+            for i in c.items
+        ],
+        # Rolled table results and other sheet notes (loadout, trinket, patch): the Narrator must
+        # see them too (playtest 2026-12-01: it said "no items" while the loadout was on the sheet).
+        "notes": dict(c.fields),
     }
 
 
@@ -152,7 +168,6 @@ def scene_packet(
     """The Narrator's per-turn content (H6). ``keep_seqs`` (from the Lorekeeper) orders which
     ledger entries to keep when cutting."""
     node = world.nodes[state.node]
-    here = present_npcs(world, state)
     words = set(WORD.findall(player_input.lower()))
     location = {
         "id": node.id,
@@ -205,7 +220,7 @@ def scene_packet(
     clues_here = [
         {"id": c.id, "text": c.fact.text, "how": c.how, "found": c.id in state.clues_found}
         for c in world.graph.clues
-        if c.node == state.node or (c.npc and c.npc in here)
+        if clue_available(world, state, c.id)
     ]
     packet: dict = {
         "turn": state.turn,
@@ -224,6 +239,25 @@ def scene_packet(
         ],
         "adventure_secrets": world.graph.gm_overview,
         "clues_found": [world.clues[c].fact.text for c in state.clues_found if c in world.clues],
+        "stranded_clues": [
+            {
+                "id": c,
+                "text": world.clues[c].fact.text,
+                "points_to": world.conclusions[world.clues[c].points_to].text,
+                "relocate_hint": world.clues[c].relocate_hint,
+            }
+            for c in stranded_clues(world, state)
+        ],
+        "missed_clues": [
+            {
+                "id": c,
+                "text": world.clues[c].fact.text,
+                "at": world.nodes[clue_place(world, state, c)[0] or ""].name,
+                "points_to": world.conclusions[world.clues[c].points_to].text,
+                "relocate_hint": world.clues[c].relocate_hint,
+            }
+            for c in missed_clues(world, state)
+        ],
         "pending_check": state.pending_check.model_dump() if state.pending_check else None,
         "ending": state.ending,
     }

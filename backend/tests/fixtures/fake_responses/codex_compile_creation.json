@@ -16,7 +16,10 @@
     "source": {
      "book": "salvage_rules_book",
      "page": 2
-    }
+    },
+    "grants_items": [],
+    "loose_items": [],
+    "when": ""
    },
    {
     "id": "roll_wits",
@@ -32,7 +35,10 @@
     "source": {
      "book": "salvage_rules_book",
      "page": 2
-    }
+    },
+    "grants_items": [],
+    "loose_items": [],
+    "when": ""
    },
    {
     "id": "roll_reflex",
@@ -48,7 +54,10 @@
     "source": {
      "book": "salvage_rules_book",
      "page": 2
-    }
+    },
+    "grants_items": [],
+    "loose_items": [],
+    "when": ""
    },
    {
     "id": "roll_nerve",
@@ -64,7 +73,10 @@
     "source": {
      "book": "salvage_rules_book",
      "page": 2
-    }
+    },
+    "grants_items": [],
+    "loose_items": [],
+    "when": ""
    },
    {
     "id": "roll_body",
@@ -80,7 +92,10 @@
     "source": {
      "book": "salvage_rules_book",
      "page": 2
-    }
+    },
+    "grants_items": [],
+    "loose_items": [],
+    "when": ""
    },
    {
     "id": "choose_role",
@@ -116,7 +131,11 @@
       ],
       "grants_skills": [
        "scavenging"
-      ]
+      ],
+      "grants_items": [
+       "cutting_torch"
+      ],
+      "loose_items": []
      },
      {
       "id": "rigger",
@@ -143,7 +162,9 @@
       ],
       "grants_skills": [
        "rigging"
-      ]
+      ],
+      "grants_items": [],
+      "loose_items": []
      }
     ],
     "choose": 1,
@@ -151,7 +172,12 @@
     "source": {
      "book": "salvage_rules_book",
      "page": 2
-    }
+    },
+    "grants_items": [
+     "hand_lamp"
+    ],
+    "loose_items": [],
+    "when": ""
    },
    {
     "id": "derive_health",
@@ -167,57 +193,10 @@
     "source": {
      "book": "salvage_rules_book",
      "page": 3
-    }
-   }
-  ],
-  "action_map": [
-   {
-    "intent": "sneak",
-    "description": "Move unseen or unheard.",
-    "resolution": "check",
-    "target": "stats.reflex",
-    "mechanic": "",
-    "notes": "",
-    "source": {
-     "book": "",
-     "page": 0
-    }
-   },
-   {
-    "intent": "force",
-    "description": "Break, lift or pry something by force.",
-    "resolution": "check",
-    "target": "stats.grit",
-    "mechanic": "",
-    "notes": "",
-    "source": {
-     "book": "",
-     "page": 0
-    }
-   },
-   {
-    "intent": "repair",
-    "description": "Fix, hack or jury-rig a machine.",
-    "resolution": "check",
-    "target": "stats.wits",
-    "mechanic": "",
-    "notes": "",
-    "source": {
-     "book": "",
-     "page": 0
-    }
-   },
-   {
-    "intent": "keep_calm",
-    "description": "Hold steady in the face of horror.",
-    "resolution": "",
-    "target": "",
-    "mechanic": "strain_check",
-    "notes": "",
-    "source": {
-     "book": "",
-     "page": 0
-    }
+    },
+    "grants_items": [],
+    "loose_items": [],
+    "when": ""
    }
   ]
  }

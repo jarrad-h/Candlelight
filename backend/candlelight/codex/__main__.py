@@ -3,11 +3,13 @@
   estimate <manifest>            work out what a run would call and cost; saves a plan (C16)
   run <plan_id> --approve        run exactly that plan; refuses if anything changed
       [--keep-compile]           reuse the last compiled rules instead of compiling (free)
-  correct <manifest>             re-apply corrections.json to the last compiled schema (free)
+  correct <manifest>             re-apply corrections.json to the last compiled schema or module (free)
+  full-review <module>           write full_review.md: the whole compiled module, SPOILERS (free)
   status <manifest>              the last run's result
   search <manifest> <words...>   search the rules index, with citations (C8)
 
-The model backend comes from CANDLELIGHT_MODEL_BACKEND (default ``fake``: no API spend).
+The model backend comes from CANDLELIGHT_MODEL_BACKEND (default ``fake``: no API spend). ``run``
+refuses the fake backend on your books (no ``--sources-dir``): fake answers are test content.
 Live ingestion needs ``CANDLELIGHT_MODEL_BACKEND=live`` and ANTHROPIC_API_KEY in ``.env``.
 """
 
@@ -25,6 +27,12 @@ from candlelight.codex.pipeline import CodexContext, CodexError, Plan, estimate,
 from candlelight.codex.rules_index import search
 from candlelight.data.loader import DataError, load_repo_definitions
 from candlelight.llm.client import ModelClientError, make_client
+
+FAKE_WARNING = (
+    "WARNING: the model backend is FAKE (canned test answers, no spend). To compile your books, set\n"
+    "CANDLELIGHT_MODEL_BACKEND=live (PowerShell: $env:CANDLELIGHT_MODEL_BACKEND = 'live'), then estimate again.\n"
+    "Fake runs are for the hand-written test books only (with --sources-dir)."
+)
 
 
 def format_plan(plan: Plan) -> str:
@@ -73,6 +81,8 @@ def main(argv: list[str] | None = None) -> int:
     )
     p = sub.add_parser("correct")
     p.add_argument("manifest")
+    p = sub.add_parser("full-review")
+    p.add_argument("manifest")
     p = sub.add_parser("status")
     p.add_argument("manifest")
     p = sub.add_parser("search")
@@ -98,21 +108,34 @@ def main(argv: list[str] | None = None) -> int:
 
         client = make_client(lambda: defs, paths.repo_root(), paths.library_dir(), paths.var_dir() / "candlelight.db")
         ctx = CodexContext(defs, client, paths.library_dir(), paths.repo_root(), args.sources_dir)
+        if args.command == "full-review":
+            from candlelight.codex.module import full_review
+
+            path = full_review(ctx, args.manifest)
+            print(f"Full review (spoilers): {path}")
+            return 0
         if args.command == "correct":
             report = reapply_corrections(ctx, args.manifest)
             print(
                 f"Corrections applied: {len(report.corrections)}; schema "
                 f"{'valid' if report.schema_valid else 'NOT valid'}."
             )
-            for e in report.schema_errors:
+            for e in getattr(report, "schema_errors", None) or getattr(report, "graph_errors", []):
                 print(f"  {e}")
             return 0 if report.schema_valid else 1
+        fake_on_books = client.backend.name == "fake" and args.sources_dir is None
         if args.command == "estimate":
+            if fake_on_books:
+                print(FAKE_WARNING + "\n")
             print(format_plan(estimate(ctx, args.manifest)))
             return 0
+        if fake_on_books:  # fake answers on real books make a wrong schema (2026-12-01)
+            print(f"codex: refusing to run on your books with the fake backend.\n{FAKE_WARNING}", file=sys.stderr)
+            return 1
         report = asyncio.run(run_plan(ctx, args.plan_id, args.approve, args.keep_compile))
+        what = "module graph" if getattr(report, "kind", "") == "module" else "schema"
         print(
-            f"Run finished: schema {'valid' if report.schema_valid else 'NOT valid'}, "
+            f"Run finished: {what} {'valid' if report.schema_valid else 'NOT valid'}, "
             f"spent US${report.spent_usd:.2f}, {report.flags} flags, {len(report.failed)} failed calls."
         )
         print(f"Review sheet: {paths.library_dir() / 'compiled' / report.manifest / 'review.md'}")

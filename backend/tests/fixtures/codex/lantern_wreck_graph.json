@@ -1,0 +1,81 @@
+{
+ "id": "lantern_wreck",
+ "name": "The Lantern Wreck",
+ "system": "salvage_rules",
+ "overview": "The ore hauler Lantern drifts dark at the edge of the belt. The salvage claim is yours if nobody aboard objects.",
+ "gm_overview": "Captain Oda Renn smuggled a stolen reactor core aboard. When it leaked she vented the crew to hide it, and now hides on the bridge. The core goes critical ten turns after the players board.",
+ "start_node": "airlock",
+ "flags": [
+  {"id": "left_wreck", "description": "The players undocked and left the Lantern."},
+  {"id": "truth_known", "description": "The players have worked out what the captain did.", "narrator_sets": false},
+  {"id": "core_critical", "description": "The leaking core has gone critical (set by the timer).", "narrator_sets": false}
+ ],
+ "nodes": [
+  {
+   "id": "airlock", "name": "Airlock", "start_knowledge": "visited",
+   "description": {"id": "airlock_desc", "text": "A cold airlock with a cracked window. Your tug's umbilical hisses behind you.", "visibility": "known", "source_page": 2},
+   "exits": [{"to": "cargo_hold", "name": "Hatch into the cargo hold"}],
+   "gm_notes": "The players can undock from here at any time (set left_wreck)."
+  },
+  {
+   "id": "cargo_hold", "name": "Cargo hold", "start_knowledge": "rumoured",
+   "description": {"id": "cargo_hold_desc", "text": "Crates stacked to the ceiling, most of them empty, and a damaged loader drone twitching by the far wall.", "visibility": "known", "source_page": 2},
+   "details": [{"id": "cargo_marked_crate", "text": "One crate is stencilled with radiation warnings.", "visibility": "discoverable", "source_page": 2}],
+   "exits": [
+    {"to": "airlock", "name": "Hatch back to the airlock"},
+    {"to": "bridge", "name": "Ladder up to the bridge"},
+    {"to": "engine_room", "name": "Heavy door aft"}
+   ]
+  },
+  {
+   "id": "bridge", "name": "Bridge", "start_knowledge": "unknown",
+   "description": {"id": "bridge_desc", "text": "A dim bridge that smells of stale coffee; the navigation console glows.", "visibility": "known", "source_page": 3},
+   "exits": [{"to": "cargo_hold", "name": "Ladder down to the cargo hold"}]
+  },
+  {
+   "id": "engine_room", "name": "Engine room", "start_knowledge": "unknown", "set_piece": true,
+   "description": {"id": "engine_room_desc", "text": "Hot, close air that glows faintly around the reactor housing.", "visibility": "known", "source_page": 4},
+   "exits": [{"to": "cargo_hold", "name": "Heavy door forward"}],
+   "hazards": [
+    {"id": "engine_radiation", "fact": {"id": "engine_radiation_fact", "text": "Radiation burns anyone who steps inside.", "visibility": "known", "source_page": 4}, "mechanic": "take_damage", "inputs": {"damage": "3"}, "fires": "on_enter", "once": true}
+   ],
+   "timers": [
+    {"id": "core_countdown", "name": "Core going critical", "turns": 10, "sets_flag": "core_critical", "anywhere": true}
+   ]
+  }
+ ],
+ "npcs": [
+  {
+   "id": "oda_renn", "name": "Captain Oda Renn", "node": "bridge",
+   "description": {"id": "oda_desc", "text": "A frightened woman in a captain's jacket, crouched behind the navigation console.", "visibility": "discoverable", "source_page": 3},
+   "motive": {"id": "oda_motive", "text": "She wants the salvagers gone before they find the core.", "visibility": "gm_only", "source_page": 3},
+   "voice": {"id": "oda_voice", "text": "Fast, nervous, always changing the subject.", "visibility": "gm_only", "source_page": 3},
+   "secrets": [{"id": "oda_secret", "text": "She vented the crew compartment to hide the leaking core.", "visibility": "discoverable", "source_page": 3}],
+   "stats": {"values": {"grit": 30, "wits": 45}, "health": 10, "source_page": 3},
+   "start_attitude": "wary"
+  },
+  {
+   "id": "loader_drone", "name": "Loader drone", "node": "cargo_hold",
+   "description": {"id": "drone_desc", "text": "A battered maintenance drone with one working clamp.", "visibility": "known", "source_page": 2},
+   "motive": {"id": "drone_motive", "text": "Guards the marked crate; attacks anyone who opens it.", "visibility": "gm_only", "source_page": 2},
+   "voice": {"id": "drone_voice", "text": "Warning chimes and grinding servos.", "visibility": "gm_only", "source_page": 2},
+   "stats": {"values": {"grit": 40, "reflex": 25}, "health": 8, "fields": {"attack": "clamp, 1d5 damage"}, "source_page": 2},
+   "start_attitude": "hostile"
+  }
+ ],
+ "conclusions": [{"id": "captain_vented_crew", "text": "The captain smuggled a stolen core and vented the crew to hide its leak."}],
+ "clues": [
+  {"id": "manifest_mismatch", "fact": {"id": "manifest_mismatch_fact", "text": "The cargo manifest lists only ore, but one crate is marked for a reactor core.", "visibility": "discoverable", "source_page": 2}, "points_to": "captain_vented_crew", "node": "cargo_hold", "how": "Search the crates or read the manifest", "relocate_hint": "Oda keeps a copy of the real manifest in her jacket."},
+  {"id": "captains_log", "fact": {"id": "captains_log_fact", "text": "The captain's log records the order to vent the crew compartment.", "visibility": "discoverable", "source_page": 3}, "points_to": "captain_vented_crew", "node": "bridge", "how": "Wits check to unlock the log", "relocate_hint": "A backup of the log sits in the airlock's docking computer."},
+  {"id": "burn_marks", "fact": {"id": "burn_marks_fact", "text": "Burn marks show where a second core was bolted in beside the first.", "visibility": "discoverable", "source_page": 4}, "points_to": "captain_vented_crew", "node": "engine_room", "how": "Look closely at the reactor housing", "relocate_hint": ""},
+  {"id": "oda_confession", "fact": {"id": "oda_confession_fact", "text": "Oda admits she vented the crew when the core began to leak.", "visibility": "discoverable", "source_page": 3}, "points_to": "captain_vented_crew", "npc": "oda_renn", "how": "Earn her trust", "relocate_hint": "", "added": true}
+ ],
+ "triggers": [
+  {"id": "truth_pieced", "when": "clues.manifest_mismatch + clues.captains_log + clues.burn_marks + clues.oda_confession >= 2", "effects": [{"op": "set_flag", "flag": "truth_known"}, {"op": "note", "text": "The player has pieced together what the captain did."}]}
+ ],
+ "endings": [
+  {"id": "lost", "name": "Lost aboard", "when": "conditions.down or flags.core_critical", "text": {"id": "ending_lost", "text": "The Lantern drifts on, with one more body aboard.", "visibility": "discoverable", "source_page": 5}},
+  {"id": "proof", "name": "Salvage with proof", "when": "flags.left_wreck and flags.truth_known", "text": {"id": "ending_proof", "text": "You leave with proof; the salvage court rules for you.", "visibility": "discoverable", "source_page": 5}},
+  {"id": "no_proof", "name": "Away with nothing", "when": "flags.left_wreck", "text": {"id": "ending_no_proof", "text": "You keep your lives and nothing else.", "visibility": "discoverable", "source_page": 5}}
+ ]
+}

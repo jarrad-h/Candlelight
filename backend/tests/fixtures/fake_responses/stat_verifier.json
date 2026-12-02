@@ -1,0 +1,7 @@
+{
+ "_comment": "C13 fake: the Lantern Wreck's loader drone re-reads as health 12 (compiled 8); anything else matches.",
+ "rules": [
+  {"match": ["Loader drone"], "response": {"matches": false, "health": 12, "values": [{"key": "grit", "value": 40}], "note": "health misread at compile", "confidence": 0.9}}
+ ],
+ "default": {"matches": true, "health": -1, "values": [], "note": "", "confidence": 0.9}
+}

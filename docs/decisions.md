@@ -140,6 +140,36 @@ After the first live session Jarrad accepted these recommendations. Out-of-game 
 Why: in the live playtest an attack on an NPC could only be described, not recorded (she would still be alive next turn); a rules question confused the Narrator; costs are fine but caching more of the prompt is the lever that doesn't touch prose.
 Rejected: trimming recent turns or ledger entries in the packet (risks a forgetful Narrator); a sliding window of recent turns before the packet (changes every turn, so it would not cache).
 
+## 2026-12-01 — m3 plan defaults: modules compile against the compiled system; full review on demand; criterion 1 relaxed for Ypsilon 14 (C4, C6, C9, C10, C13, N6, V9)
+Jarrad accepted all eight proposed defaults. A module compiles against its system's compiled schema (on the PC, the full Mothership schema with corrections; the homebrew rules only in tests). Spoiler-safe `review.md` stays the default; `codex full-review` writes the whole compiled module for checking ingestion against the book, because for this first module Jarrad wants to see exactly what made it into the library. Success criterion 1 no longer requires playing Ypsilon 14 unread; blind ingestion and play are proven on the next module. Module compile runs at Top in sections; second pass and settle run for modules only; C13 re-verifies NPC stat blocks only, in the background, fixing the session value and listing a correction; N6 uses engine detection plus a Narrator `relocate_clue` beat with optional compiler hints; starting gear via `grants_items`, filled for Mothership by one approved recompile. m3 is built on `m3-module-ingestion`.
+Why: troubleshooting the first module compile needs the real content side by side with the book; keeping the spoiler-safe path as the default keeps later modules blind. Top for the module compile because visibility and clue paths are the judgement-heavy part and Top is only about twice Mid.
+Rejected: a per-manifest `review: full` setting (easy to leave on for a module meant to be blind); automatic clue moves to precomputed fallbacks (a fixed list can't follow how play actually broke the plan); second pass for Mothership now (its schema is already hand-reviewed).
+
+## 2026-12-01 — Clues fail forward; GM craft is a Narrator skill; C13 attack intents in data (N6, C13, H2)
+Jarrad's answers to the m3 review questions. N6: critical clues fail forward. A stranded clue (holder dead, place out of reach) is moved into reach; a missed clue may be moved into the player's path when their course makes coming back unlikely; nothing the player knows the whereabouts of moves without a shown in-world cause; off-stage NPCs may receive a clue when that moves the story on. The engine checks the destination (reachable node or living NPC); the judgement lives in a new "game-mastering craft" skill (`prompts/game/skills/gm_craft.md`) that agent definitions can list under `skills`, appended inside the cached prefix. C13: the intents that make an NPC matter are a data list (`verify_on_intents`), not the hard-coded `attack`.
+Why: a GM's job is to keep the story moving; teleporting known items breaks trust; the craft is reusable and belongs in data, not code.
+Rejected: relocating only stranded clues (missed clues would dead-end the story); an engine rule for "the player knows where it is" (state can't tell reliably; left to the Narrator).
+
+## 2026-12-01 — Fake-backend results are cached apart; failing compiles never replace good output (C12, C15, C16)
+A fake Codex run on the real Mothership books cached a canned answer under the live key and overwrote the valid schema. Fake results now go to `cache_fake/`; a schema or module graph that fails validation goes to `*.rejected.json` beside the last good file (`codex correct` starts from it); `codex run` refuses the fake backend on real books.
+Why: a test convenience must never be able to corrupt paid, hand-reviewed output.
+Rejected: putting the backend in every step fingerprint (would have re-priced every cached live step).
+
+## 2026-12-01 — Module errata are ruled once and kept; time runs on an in-game clock; both in m4 (N11, E11)
+Errata (option C of three): the module compiler writes GM-only interpretations where the module's wording doesn't fit the system (Ypsilon 14 says "Hits" where Mothership means Wounds), loaded as precedents; play-time interpretation rulings persist per module in the library; silent unless critical and unclear. Time (option B): an in-game clock in minutes, default action costs from data, Narrator adjustment within engine-clamped bounds, timers on clock thresholds, real-time module rules read as in-game minutes 1:1. Both are built in m4 with cost telemetry.
+Why: published modules have human errors and real-time mechanics; a good GM infers intent, rules once and stays consistent, and solo text play has no shared wall clock.
+Rejected: compile-time only or play-time only interpretations (each misses cases); converting times to turns at a fixed ratio (a glance and a long search would cost the same); wall-clock time (doesn't suit a pausable text game).
+
+## 2026-12-01 — Compiled room details are hidden until revealed (C9, E9)
+A code rule, not compiler judgement: every detail of a compiled node is `discoverable` (gm_only stays gm_only); the node description carries the first glance. The map prompt change that asked the compiler for this was reverted, so the cached Ypsilon 14 map stays valid and nothing is re-paid.
+Why: the compiler marked "Mike's old bunk has been cleaned out" as visible on entering; a structural rule fixes every module for free, and the Narrator still sees all details and reveals them as the player notices them. Jarrad picked this (option B).
+Rejected: re-running the map section with a stricter prompt (US$0.35-1.45, and still a judgement call per module).
+
+## 2026-12-02 — Playtest-driven play quality becomes m4; cost telemetry moves to m5 (E12, E13, E14, H12, V10, E11, N11)
+From the first Ypsilon 14 playtests Jarrad picked: editable choices (sent unedited they stay a choice, no Intent Parser call; edited they are free text) (A1); NPCs seen, then introduced by name, then read by impression, with a compiled descriptor (B1); NPC whereabouts in engine state with a move/follow beat and a GM-only task note (C1); gear with quantities and uses, spent and gained by validated beats (D1); every roll waits for an explicit Roll button, no extra model call (E1). These, with the in-game clock and the rulings book, form a new m4 "Play quality"; cost telemetry becomes m5 and the later milestones shift by one (VN UI m6, assets m7, polish m8). m3 merged.
+Why: each note came from real play and changes what a session feels like; telemetry is better tuned on sessions that already have them.
+Rejected: folding them into m4 with telemetry (too large a milestone); NPC tracking in the ledger only (what failed in play); keeping automatic rolls (players should know when they are rolling).
+
 <!-- Template:
 ## YYYY-MM-DD — <Decision in one line> (IDs)
 <What was decided, in a sentence or two.>

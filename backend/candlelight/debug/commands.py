@@ -18,7 +18,7 @@ from typing import Any
 
 from candlelight.data.loader import DataStore
 from candlelight.engine.dice import seed_state
-from candlelight.engine.game import enter_node, settle
+from candlelight.engine.game import clue_place, enter_node, settle, stranded_clues
 from candlelight.engine.view import gm_view
 from candlelight.harness.turn import GameSession, Harness, HarnessError, replay
 from candlelight.llm.client import backend_name
@@ -258,6 +258,28 @@ def agent_output(ctx: DebugContext, session: str, agent: str | None = None) -> s
 def gm(ctx: DebugContext, session: str) -> str:
     gs = _gs(ctx, session)
     return json.dumps(gm_view(gs.world, gs.state), ensure_ascii=False, indent=1)
+
+
+@command("clues", "clues <session>", "each conclusion's clues: where they are now, found or stranded (C9, N6)")
+def clues(ctx: DebugContext, session: str) -> str:
+    gs = _gs(ctx, session)
+    w, st = gs.world, gs.state
+    stranded = set(stranded_clues(w, st))
+    lines = []
+    for c in w.graph.conclusions:
+        mine = [x for x in w.graph.clues if x.points_to == c.id]
+        lines.append(f"{c.id} ({len(mine)} clues): {c.text}")
+        for x in mine:
+            node, npc = clue_place(w, st, x.id)
+            where = f"at {node}" if node else f"from {npc}"
+            moved = " (relocated)" if x.id in st.clue_moves else ""
+            state = "found" if x.id in st.clues_found else ("STRANDED" if x.id in stranded else "not found")
+            added = ", added by the compiler" if x.added else ""
+            lines.append(f"  {x.id}: {state}, {where}{moved}{added}")
+    relocations = [e.text for e in st.ledger if e.kind == "relocation"]
+    if relocations:
+        lines += ["relocations:"] + [f"  {t}" for t in relocations]
+    return "\n".join(lines) or "This module has no clues."
 
 
 @command("jump", "jump <session> <node>", "move straight to a node, ignoring exits (D6)")

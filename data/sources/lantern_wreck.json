@@ -1,0 +1,9 @@
+{
+  "name": "The Lantern Wreck",
+  "kind": "module",
+  "system": "salvage_rules",
+  "sources_dir": "library/sources/homebrew",
+  "books": [
+    {"id": "lantern_wreck_book", "title": "The Lantern Wreck (homebrew test module)", "file": "lantern_wreck_book.pdf", "role": "module"}
+  ]
+}

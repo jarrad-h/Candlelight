@@ -1,0 +1,103 @@
+{
+ "_comment": "Second pass for the Lantern Wreck (generated); misreads the drone's health on purpose",
+ "rules": [
+  {
+   "match": [
+    "AIRLOCK AND CARGO HOLD"
+   ],
+   "response": {
+    "records": [
+     {
+      "kind": "stat_block",
+      "name": "Loader Drone",
+      "fields": [
+       {
+        "key": "grit",
+        "value": "40"
+       },
+       {
+        "key": "reflex",
+        "value": "25"
+       },
+       {
+        "key": "health",
+        "value": "10"
+       }
+      ],
+      "dice": "",
+      "rows": [],
+      "source_page": "{{meta.page}}"
+     }
+    ]
+   }
+  },
+  {
+   "match": [
+    "THE BRIDGE"
+   ],
+   "response": {
+    "records": [
+     {
+      "kind": "stat_block",
+      "name": "Oda Renn",
+      "fields": [
+       {
+        "key": "grit",
+        "value": "30"
+       },
+       {
+        "key": "wits",
+        "value": "45"
+       },
+       {
+        "key": "health",
+        "value": "10"
+       }
+      ],
+      "dice": "",
+      "rows": [],
+      "source_page": "{{meta.page}}"
+     }
+    ]
+   }
+  },
+  {
+   "match": [
+    "ENGINE ROOM"
+   ],
+   "response": {
+    "records": [
+     {
+      "kind": "number",
+      "name": "Radiation",
+      "fields": [
+       {
+        "key": "damage",
+        "value": "3"
+       }
+      ],
+      "dice": "",
+      "rows": [],
+      "source_page": "{{meta.page}}"
+     },
+     {
+      "kind": "number",
+      "name": "Core going critical",
+      "fields": [
+       {
+        "key": "turns",
+        "value": "10"
+       }
+      ],
+      "dice": "",
+      "rows": [],
+      "source_page": "{{meta.page}}"
+     }
+    ]
+   }
+  }
+ ],
+ "default": {
+  "records": []
+ }
+}

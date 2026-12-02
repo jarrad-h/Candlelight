@@ -22,6 +22,7 @@ from pydantic import BaseModel, ConfigDict, ValidationError
 
 from candlelight.codex import corrections as corr
 from candlelight.codex import review
+from candlelight.codex.outputs import raw_source, write_compiled
 from candlelight.codex.records import (
     IMAGE_TYPES,
     NO_EXTRACT_TYPES,
@@ -35,7 +36,7 @@ from candlelight.codex.records import (
 )
 from candlelight.codex.rules_index import build_index
 from candlelight.codex.split import PageText, file_hash, image_size, render_page_png, split_pdf
-from candlelight.codex.wire import COMPILE_SECTIONS, CompileOutput, section_of, wire_to_fields
+from candlelight.codex.wire import COMPILE_SECTIONS, CompileOutput, attach_table_items, section_of, wire_to_fields
 from candlelight.data.loader import Definitions
 from candlelight.data.models import Book, SourceManifest
 from candlelight.data.system_schema import (
@@ -167,17 +168,23 @@ class CodexContext:
     root: Path
     sources_dir: Path | None = None  # overrides the manifest's sources_dir (tests, smoke)
 
-    def manifest(self, manifest_id: str) -> SourceManifest:
+    def manifest(self, manifest_id: str, kind: str | None = None) -> SourceManifest:
         if manifest_id not in self.defs.sources:
             known = ", ".join(sorted(self.defs.sources)) or "none"
             raise CodexError(f"unknown source manifest '{manifest_id}' (known: {known})")
         manifest = self.defs.sources[manifest_id]
-        if manifest.kind != "system":
-            raise CodexError(f"'{manifest_id}' is a module manifest; module compilation arrives in m3 (C9)")
+        if kind is not None and manifest.kind != kind:
+            raise CodexError(f"'{manifest_id}' is a {manifest.kind} manifest, not a {kind} manifest")
         return manifest
 
     def out_dir(self, manifest_id: str) -> Path:
         return self.library / "compiled" / manifest_id
+
+    def cache_dir(self, manifest_id: str) -> Path:
+        """C15 step cache. The fake backend gets its own folder, so a fake answer can never stand in
+        for a paid one in a later live run (found 2026-12-01: a fake creation section was cached)."""
+        name = "cache_fake" if self.client.backend.name == "fake" else "cache"
+        return self.out_dir(manifest_id) / name
 
     def book_path(self, manifest: SourceManifest, book: Book) -> Path:
         base = self.sources_dir if self.sources_dir is not None else self.root / manifest.sources_dir
@@ -203,6 +210,8 @@ def agent_fingerprint(ctx: CodexContext, agent_id: str) -> dict:
     }
     # Optional settings join the key only when set: adding a key for every agent would change every
     # cached step's fingerprint and re-run (and re-pay for) the whole book.
+    if agent.skills:
+        fp["skills"] = [hashlib.sha256((ctx.defs.prompts_dir / k).read_bytes()).hexdigest()[:16] for k in agent.skills]
     if agent.task_prompt:
         fp["task_prompt"] = hashlib.sha256((ctx.defs.prompts_dir / agent.task_prompt).read_bytes()).hexdigest()[:16]
     return fp
@@ -286,14 +295,16 @@ def load_books(ctx: CodexContext, manifest_id: str, missing_ok: bool = False) ->
     return out
 
 
-def classify_items(ctx: CodexContext, books: list[BookPages], cache: StepCache) -> tuple[list[WorkItem], list[str]]:
+def classify_items(
+    ctx: CodexContext, books: list[BookPages], cache: StepCache, roles: tuple[str, ...] = EXTRACT_ROLES
+) -> tuple[list[WorkItem], list[str]]:
     """Pages to classify, and the pages skipped locally as blank or art-only (free)."""
     game = ctx.defs.game
     agent_fp = agent_fingerprint(ctx, CLASSIFIER)
     items: list[WorkItem] = []
     skipped: list[str] = []
     for bp in books:
-        if bp.book.role not in EXTRACT_ROLES:
+        if bp.book.role not in roles:
             continue
         for page in bp.pages:
             if page.chars < game.codex_blank_page_chars:
@@ -330,15 +341,19 @@ def classify_items(ctx: CodexContext, books: list[BookPages], cache: StepCache) 
 def should_extract(classification: PageClassification, book: Book, has_tables_book: bool) -> bool:
     # Equipment is extracted from whichever book has it (the Mothership Data Tables turned out to
     # hold no equipment lists); a table or item found in two books is flagged and one copy kept.
+    if book.role == "module":
+        # A module's map pages carry the room key, and a pamphlet page holds map, rooms and NPCs at once
+        # (Ypsilon 14 is two sheets): every module page with text is read unless it is pure art.
+        return classification.page_type != "art"
     return classification.needs_extraction and classification.page_type not in NO_EXTRACT_TYPES
 
 
 def extract_items(
-    ctx: CodexContext, classify: list[WorkItem], cache: StepCache, has_tables_book: bool
+    ctx: CodexContext, classify: list[WorkItem], cache: StepCache, has_tables_book: bool, agent_id: str = EXTRACTOR
 ) -> tuple[list[WorkItem], list[WorkItem]]:
     """(known extract items, pages whose classification is not known yet)."""
     game = ctx.defs.game
-    agent_fp = agent_fingerprint(ctx, EXTRACTOR)
+    agent_fp = agent_fingerprint(ctx, agent_id)
     known: list[WorkItem] = []
     unknown: list[WorkItem] = []
     for ci in classify:
@@ -722,9 +737,13 @@ def compile_estimates(
 def estimate(ctx: CodexContext, manifest_id: str) -> Plan:
     """C16: what a run would call and cost. Saved as a plan for ``run_plan``."""
     manifest = ctx.manifest(manifest_id)
+    if manifest.kind == "module":
+        from candlelight.codex.module import estimate_module
+
+        return estimate_module(ctx, manifest_id)
     books = load_books(ctx, manifest_id)
     out = ctx.out_dir(manifest_id)
-    cache = StepCache(out / "cache")
+    cache = StepCache(ctx.cache_dir(manifest_id))
     has_tables = any(bp.book.role == "tables" for bp in books)
 
     classify, skipped = classify_items(ctx, books, cache)
@@ -1024,8 +1043,10 @@ def compile_prompt(manifest: SourceManifest, sources: list[SourceBook], asm: Ass
     lines += [f"- {s.id}: {s.title} ({s.role})" for s in sources]
     lines.append("\nAttached tables (reference by id; rows are attached by code):")
     lines += [
-        f'- {t.id}: "{t.name}" {t.dice}{" zero-based" if t.zero_based else ""}, {len(t.rows)} rows, '
-        f"{t.source.book if t.source else '?'} p.{t.source.page if t.source else '?'}"
+        f'- {t.id}: "{t.name}" {t.dice}{" zero-based" if t.zero_based else ""}, '
+        + f"{t.source.book if t.source else '?'} p.{t.source.page if t.source else '?'}; rows: "
+        # Row results let the creation section put each loadout row's gear in table_items (V9).
+        + " | ".join(f"{r.low}-{r.high}: {r.result[:160]}" for r in t.rows)
         for t in asm.tables
     ]
     if not asm.tables:
@@ -1034,7 +1055,8 @@ def compile_prompt(manifest: SourceManifest, sources: list[SourceBook], asm: Ass
     lines += [f'- {r.id}: "{r.name}", entries: {", ".join(e.name for e in r.entries)}' for r in asm.reference_tables]
     if not asm.reference_tables:
         lines.append("- (none)")
-    lines.append(f"\nAttached items: {len(asm.items)} (handled by code).")
+    lines.append("\nAttached items (reference by id for starting gear; stats attached by code):")
+    lines += [f'- {i.id}: "{i.name}"' for i in asm.items] or ["- (none)"]
     lines.append("\nRecords (one JSON object per line):")
     for pr, rec in asm.other:
         lines.append(
@@ -1233,20 +1255,22 @@ def _build_schema(
     notes: list[Flag] | None = None,
 ) -> tuple[SystemSchema | None, list[str]]:
     try:
-        fields = wire_to_fields(CompileOutput.model_validate(compiled))
+        out = CompileOutput.model_validate(compiled)
+        fields = wire_to_fields(out)
+        tables, item_errors = attach_table_items(asm.tables, [t.model_dump() for t in out.table_items])
         schema = SystemSchema(
             schema_version=SCHEMA_VERSION,
             id=manifest_id,
             name=manifest.name,
             sources=sources,
-            tables=asm.tables,
+            tables=tables,
             reference_tables=asm.reference_tables,
             items=asm.items,
             **fields,
         )
     except ValidationError as e:
         return None, _pydantic_lines(e)
-    errors = check_system_schema(schema, presets)
+    errors = item_errors + check_system_schema(schema, presets)
     if notes is not None:
         errors = _downgrade_until_stable(schema, errors, presets, notes)
     return schema, errors
@@ -1362,10 +1386,8 @@ RAW_SCHEMA = "system_schema.compiled.json"  # as compiled, before corrections
 
 
 def apply_corrections(out: Path, schema: SystemSchema, presets: set[str]) -> tuple[SystemSchema, list[str], list[str]]:
-    """Write the schema as compiled, then apply ``corrections.json`` (free). Returns (corrected schema,
-    applied labels, errors: failed corrections plus validation errors of the corrected schema)."""
-    out.mkdir(parents=True, exist_ok=True)
-    (out / RAW_SCHEMA).write_text(schema.model_dump_json(indent=2), encoding="utf-8")
+    """Apply ``corrections.json`` (free). Returns (corrected schema, applied labels, errors: failed
+    corrections plus validation errors of the corrected schema). The caller writes the files."""
     try:
         fixes = corr.load(out / corr.FILE_NAME)
     except corr.CorrectionsError as e:
@@ -1390,18 +1412,21 @@ def apply_corrections(out: Path, schema: SystemSchema, presets: set[str]) -> tup
 def reapply_corrections(ctx: CodexContext, manifest_id: str) -> RunReport:
     """``codex correct <manifest>``: re-apply ``corrections.json`` to the last compiled schema and
     rewrite the schema and review sheet. No model calls."""
+    if ctx.manifest(manifest_id).kind == "module":
+        from candlelight.codex.module import reapply_module_corrections
+
+        return reapply_module_corrections(ctx, manifest_id)  # type: ignore[return-value]
     out = ctx.out_dir(manifest_id)
-    raw = out / RAW_SCHEMA if (out / RAW_SCHEMA).is_file() else out / "system_schema.json"
+    raw = raw_source(out, RAW_SCHEMA, "system_schema.json")
     run_file = out / "run.json"
     if not raw.is_file() or not run_file.is_file():
         raise CodexError(f"no compiled schema for '{manifest_id}' yet; run the Codex first")
     report = RunReport.model_validate_json(run_file.read_text(encoding="utf-8"))
     schema = SystemSchema.model_validate_json(raw.read_text(encoding="utf-8"))
     presets = set(ctx.defs.dial_presets)
-    base_errors = [e for e in check_system_schema(schema, presets)]
     fixed, applied, errors = apply_corrections(out, schema, presets)
-    (out / "system_schema.json").write_text(fixed.model_dump_json(indent=2), encoding="utf-8")
-    all_errors = base_errors + errors
+    all_errors = errors if applied else check_system_schema(fixed, presets) + errors
+    write_compiled(out, "system_schema.json", RAW_SCHEMA, schema, fixed, not all_errors)
     report = report.model_copy(
         update={
             "corrections": applied,
@@ -1471,12 +1496,19 @@ def _keep_compile(
         baseline_path.write_text(json.dumps(old_keys, indent=1), encoding="utf-8")
     baseline = set(json.loads(baseline_path.read_text(encoding="utf-8")))
     uncompiled = sorted(_rule_keys(pages) - baseline)
+    kept_items = [
+        {"table": t.id, "low": r.low, "items": r.grants_items, "loose": r.loose_items}
+        for t in prev.tables
+        for r in t.rows
+        if r.grants_items or r.loose_items
+    ]
+    tables, _ = attach_table_items(asm.tables, kept_items)
     schema = SystemSchema(
         schema_version=SCHEMA_VERSION,
         id=manifest_id,
         name=manifest.name,
         sources=sources,
-        tables=asm.tables,
+        tables=tables,
         reference_tables=asm.reference_tables,
         items=asm.items,
         **{f: getattr(prev, f) for f in COMPILE_FIELDS},
@@ -1494,6 +1526,10 @@ async def run_plan(ctx: CodexContext, plan_id: str, approve: bool, keep_compile:
         raise CodexError("not approved: re-run with --approve after reading the estimate")
     plan = load_plan(ctx, plan_id)
     manifest = ctx.manifest(plan.manifest)
+    if manifest.kind == "module":
+        from candlelight.codex.module import run_module_plan
+
+        return await run_module_plan(ctx, plan)  # type: ignore[return-value]
     books = load_books(ctx, plan.manifest)
     if plan_fingerprint(ctx, manifest, books) != plan.fingerprint:
         raise CodexError(
@@ -1501,7 +1537,7 @@ async def run_plan(ctx: CodexContext, plan_id: str, approve: bool, keep_compile:
             f"run `codex estimate {plan.manifest}` again"
         )
     out = ctx.out_dir(plan.manifest)
-    cache = StepCache(out / "cache")
+    cache = StepCache(ctx.cache_dir(plan.manifest))
     guard = SpendGuard(plan.cap_usd)
     session = f"codex:{plan_id}"
     failed: list[str] = []
@@ -1560,6 +1596,7 @@ async def run_plan(ctx: CodexContext, plan_id: str, approve: bool, keep_compile:
 
     # m2: hand corrections, applied by code after every compile (free).
     applied: list[str] = []
+    compiled = schema
     if schema is not None:
         schema, applied, corr_errors = apply_corrections(out, schema, set(ctx.defs.dial_presets))
         errors = errors + corr_errors
@@ -1570,8 +1607,8 @@ async def run_plan(ctx: CodexContext, plan_id: str, approve: bool, keep_compile:
 
     # C12: write outputs.
     out.mkdir(parents=True, exist_ok=True)
-    if schema is not None:
-        (out / "system_schema.json").write_text(schema.model_dump_json(indent=2), encoding="utf-8")
+    if schema is not None and compiled is not None:  # a failing schema never replaces the last good one
+        write_compiled(out, "system_schema.json", RAW_SCHEMA, compiled, schema, not errors and not compile_failed)
     (out / "records.json").write_text(
         json.dumps(
             [{"book": p.book.id, "page": p.page, "records": [r.model_dump() for r in p.records]} for p in pages],

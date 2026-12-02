@@ -1,0 +1,10 @@
+{
+ "_comment": "Hand-written test module for the homebrew Salvage Rules (original content, no published text). Tests and the smoke run render these pages to a PDF and compile it with the fake backend.",
+ "lantern_wreck_book": [
+  "THE LANTERN WRECK\n\nA short salvage job for Salvage Rules. The ore hauler Lantern drifts dark at the edge of the belt. The salvage claim is yours if nobody aboard objects.\n\nWhat really happened: Captain Oda Renn smuggled a stolen reactor core in the cargo hold. When it began to leak she vented the crew compartment to hide the evidence and has been hiding on the bridge ever since.",
+  "AIRLOCK AND CARGO HOLD\n\nAirlock. The players dock here. A cold airlock with a cracked window; a hatch leads into the cargo hold.\n\nCargo Hold. Crates stacked to the ceiling, most of them empty. The cargo manifest on the wall lists ore, but one crate is marked with radiation warnings. A ladder climbs to the bridge; a heavy door leads aft to the engine room.\n\nLoader Drone. A damaged maintenance drone guards the marked crate and attacks anyone who opens it.\nLoader Drone: Grit 40, Reflex 25, Health 8. Attack: clamp, 1d5 damage.",
+  "THE BRIDGE\n\nThe bridge is dim and smells of stale coffee. The captain's log is locked but can be read with a Wits check.\n\nCaptain Oda Renn hides here behind the navigation console. She is frightened and wants the players gone before they find the core. She speaks fast and changes the subject. If the players earn her trust she admits she vented the crew.\nOda Renn: Grit 30, Wits 45, Health 10.",
+  "ENGINE ROOM\n\nThe engine room is hot and the air glows faintly. Burn marks around the reactor housing show where a second core was bolted in.\n\nHazard: radiation. Anyone entering takes 3 damage.\n\nThe leaking core goes critical 10 turns after the players board. After that the whole ship is lethal.",
+  "ENDINGS\n\nIf the players leave with proof of what the captain did, the salvage court rules for them.\n\nIf they leave without proof, they keep their lives and nothing else.\n\nIf they fall aboard, the Lantern drifts on."
+ ]
+}

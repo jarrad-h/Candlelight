@@ -27,6 +27,8 @@ Fields marked **required** have no default. Tables are filled in by the mileston
 | `codex_flag_below_confidence` | Extracted records below this confidence are flagged for review (C5) | `0.7` |
 | `codex_rules_chunk_chars` | Approximate size of rules-index chunks, in characters (C8) | `1200` |
 | `codex_compile_repairs` | Extra compile calls allowed when the compiled schema fails validation (C7) | `1` |
+| `codex_second_pass_types` | Module page types (classifier labels) the numbers-only second pass re-reads (C4) | `["stat_block", "table", "npc", "location", "map"]` |
+| `codex_clue_paths` | Clues each module conclusion should have; fewer is a review warning (C9) | `3` |
 | `estimate_chars_per_token` | Characters per token for estimates and the fake backend's token counts | `4.0` |
 | `batch_poll_seconds` | How often a Batch API job is polled (K5) | `30` |
 | `batch_timeout_seconds` | A batch still running after this is cancelled | `86400` |
@@ -41,6 +43,8 @@ Fields marked **required** have no default. Tables are filled in by the mileston
 | `player_input_max_chars` | Longest free-text action the player may send (H4) | `500` |
 | `scribe_max_journal` | Most journal entries the Scribe adds per turn (H8) | `3` |
 | `scribe_max_entities` | Most entity notes the Scribe adds per turn (H8) | `5` |
+| `verify_min_confidence` | C13: a re-read NPC stat block that disagrees with the compiled one fixes the session's NPC health only at or above this confidence; below it, it is only listed | `0.8` |
+| `verify_on_intents` | C13: action-map intent IDs that make the NPCs they target matter (re-verified, hit or miss). Use the compiled system's IDs (debug `schema-ids`) | `["attack", "shoot", "melee", "fight", "grapple", "ranged_attack", "melee_attack"]` |
 | `packet_precedents` | Most precedents in a Narrator packet, matching ones first (N5) | `5` |
 | `rules_index_hits` | Rules-index passages given to the Rules Clerk, when the system has an index (H5) | `3` |
 
@@ -67,8 +71,9 @@ Tier IDs used by agents: `small`, `mid`, `top` (`image` arrives in m6). Prices a
 | `input_budget_tokens` | Input budget; the Narrator's packet is cut to fit it (H6); hard enforcement before every call is K3 (m4) | **required** |
 | `output_budget_tokens` | `max_tokens` sent with each call; thinking counts towards it | **required** |
 | `estimate_output_tokens` | Typical output size, used by cost estimates; not above `output_budget_tokens` | **required** |
-| `output_schema` | Structured-output schema ID registered in code (`page_classification`, `page_extraction`, `system_compile_core`, `system_compile_mechanics`, `system_compile_creation`, `narrator_guidance`, and for game agents `intent`, `ruling`, `lore_ranking`, `scribe`, `flavour`, `narration`) | **required** |
+| `output_schema` | Structured-output schema ID registered in code (`page_classification`, `page_extraction`, `system_compile_core`, `system_compile_mechanics`, `system_compile_creation`, `narrator_guidance`, from m3 `module_page_extraction`, `numbers_extraction`, `settle_output`, `module_compile_map`, `module_compile_npcs`, `module_compile_clues`, `module_compile_rules`, and for game agents `intent`, `ruling`, `lore_ranking`, `scribe`, `flavour`, `narration`) | **required** |
 | `task_prompt` | Prompt file under `prompts/` sent first in the user content, after the cached prefix, so several agents can share one cached system prompt (H10) | `null` |
+| `skills` | Prompt files under `prompts/` appended to the system prompt after `prompt`, inside the cached prefix (H10): reusable craft, e.g. the Narrator's `game/skills/gm_craft.md` | `[]` |
 | `tools` | Tool set ID (`beats`): the agent streams prose and proposes beats as tool calls instead of a structured output (N1, N2) | `null` |
 | `effort` | `low`, `medium`, `high`, `xhigh` or `max`; omitted = the model's default | `null` |
 | `batch` | Send through the Batch API (K5) | `false` |
@@ -83,7 +88,7 @@ Which owned books make up a system or module. File names and roles only, never b
 | Field | Meaning | Default |
 | --- | --- | --- |
 | `name` | Display name | **required** |
-| `kind` | `system` or `module` (module compilation arrives in m3) | **required** |
+| `kind` | `system` or `module` (m3: a module compiles against its system's compiled schema in `library/compiled/<system>/`, which must exist) | **required** |
 | `system` | For modules: the system manifest ID they compile against | `null` |
 | `sources_dir` | Folder holding the PDFs, relative to the repo root | `library/sources` |
 | `books[].id` | Book ID used in citations | **required** |
@@ -138,6 +143,9 @@ Written by the Codex to `library/compiled/<system>/system_schema.json`, and hand
 - **Corrections (m2):** `library/compiled/<manifest>/corrections.json` (git-ignored) is a list of `{target, op, value, reason, page}`. `target` is `<field>.<id>` (one entry of a list, e.g. `stats.credits`), `<field>.<id>.<field>` (one field of it, e.g. `mechanics.toxic_atmosphere.steps`) or a bare top-level field (`crunch_default`). `op` is `remove`, `replace` (replacing a missing entry adds it) or `merge` (shallow object merge). Applied by code after every compile and by `codex correct <manifest>` (free); the schema as compiled is kept in `system_schema.compiled.json`; applied corrections and failures are listed in `review.md`.
 - **Narrator guidance (m2):** when a manifest has a `gm_guide` book, the `codex_guidance` agent distils it (one call, cached) into `library/compiled/<manifest>/guidance.md`, read by the Narrator.
 - **Invalid steps:** a compiled step the validator rejects is kept as a `note` step (the GM rules it) and flagged in `review.md`.
+- **Conditional creation steps (E4, playtest 2026-12-01):** a creation step's optional `when` expression may use `choices.<choice step>.<option>` (1 once that option was chosen) besides the sheet names; a step whose condition is false is skipped. Skill-pick options are checked against each skill's `requires_any`. A resource adjusted before it has a value starts from its `start`.
+- **Loose gear (V9):** `loose_items` (names) on creation steps, options and table rows give gear that isn't in the item list; it is kept on the sheet as `loose:<slug>` with its name.
+- **Starting gear (V9, m3):** `grants_items` (item IDs) on creation steps (everyone gets them), creation options (a class's kit) and table rows (a rolled loadout); the compiler writes row gear as `table_items` and code attaches it to the rows. Creation adds the items to the sheet, stacking repeats.
 - **Reference tables:** look-up tables (cover, radiation levels, services) with named entries, each holding key/value `fields` and optional `effects` steps. Built by code from extracted `reference_table` records; rollable tables stay in `tables`.
 - **Steps** (flat lists, optional `when`): `roll`, `check`, `table`, `adjust`, `set`, `apply_condition`, `remove_condition`, `note`. Richer rules add step ops or optional fields and bump `schema_version`.
 
@@ -148,11 +156,17 @@ Hand-written in `data/scenarios/` (m2) and written by the module Codex to `libra
 - **Facts:** every piece of text a player might see is `{id, text, visibility}`; `visibility` is `known` (shown once its owner is visible), `discoverable` (hidden until a `reveal` beat or trigger reveals it) or `gm_only` (never sent to the player, E9). Fact IDs are unique across the graph. Defaults to `known`.
 - **Nodes:** `name`, `start_knowledge` (`unknown`, `rumoured`, `known`, `visited`, `cleared`; default `unknown`), `description` fact, `details` facts, `exits` (`to`, `name`, `visibility`, optional `requires` expression and `locked_text`), `hazards` (a fact, a system `mechanic` with `inputs` expressions, `fires`: `on_enter` or `on_failed_check`, `once` default `true`), `timers` (`turns`, `sets_flag`, `anywhere` (count on every turn, not only while at the node; default `false`), optional `when`), `set_piece` (N10), `gm_notes`.
 - **NPCs:** `node` (start location), `description`, `motive`, `voice` and `secrets` facts, optional `stats` (`values` by stat/save ID, `health`, `fields`), `start_attitude` (one of `attitudes`, default `hostile, wary, neutral, friendly, allied`).
-- **Clues:** a discoverable `fact`, `points_to` a conclusion, found at a `node` and/or from an `npc`, `how` for the Narrator. **Conclusions:** `text`, default `gm_only`.
+- **Clues:** a discoverable `fact`, `points_to` a conclusion, found at a `node` and/or from an `npc`, `how` for the Narrator, `relocate_hint` (N6, GM only: where it could turn up if its holder is lost; default empty), `added` (m3: the compiler added it to give the conclusion `codex_clue_paths` clues; default `false`). NPC `stats.source_page` is the stat block's page (C13). **Conclusions:** `text`, default `gm_only`.
 - **Flags:** `description`, `narrator_sets` (whether a `set_flag` beat may set it; default `true`), `initial` (default `false`).
 - **Triggers:** `when` expression, `effects` (`set_flag`, `reveal` (a discoverable fact or a clue; `gm_only` is rejected), `move_npc`, `note`), `once` (default `true`). **Endings:** `when` expression and a `text` fact (must not be `gm_only`: the engine reveals it when the ending is reached); the first ending whose condition holds, in file order, ends the session.
 - **Expressions** (`when`, `requires`, inputs): the system expression language with module names `flags.<id>`, `clues.<id>`, `visited.<node>`, `at.<node>`, `facts.<id>`, `npcs.<id>` (1 while alive and here) plus `stats`, `saves`, `resources`, `conditions`, `skills`.
 - `crunch_override` (optional) replaces the system's crunch default for this module (E7).
+
+## Module ingestion (m3)
+
+`codex estimate <module>` then `codex run <plan> --approve`, as for systems. Steps: classify (`codex_page_classifier`), extract module records (`codex_module_extractor`: location, npc, clue, hazard, timer, event, ending, item, table, background, other), a numbers-only second pass (`codex_second_pass`, C4) over the page types in `codex_second_pass_types`, settling of pages where the passes disagree or a record fails validation (`codex_settler`, C6, page image), then four compile sections (`codex_module_map`, `codex_module_npcs`, `codex_module_clues`, `codex_module_rules`, C9) converted to module graph v1 and checked against the compiled system. Errors go back to the section that owns them (`codex_compile_repairs` passes); a hazard, timer, trigger or exit lock that still fails becomes a GM note (flagged), a clue at an unknown place is dropped.
+
+Outputs in `library/compiled/<module>/`: `module_graph.json` (after corrections), `module_graph.compiled.json` (as compiled), `records.json`, `flags.json` (open), `settled.json` (fixed by C6), `run.json`, `page_summary.json`, and `review.md`, which is **spoiler-safe** (C10): only problems and page references, every name and ID replaced by a label such as "NPC #3". `codex full-review <module>` writes `full_review.md` with everything, spoilers included (free; skip it for blind ingestion). `corrections.json` works as for systems, with targets such as `npcs.<id>.start_attitude` or `nodes.<id>.description`; `codex correct <module>` re-applies it for free.
 
 ## Game agents (m2)
 
