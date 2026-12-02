@@ -64,7 +64,8 @@ Checklist (Ypsilon 14, live, debug on):
 - `game.json`: `item_uses_fields` shots/ammo/rounds/uses/charges; `currency_resource` credits; `narrator_resources` [credits]; `npc_impressions` (hostile..allied); `npc_stranger` "a stranger".
 
 ### Cost (from the cost log)
-- No live calls this session (fake backend only).
+- No live calls in the cloud build session (fake backend only).
+- 2026-12-02 Ypsilon 14 recompile on the PC (NPC, timers and rules sections): about US$0.80 (Jarrad, from memory; `codex status ypsilon_14` has the exact `spent_usd`), within the US$0.90-1.40 quote. Graph valid; full review checked. Mothership pistol has a Shots stat (E14 needs no correction).
 
 ## Milestone 3: Module ingestion (2026-12-01 to 2026-12-02, merged 2026-12-02)
 
