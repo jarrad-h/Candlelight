@@ -169,11 +169,17 @@ async def module_session(library: Path) -> list[str]:
         if not gs.state.character.items:
             problems.append("module: creation gave no starting gear (V9)")
         h.save(gs, "created")
+        stops = 0
         for line in MODULE_SCRIPT:
             if gs.state.ending:
                 break
             inp = PlayerInput(kind="start") if not line else PlayerInput(kind="text", text=line)
             await h.post_turn(gs, await h.take_turn(gs, inp))
+            if gs.state.pending_check is not None and gs.state.pending_check.source == "action":
+                stops += 1  # H12: the turn waits for the Roll button
+                await h.post_turn(gs, await h.take_turn(gs, PlayerInput(kind="roll")))
+        if not stops:
+            problems.append("module game: no action waited for the Roll button (H12)")
         print(
             f"module game: {gs.state.turn} turns, ending={gs.state.ending}, clues={gs.state.clues_found}, "
             f"verified={gs.state.verified_npcs}, gear={[i.id for i in gs.state.character.items]}"
@@ -242,6 +248,8 @@ async def game_session() -> list[str]:
                 problems.append(f"turn {gs.state.turn}: {len(critical)} calls on the critical path: {critical}")
             blob = player_view(world, gs.state).model_dump_json()
             problems += [f"turn {gs.state.turn}: hidden text in the player view" for t in hidden if t in blob]
+            if gs.state.pending_check is not None and gs.state.pending_check.source == "action":
+                await h.post_turn(gs, await h.take_turn(gs, PlayerInput(kind="roll")))  # H12: click Roll
         print(
             f"game: {gs.state.turn} turns, ending={gs.state.ending}, clues={gs.state.clues_found}, "
             f"ledger={len(gs.state.ledger)} entries"

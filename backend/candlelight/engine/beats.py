@@ -86,6 +86,9 @@ class RequestCheckBeat(BeatModel):
     skill: str = Field("", description="Skill ID that applies, or empty")
     advantage: int = Field(0, description="1 advantage, -1 disadvantage, 0 neither")
     reason: str = Field(description="What is at stake, in one short sentence")
+    committed: bool = Field(
+        False, description="True only if the character is already committed (mid-leap): they can't back out"
+    )
 
 
 class RulingBeat(BeatModel):
@@ -352,6 +355,7 @@ def apply_beats(
                     skill=b.skill or None,
                     advantage=b.advantage,
                     reason=b.reason,
+                    committed=b.committed,
                 )
                 events.append(Event(kind="pending_check", text=f"Roll {state.pending_check.target_label}: {b.reason}"))
             case RulingBeat():

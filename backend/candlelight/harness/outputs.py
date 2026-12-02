@@ -33,6 +33,9 @@ class IntentOutput(Out):
     confidence: float
     clarify: str = Field(description="A short question to ask the player if the intent is ambiguous, else empty")
     meta: bool = Field(description="True for an out-of-character question to the GM, not an action")
+    committed: bool = Field(
+        description="True only if, should this need a roll, the character can't back out (already mid-action)"
+    )
 
 
 class Citation(Out):

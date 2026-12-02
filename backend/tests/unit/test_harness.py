@@ -10,7 +10,7 @@ from candlelight.engine.creation import CreationAction
 from candlelight.harness.turn import HarnessError, PlayerInput, replay
 from candlelight.llm.types import Usage
 from candlelight.store.cost_log import CostRow
-from harness_helpers import make_harness
+from harness_helpers import act, make_harness
 
 
 def run(coro):
@@ -73,21 +73,51 @@ def test_choice_skips_intent_parser(h):
     assert [c.agent for c in gs.last.agents] == ["narrator"]
 
 
-def test_mapped_risky_action_rolls_before_narration(h):
+def test_mapped_risky_action_waits_for_the_roll_button(h):
+    """H12: the action stops after the Intent Parser (no Narrator call, no time passes); Roll
+    rolls and narrates in one Narrator call."""
     gs = h.new_session("derelict_station", seed=3)
     create_character(h, gs)
     run(h.take_turn(gs, PlayerInput(kind="start")))
     run(h.take_turn(gs, text("go to the habitation corridor")))
+    turn = gs.state.turn
     gs.state.forced_rolls = [5]
     r = run(h.take_turn(gs, text("force the bulkhead open")))
+    assert r.narration == "" and not [e for e in r.events if e.kind == "check"]
+    assert [c.agent for c in gs.last.agents] == ["intent_parser"]
+    assert gs.state.turn == turn and gs.state.choices[0].kind == "roll"
+    assert r.view.pending_check and r.view.pending_check.reason == "force the bulkhead open"
+    assert h.store.turns(gs.id)[-1]["kind"] == "pending"
+    r = run(h.take_turn(gs, PlayerInput(kind="choice", choice="roll")))
     checks = [e for e in r.events if e.kind == "check"]
     assert checks and checks[0].data["forced"] and checks[0].data["success"]
-    assert gs.state.flags["bulkhead_open"] is True  # fake Narrator sets it on success
+    assert [c.agent for c in gs.last.agents] == ["narrator"] and gs.state.turn == turn + 1
+    assert gs.state.flags["bulkhead_open"] is True  # fake Narrator sets it on success: it saw the action
     flag_text = next(f.description for f in gs.world.graph.flags if f.id == "bulkhead_open")
     assert flag_text not in h.store.turns(gs.id)[-1]["output"]["narration"]
     gs.state.forced_rolls = [97]
-    r = run(h.take_turn(gs, text("force the medical bay door")))
+    r = run(act(h, gs, "force the medical bay door"))
     assert any(e.kind == "check" and not e.data["success"] for e in r.events)
+
+
+def test_backing_out_of_a_roll_unless_committed(h):
+    """H12: typing another action cancels an uncommitted roll (the Narrator hears the hesitation);
+    a committed roll must be made."""
+    gs = h.new_session("derelict_station", seed=3)
+    create_character(h, gs)
+    run(h.take_turn(gs, PlayerInput(kind="start")))
+    run(h.take_turn(gs, text("go to the habitation corridor")))
+    run(h.take_turn(gs, text("force the bulkhead open")))
+    assert gs.state.pending_check is not None
+    run(h.take_turn(gs, text("look around")))
+    assert gs.state.pending_check is None or gs.state.pending_check.source != "action"
+    assert '"hesitated_over_roll":"' in gs.last.packet and "force the bulkhead open" in gs.last.packet
+    run(h.take_turn(gs, text("force the bulkhead open")))
+    gs.state.pending_check = gs.state.pending_check.model_copy(update={"committed": True})
+    with pytest.raises(HarnessError, match="committed"):
+        run(h.take_turn(gs, text("run away")))
+    r = run(h.take_turn(gs, PlayerInput(kind="roll")))
+    assert any(e.kind == "check" for e in r.events)
 
 
 def test_play_to_an_ending_and_replay_is_identical(h):
@@ -152,6 +182,7 @@ def test_escalation_on_low_confidence_is_logged(tmp_path):
                             "edge_case": False,
                             "confidence": 0.45,
                             "meta": False,
+                            "committed": False,
                             "clarify": "",
                         },
                     }
@@ -267,12 +298,13 @@ def test_replay_reapplies_debug_edits_and_skips_failed_turns(h):
     async def broken(*a, **k):
         raise RuntimeError("stream dropped")
 
-    h.client.stream = broken  # the Intent Parser answers, then the Narrator call fails
+    run(h.take_turn(gs, text("force the bulkhead open")))  # H12: stops for the Roll button
+    h.client.stream = broken  # the roll is made, then the Narrator call fails
     with pytest.raises(RuntimeError):
-        run(h.take_turn(gs, text("force the bulkhead open")))
+        run(h.take_turn(gs, PlayerInput(kind="roll")))
     h.client.stream = real_stream
     gs = h.get(gs.id)
-    run(h.take_turn(gs, text("force the bulkhead open")))
+    run(h.take_turn(gs, PlayerInput(kind="roll")))
     report = run(replay(h, gs.id, "made"))
     assert report.identical, report
     with pytest.raises(HarnessError, match="named save"):

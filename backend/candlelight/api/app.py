@@ -33,7 +33,7 @@ from candlelight.runtime import Runtime, build_runtime, debug_enabled
 from candlelight.store.sessions import StoreError
 
 log = logging.getLogger("candlelight.api")
-PLAY_KINDS = ("start", "text", "choice", "roll", "clarify", "meta")
+PLAY_KINDS = ("start", "text", "choice", "roll", "clarify", "meta", "pending")
 
 
 class NewSession(BaseModel):

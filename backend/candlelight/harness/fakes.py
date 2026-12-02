@@ -54,6 +54,7 @@ def fake_intent(call: ResolvedCall) -> dict | None:
         "confidence": 0.9,
         "clarify": "",
         "meta": False,
+        "committed": False,
     }
     first = text.strip().lower().split(" ", 1)[0] if text.strip() else ""
     if text.strip().endswith("?") and first in META_OPENERS:

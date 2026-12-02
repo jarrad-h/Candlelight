@@ -9,4 +9,5 @@ The user content is JSON: the player's words and the scene (location, exits with
 - edge_case: true when the rules may not obviously cover this action.
 - confidence: 0 to 1, how sure you are of the action and targets.
 - meta: true when the player steps out of the fiction to ask the GM something (how a rule works, whether an approach would give advantage, what their character would know, the odds), rather than doing or saying something in the world. "Would using my crowbar give me advantage?" is meta; "I pry the crate open with my crowbar" is not. For a meta question, set action to other and risk to none.
+- committed: true only when, should this action need a roll, the character is already past the point of no return (mid-leap, the trigger pulled, already falling): the player can't take it back by doing something else. Almost always false: an action that hasn't started can be reconsidered.
 - clarify: if the words are ambiguous (two very different readings, or no clear action), a short question to ask the player; else empty.

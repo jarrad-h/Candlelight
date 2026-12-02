@@ -10,7 +10,7 @@ import shutil
 import pytest
 from candlelight.harness.turn import HarnessError, PlayerInput
 from conftest import REPO
-from harness_helpers import make_harness
+from harness_helpers import act, make_harness
 from test_harness import create_character, text
 
 GRAPH = REPO / "backend/tests/fixtures/codex/lantern_wreck_graph.json"
@@ -91,8 +91,7 @@ def test_first_harm_re_verifies_the_npc_once_and_fixes_the_session(tmp_path):
     create_character(h, gs)
     h.save(gs, "start")
     for line in ["", "go to the cargo hold", "attack the drone"]:
-        r = run(h.take_turn(gs, PlayerInput(kind="start") if not line else text(line)))
-        run(h.post_turn(gs, r))
+        run(act(h, gs, line, post=True))
     assert gs.state.verified_npcs == ["loader_drone"]
     verifier_calls = [c for c in h.client.cost_log.rows() if c["agent"] == "stat_verifier"]
     assert len(verifier_calls) == 1
@@ -104,7 +103,7 @@ def test_first_harm_re_verifies_the_npc_once_and_fixes_the_session(tmp_path):
     assert flags[0]["record"] == "loader_drone" and "applied to the session" in flags[0]["message"]
     assert (tmp_path / "library/compiled/lantern_wreck/verify/loader_drone.json").is_file()
 
-    run(h.post_turn(gs, run(h.take_turn(gs, text("attack the drone again")))))
+    run(act(h, gs, "attack the drone again", post=True))
     assert len([c for c in h.client.cost_log.rows() if c["agent"] == "stat_verifier"]) == 1
     # Replay uses the verdicts in the turn log: it neither needs nor writes the library's verify cache.
     shutil.rmtree(tmp_path / "library/compiled/lantern_wreck/verify")

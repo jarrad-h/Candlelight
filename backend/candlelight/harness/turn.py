@@ -37,7 +37,8 @@ from candlelight.engine.game import (
     present_npcs,
     run_mechanic_on_state,
 )
-from candlelight.engine.state import Event, GameState, JournalEntry
+from candlelight.engine.mechanics import check_label
+from candlelight.engine.state import Choice, Event, GameState, JournalEntry, PendingCheck
 from candlelight.engine.view import PlayerView, player_events, player_view
 from candlelight.engine.world import World
 from candlelight.harness.agents import AgentCall, AgentCaller, SessionLogBackend
@@ -115,6 +116,7 @@ class TurnResult(BaseModel):
 
 META_BEATS = ("offer_choices", "ruling")  # H11: all an answer to an out-of-game question may do
 PLAY_KINDS = ("text", "choice", "roll", "start", "clarify", "meta")  # turn-log rows the story is made of
+COMMITTED = "You're committed: roll first."
 
 
 def state_hash(state: GameState) -> str:
@@ -294,6 +296,7 @@ class Harness:
         text = ""
         meta = False
 
+        abandoned = ""
         if inp.kind == "choice":
             choice = next((c for c in state.choices if c.id == inp.choice), None)
             if choice is None:
@@ -302,13 +305,25 @@ class Harness:
                 inp = PlayerInput(kind="roll")
             else:
                 text = choice.label
+        if inp.kind in ("text", "choice") and state.pending_check is not None:
+            if state.pending_check.committed:
+                raise HarnessError(COMMITTED)
+            abandoned = f"{state.pending_check.target_label}: {state.pending_check.reason}"
         if inp.kind == "roll":
             pc = state.pending_check
             if pc is None:
                 raise HarnessError("there is nothing to roll for")
-            state, result, ev = player_check(world, state, pc.target, pc.skill, pc.advantage, pc.resolution, pc.reason)
+            if pc.mechanic:  # H12: a mechanic that rolls, from the action map
+                state.pending_check = None
+                state, ev = run_mechanic_on_state(world, state, pc.mechanic)
+            else:
+                state, _, ev = player_check(world, state, pc.target, pc.skill, pc.advantage, pc.resolution, pc.reason)
             mech += ev
-            text = f"(rolls {pc.target_label}: {pc.reason})"
+            if pc.source == "action":  # the turn stopped before narration; narrate the action now
+                text = f"{pc.player_text} (rolls {pc.target_label})"
+                intent = IntentOutput.model_validate(pc.intent_data) if pc.intent_data else None
+            else:
+                text = f"(rolls {pc.target_label}: {pc.reason})"
         elif inp.kind == "text":
             text = inp.text.strip()
             if not text:
@@ -331,13 +346,26 @@ class Harness:
                 )
                 intent = res.parsed if isinstance(res.parsed, IntentOutput) else None
                 if intent and intent.clarify and intent.confidence < game.intent_clarify_below:
-                    return await self._clarify(gs, state, text, intent, caller, emit)
+                    # H4: the input wasn't understood, so choices and any pending roll stay
+                    return await self._clarify(gs, gs.state.model_copy(deep=True), text, intent, caller, emit)
                 meta = intent is not None and intent.meta
                 if meta:
                     state = gs.state.model_copy(deep=True)  # H11: choices and any pending roll stay
+                    abandoned = ""
                 elif intent is not None:
-                    state, ev = await self._mechanics(gs, state, intent, text, preset, caller)
-                    mech += ev
+                    state, pending = await self._mechanics(gs, state, intent, text, preset, caller)
+                    if pending is not None:  # H12: stop here; the Roll button finishes the turn
+                        pending = pending.model_copy(
+                            update={
+                                "source": "action",
+                                "reason": text,
+                                "player_text": text,
+                                "committed": intent.committed,
+                                "intent": intent.action,
+                                "intent_data": intent.model_dump(),
+                            }
+                        )
+                        return await self._stop_for_roll(gs, state, text, pending, caller, emit)
             for e in mech:
                 await emit("event", e.model_dump())
 
@@ -361,6 +389,7 @@ class Harness:
                 max_ledger=game.packet_ledger_facts,
                 max_precedents=game.packet_precedents,
                 out_of_game=meta,
+                abandoned_roll=abandoned,
             )
             packet = scene_packet(world, state, **kwargs)
             candidates = over_budget_candidates(state, game.packet_ledger_facts)
@@ -447,11 +476,12 @@ class Harness:
 
     async def _mechanics(
         self, gs: GameSession, state: GameState, intent: IntentOutput, text: str, preset, caller: AgentCaller
-    ) -> tuple[GameState, list[Event]]:
-        """Action map first; the Rules Clerk only when the dial calls for it (H5, E7)."""
+    ) -> tuple[GameState, PendingCheck | None]:
+        """Action map first; the Rules Clerk only when the dial calls for it (H5, E7). Rolls
+        nothing: a roll comes back as a pending check for the player's Roll button (H12)."""
         world = gs.world
         if intent.action == "move":
-            return state, []  # movement is a beat; the Narrator asks for a check if it is risky
+            return state, None  # movement is a beat; the Narrator asks for a check if it is risky
         roll = needs_roll(preset, intent.risk)
         mapping = world.actions.get(intent.action)
         target, skill, advantage, mechanic, resolution = None, None, 0, None, None
@@ -471,15 +501,38 @@ class Harness:
                 state = state.model_copy(deep=True)
                 state.log("ruling", f"{ruling.explanation}{cite}", topic=intent.action)
         if not roll:
-            return state, []
+            return state, None
+        res_id = resolution or world.default_resolution
         if mechanic:
-            return run_mechanic_on_state(world, state, mechanic)
+            return state, PendingCheck(
+                resolution=res_id, target_label=world.mechanics[mechanic].name, mechanic=mechanic
+            )
         if target:
             root, _, key = target.partition(".")
             if (root == "stats" and key in world.stats) or (root == "saves" and key in world.saves):
-                state, _, ev = player_check(world, state, target, skill, advantage, resolution, reason=text)
-                return state, ev
-        return state, []
+                label = check_label(world, state.character, res_id, target, skill, advantage)
+                return state, PendingCheck(
+                    resolution=res_id, target=target, target_label=label, skill=skill, advantage=advantage
+                )
+        return state, None
+
+    async def _stop_for_roll(
+        self, gs: GameSession, state: GameState, text: str, pending: PendingCheck, caller: AgentCaller, emit: Emit
+    ) -> TurnResult:
+        """H12: the action needs a roll. No Narrator call yet; the turn, clock and timers move when
+        the player clicks Roll (or the player does something else instead, unless committed)."""
+        state = state.model_copy(deep=True)
+        state.pending_check = pending
+        state.choices = [Choice(id="roll", label=f"Roll {pending.target_label}", kind="roll")]
+        event = Event(kind="pending_check", text=f"Roll {pending.target_label}: {pending.reason}")
+        gs.state = state
+        await emit("event", event.model_dump())
+        gs.last = TurnDebug(agents=caller.calls)
+        self._log(gs, PlayerInput(kind="text", text=text), text, "", [event], [], False, kind="pending")
+        view = player_view(gs.world, state)
+        await emit("state", view.model_dump())
+        await emit("done", {"audit": False})
+        return TurnResult(narration="", events=[event], beats=[], audit=False, view=view)
 
     async def _clerk(
         self, world: World, state: GameState, text: str, intent: IntentOutput, caller: AgentCaller

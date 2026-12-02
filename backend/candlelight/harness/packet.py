@@ -164,6 +164,7 @@ def scene_packet(
     max_precedents: int = 5,
     keep_seqs: list[int] | None = None,
     out_of_game: bool = False,
+    abandoned_roll: str = "",
 ) -> Packet:
     """The Narrator's per-turn content (H6). ``keep_seqs`` (from the Lorekeeper) orders which
     ledger entries to keep when cutting."""
@@ -259,6 +260,8 @@ def scene_packet(
             for c in missed_clues(world, state)
         ],
         "pending_check": state.pending_check.model_dump() if state.pending_check else None,
+        # H12: the player was asked to roll and chose to do something else instead.
+        "hesitated_over_roll": abandoned_roll,
         "ending": state.ending,
     }
     precedents = relevant_precedents(state, words, max_precedents)

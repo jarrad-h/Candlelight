@@ -82,15 +82,22 @@ class Choice(Model):
 
 
 class PendingCheck(Model):
-    """A check the Narrator asked for (``request_check``), rolled when the player clicks Roll."""
+    """H12: a roll waiting for the player's Roll button. From the Narrator (``request_check``) or
+    from the action map (``source == "action"``: the turn stopped before narration). A mechanic
+    roll has ``mechanic`` set and no target. ``committed``: the character can't back out."""
 
     resolution: str
-    target: str = Field(description="Expression, e.g. stats.reflex")
+    target: str = Field("", description="Expression, e.g. stats.reflex; empty for a mechanic")
     target_label: str
     skill: str | None = None
     advantage: int = 0
     reason: str = ""
     intent: str = ""
+    mechanic: str | None = None
+    committed: bool = False
+    source: Literal["narrator", "action"] = "narrator"
+    player_text: str = Field("", description="The action that called for the roll (source action)")
+    intent_data: dict = Field(default_factory=dict, description="The parsed intent, for the narration")
 
 
 class CreationProgress(Model):

@@ -77,20 +77,31 @@ def test_full_session_over_http_never_leaks(client):
             "leave station now",
         )
     ]
+    rolls = 0
     for inp in inputs:
         r = client.post(f"/api/sessions/{sid}/turn", json=inp)
         assert r.headers["content-type"].startswith("text/event-stream")
         bodies.append(r.text)
         events = sse(r.text)
         assert events[-1][0] == "done", events[-1]
+        if not any(k == "narration" for k, _ in events):  # H12: the turn stopped for the Roll button
+            state = [d for k, d in events if k == "state"][-1]
+            assert state["choices"][0]["kind"] == "roll" and state["pending_check"]
+            r = client.post(f"/api/sessions/{sid}/turn", json={"kind": "choice", "choice": "roll"})
+            bodies.append(r.text)
+            events = sse(r.text)
+            rolls += 1
         assert any(k == "narration" for k, _ in events)
+    assert rolls >= 1
     final = [d for k, d in events if k == "state"][-1]
     assert final["ending"]["id"] == "escaped_with_truth"
     r = client.post(f"/api/sessions/{sid}/turn", json={"kind": "text", "text": "look"})
     assert sse(r.text)[-1][0] == "error"
     bodies.append(client.get(f"/api/sessions/{sid}").text)
     log = client.get(f"/api/sessions/{sid}/log")
-    assert log.status_code == 200 and len(log.json()) == len(inputs)  # the refused turn after the ending is not logged
+    assert (
+        log.status_code == 200 and len(log.json()) == len(inputs) + rolls
+    )  # the refused turn after the ending is not logged
     bodies.append(log.text)
     blob = "\n".join(bodies)
     revealed = set(client.rt.harness.get(sid).state.revealed)
