@@ -65,7 +65,7 @@ Checklist (Ypsilon 14, live, debug on):
 
 ### Cost (from the cost log)
 - No live calls in the cloud build session (fake backend only).
-- 2026-12-02 Ypsilon 14 recompile on the PC (NPC, timers and rules sections): US$0.83, within the US$0.90-1.40 quote. Graph valid; full review checked; the NPC ID check held (clues stayed cached). Mothership pistol has a Shots stat (E14 needs no correction).
+- 2026-12-02 Ypsilon 14 recompile on the PC (NPC, timers and rules sections): US$0.83, within the US$0.90-1.40 quote. Graph valid; full review checked. Mothership pistol has a Shots stat (E14 needs no correction).
 
 ## Milestone 3: Module ingestion (2026-12-01 to 2026-12-02, merged 2026-12-02)
 
