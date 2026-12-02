@@ -4,15 +4,15 @@ One entry per milestone: what was built (by requirement ID), deviations from the
 
 ---
 
-## Milestone 3: Module ingestion (2026-12-01, not merged)
+## Milestone 3: Module ingestion (2026-12-01 to 2026-12-02, merged 2026-12-02)
 
 ### Stopped at / Next step
-Stopped at: m3 built on `m3-module-ingestion` (cloud session, fake backend only). GREEN; smoke compiles the Lantern Wreck test module and plays it from the library to an ending. Not run yet: the live *Ypsilon 14* compile and the Mothership creation recompile (both need the PC's `library/`).
-Next step: on the PC, `git switch m3-module-ingestion`, put the module PDF in `library/sources/` as `the_haunting_of_ypsilon_14.pdf` (or change `data/sources/ypsilon_14.json`), `codex estimate mothership` (creation section only, for starting gear), then `codex estimate ypsilon_14`, approve both, read `review.md`, then `codex full-review ypsilon_14` and compare with the book; play the first scene.
+Stopped at: m3 merged to `main` (GREEN). The Haunting of Ypsilon 14 compiled live (US$1.57 plus free rebuilds), Mothership recompiled with conditional creation, gear and action sections (US$0.91), and Ypsilon 14 played in the browser on the live backend; Jarrad confirmed m3.
+Next step: say "start", then plan m4 "Play quality" (E11 clock, N11 rulings book, E12 knowing NPCs, E13 NPC whereabouts, E14 gear in use, H12 explicit rolls, V10 editable choices) on a new branch `m4-play-quality`. Ypsilon 14's NPC descriptors (E12) and timer minutes (E11) need compile changes: batch them into one module re-run.
 Open questions carried forward:
-- Ypsilon 14 structure vs solo session length: check in `full_review.md` after the compile.
-- First live module compile: visibility judgement, clue paths, settle volume and cost (estimate upper bound ~US$2 for a 5-page fixture; Ypsilon 14 scales with its pages).
-- Gemini MCP choice (m6); subscription-plan backend (after m4).
+- Credits: do they show under Condition? (Jarrad to check.)
+- Module rules extensions and companions (pets, drones as NPC-like): design first (spec review list).
+- Gemini MCP choice (m7); subscription-plan backend (after m5 telemetry).
 
 ### Built
 - **C9 module compile:** module manifests compile against their system's compiled schema (`library/compiled/<system>/system_schema.json`, Mothership with corrections on the PC). Four Top sections (map; NPCs; clues and conclusions; flags, hazards, timers, triggers, endings), each a flat all-required wire shape (`codex/module_wire.py`) converted to module graph v1 and checked against the system. Errors go back to the owning section (`codex_compile_repairs`), then what still fails is downgraded: a hazard, timer or trigger becomes a GM note, an exit lock becomes a GM note, a clue at an unknown place is dropped, each flagged. Clues gained `relocate_hint` (GM only) and `added`; conclusions with fewer than `codex_clue_paths` clues are a review warning. Hand corrections work for modules (`corrections.py` is generic now; `codex correct <module>`).
@@ -60,7 +60,7 @@ Open questions carried forward:
 - A suggested choice "Say plainly: I think something is hunting the crew, and noise matters" gave the mystery away → tuning: `prompts/game/narrator.md` (offer_choices: choices are actions, not conclusions; never put a theory or deduction in the player's mouth) and `prompts/game/skills/gm_craft.md` (never make the deduction for them).
 - Advantage granted but only one die shown → bug (E2): the engine rolled the compiled `advantage_dice` (evidently 1 for Mothership); advantage and disadvantage now always roll at least two dice. Regression test.
 - Shooting sometimes resolved with no roll → tuning: `prompts/game/intent_parser.md` risk: attacking, shooting at or fighting someone is always at least medium (the balanced dial rolls from medium). An explicit "Roll" step for every roll → design (below).
-- Design changes raised (options with Jarrad): suggested choices fill the text box for editing; NPCs unnamed and of uncertain attitude until met; NPC tracking (following, sent elsewhere); gear used up and updated; an explicit Roll prompt for every roll.
+- Design changes → Jarrad picked A1 (editable choices, V10), B1 (seen / introduced / impression, E12), C1 (NPC whereabouts with a move/follow beat, E13), D1 (gear quantities and uses with beats, E14), E1 (every roll waits for a Roll button, H12); all in a new m4 "Play quality" with E11 and N11; cost telemetry moves to m5, later milestones shift by one. m3 merged.
 
 ### Review (code-reviewer) fixes
 - Fix first, fixed: the creation compiler was never shown item IDs or table row ranges (the live Mothership recompile would have guessed gear IDs) → `compile_prompt` lists items by ID and each table's row ranges (prefix text only: no extra recompile).

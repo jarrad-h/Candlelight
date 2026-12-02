@@ -165,6 +165,11 @@ A code rule, not compiler judgement: every detail of a compiled node is `discove
 Why: the compiler marked "Mike's old bunk has been cleaned out" as visible on entering; a structural rule fixes every module for free, and the Narrator still sees all details and reveals them as the player notices them. Jarrad picked this (option B).
 Rejected: re-running the map section with a stricter prompt (US$0.35-1.45, and still a judgement call per module).
 
+## 2026-12-02 — Playtest-driven play quality becomes m4; cost telemetry moves to m5 (E12, E13, E14, H12, V10, E11, N11)
+From the first Ypsilon 14 playtests Jarrad picked: editable choices (sent unedited they stay a choice, no Intent Parser call; edited they are free text) (A1); NPCs seen, then introduced by name, then read by impression, with a compiled descriptor (B1); NPC whereabouts in engine state with a move/follow beat and a GM-only task note (C1); gear with quantities and uses, spent and gained by validated beats (D1); every roll waits for an explicit Roll button, no extra model call (E1). These, with the in-game clock and the rulings book, form a new m4 "Play quality"; cost telemetry becomes m5 and the later milestones shift by one (VN UI m6, assets m7, polish m8). m3 merged.
+Why: each note came from real play and changes what a session feels like; telemetry is better tuned on sessions that already have them.
+Rejected: folding them into m4 with telemetry (too large a milestone); NPC tracking in the ledger only (what failed in play); keeping automatic rolls (players should know when they are rolling).
+
 <!-- Template:
 ## YYYY-MM-DD — <Decision in one line> (IDs)
 <What was decided, in a sentence or two.>

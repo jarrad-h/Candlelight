@@ -31,8 +31,8 @@ One system, one module, one player, text-first; visuals only after the text loop
 | Characters | Guided creation following the compiled creation procedure | Importing existing sheets |
 | Ingestion | Codex pipeline with double extraction and spoiler-safe review | Fully unattended ingestion of arbitrary books; a rules and stats checking tool for verifying a newly compiled system or module against its books (requested 2026-11-30) |
 | Narration | Narrator (Mid, Top step-up), small-model agents, ledger, precedents | Voice/TTS |
-| Presentation | Plain chat UI (m2), then visual-novel stage, journal, SVG map (m5) | Animations beyond the dice moment; mobile layout |
-| Art | Pre-generated library and composited scenes (m6) | Live generation as the normal path |
+| Presentation | Plain chat UI (m2), then visual-novel stage, journal, SVG map (m6) | Animations beyond the dice moment; mobile layout |
+| Art | Pre-generated library and composited scenes (m7) | Live generation as the normal path |
 | Cost | Cost log, spend cap, per-agent budgets, dashboard | Multi-user billing |
 | Debug | Debug mode, GM view, packet inspector, fake-model mode (see D) | Player-facing cheats |
 
@@ -71,6 +71,9 @@ Groups: C = Codex (ingestion), E = Engine, H = Harness, N = Narrator, V = Presen
 - E8: Keep an append-only canon ledger of established facts, precedents, reveals and clue relocations.
 - E10: NPC harm: `npc_harm` rolls damage (dice or a number) against an NPC's health from their stat block; at 0 they are down or dead (dead NPCs stay dead and can't act or talk). `apply_mechanic` runs a system mechanic on the character (damage, a stress check) with inputs the engine rolls. Added 2026-11-30 (playtest).
 - E11: In-game clock: the game state keeps time in minutes. Each action costs a default time by kind (move, search, rest, repair, ...) from data; the Narrator may adjust it within bounds the engine clamps. Timers may fire at clock thresholds (`minutes`, "every 10 minutes", "after 90 minutes") as well as turn counts. A module's real-time rules become in-game minutes 1:1. The clock shows in the UI. Added 2026-12-01, built in m4.
+- E12: Knowing NPCs: an NPC is seen before they are known. Seen: shown by a short descriptor ("a wiry miner") with attitude unknown. Introduced: the name shows once the character learns it (the Narrator marks it). Engaged: after dealing with them, attitude shows as an impression ("seems wary"), never the exact value. The module compiler writes each NPC's descriptor. Added 2026-12-02 (playtest), built in m4.
+- E13: NPC whereabouts: a Narrator beat moves an NPC to a node, off-stage, or to follow the character, with a GM-only note of their task; followers move with the character; the Narrator sees every NPC's last known place and task each turn; the player sees who is with them. Added 2026-12-02 (playtest), built in m4.
+- E14: Gear in use: items carry quantities and uses (starting uses from an item stat named in data, e.g. "shots"); Narrator beats spend uses, gain items and lose items, validated by the engine; the sheet updates and the Narrator reads gear from it. Added 2026-12-02 (playtest), built in m4.
 - E9: Partition secrets: the player-facing API never returns `gm_only` fields or `unknown` nodes; reveals only after a validated `reveal` beat.
 
 **Harness (H)**
@@ -85,6 +88,7 @@ Groups: C = Codex (ingestion), E = Engine, H = Harness, N = Narrator, V = Presen
 - H8: Scribe (Small) runs after each turn, off the critical path: new ledger facts, journal entries, entity updates.
 - H9: All model calls go through one client interface with a live backend and a fake/recorded backend; tests, smoke runs and `tools/check.py` never call a live API.
 - H11: Out-of-game questions: the Intent Parser marks a question to the GM about rules, odds or what the character would know (`meta`); the Narrator answers it out of character, nothing in the world changes (only `offer_choices` and `ruling` beats apply), the turn and timers don't advance, and the choices and any pending roll stay. The Narrator doesn't pre-clarify every action: sometimes the player acts without knowing the outcome. Added 2026-11-30 (playtest).
+- H12: Every roll is the player's: when an action calls for a roll, the turn stops at an explicit "Roll <stat/save> <target>" button; clicking it rolls and the Narrator narrates the outcome (no extra model call). The dice animation stays with V5. Added 2026-12-02 (playtest), built in m4.
 - H10: Prompts put the stable prefix first (persona, beat definitions, schema summary, module overview without secrets) so it is prompt-cached; the changing packet comes last.
 
 **Narrator (N)**
@@ -111,7 +115,8 @@ Groups: C = Codex (ingestion), E = Engine, H = Harness, N = Narrator, V = Presen
 - V6: Journal: engine facts (people, places, items, clues), player notes (loose or attached to an entity), suspicions shown apart from facts, per-note share-with-Narrator toggle (off by default; the Recapper always sees notes).
 - V7: SVG map drawn from the module graph with knowledge states (rumoured = dotted outline, known, visited, cleared).
 - V8: Theme skin per system from data (Mothership: CRT scanlines, monospace terminal type, amber/green accents; a mediscan body silhouette that changes colour with injury and a heartbeat monitor, added 2026-11-30).
-- V9: Inventory: what the character carries, wears and wields, with item stats (a plain list in the sheet from m2; starting gear from creation with the first compiled system in m3, via `grants_items` on creation options and steps; the full panel with m5's UI). Added 2026-11-30.
+- V10: Editable choices: clicking a suggested choice puts its text in the input box; sent unedited it counts as the choice (no Intent Parser call), edited it is sent as free text. Added 2026-12-02 (playtest), built in m4.
+- V9: Inventory: what the character carries, wears and wields, with item stats (a plain list in the sheet from m2; starting gear from creation with the first compiled system in m3, via `grants_items` on creation options and steps; the full panel with the VN UI in m6). Added 2026-11-30.
 
 **Assets (A)**
 
@@ -197,7 +202,7 @@ Browser (frontend, Svelte) ◄─SSE/HTTP─► API (FastAPI) ──► Harness:
 | Themes | 1 | `mothership_crt` |
 | Agents | 10 (+ Codex agents) | Narrator, Intent Parser, Rules Clerk, Lorekeeper, Scribe, Scene Composer, Art Director, Recapper, Continuity Auditor, Creation Guide |
 
-Placeholder art: none until m5; m5 uses flat themed placeholders (blueprint outlines) until the m6 asset pipeline.
+Placeholder art: none until m6; m6 uses flat themed placeholders (blueprint outlines) until the m7 asset pipeline.
 
 ## Milestones
 
@@ -218,7 +223,7 @@ Each ends in something Jarrad can run and check. The data loader and model clien
    - **Scribe (H8):** journal entries stored in m2 and shown in the debug panel; the player journal is m5 (V6).
    - **Creation Guide (N9):** one flavour line per creation step, requested non-blocking; the wizard works without it.
    - **Playtest additions (2026-11-30):** H11 out-of-game questions and E10 NPC harm / `apply_mechanic` are built in m2; V9 inventory is a plain list in m2; the mediscan readout joins V8 in m5; the map stays V7 in m5.
-3. **Module ingestion:** module graph for *The Haunting of Ypsilon 14* with double extraction, conflict settling, spoiler-safe report, lazy re-verification and clue relocation. Done when the module compiles with a review report Jarrad can clear without spoilers, and the first scene plays in the chat UI (C4, C6, C9, C10, C13, N6).
+3. ✅ (merged 2026-12-02) **Module ingestion:** module graph for *The Haunting of Ypsilon 14* with double extraction, conflict settling, spoiler-safe report, lazy re-verification and clue relocation. Done when the module compiles with a review report Jarrad can clear without spoilers, and the first scene plays in the chat UI (C4, C6, C9, C10, C13, N6).
    m3 design (settled 2026-12-01, reasons in `docs/decisions.md`):
    - **Pipeline:** a module manifest names its system manifest and compiles against that compiled schema (Mothership on the PC; the homebrew Salvage Rules in tests and cloud sessions). Split, classify and extract are shared with systems; extraction adds module record kinds (location, npc, clue, hazard, timer, event, ending).
    - **C4, C6 scope:** second pass and settling run for modules only in m3; a system opts in on a later recompile.
@@ -227,11 +232,12 @@ Each ends in something Jarrad can run and check. The data loader and model clien
    - **Play:** valid compiled modules in `library/compiled/` are offered next to `data/scenarios/`, with their compiled system.
    - **N6:** the engine lists stranded clues (holder dead or gone) in the Narrator's packet; a `relocate_clue` beat moves one to a live NPC or a reachable node; the engine validates it and writes a ledger relocation.
    - **V9 starting gear:** `grants_items` on creation options and steps; filling it for Mothership needs one approved recompile (about US$0.75).
-4. **Cost telemetry, game clock, rulings book:** per-agent budgets and the cost dashboard; tune budgets and tiers on real sessions; the in-game clock (E11) and the module rulings book (N11). Done when the dashboard shows a real session's cost per turn and agent, a 3-hour session stays under the cap, Ypsilon 14's timed events run on the clock, and a module interpretation holds across two sessions (K3, K4, E11, N11).
+4. **Play quality:** the in-game clock (E11), the module rulings book (N11), knowing NPCs (E12), NPC whereabouts (E13), gear in use (E14), explicit rolls (H12) and editable choices (V10), from the first Ypsilon 14 playtests. Done when Ypsilon 14's timed events run on the clock, a module interpretation holds across two sessions, an NPC met in play goes from seen to introduced, an NPC sent away or following stays where the story put them, ammunition counts down on the sheet, every roll waits for the Roll button, and an edited choice is sent as free text (E11–E14, H12, N11, V10).
    Data shapes for m4 (fields go in `data/README.md` with the build): module graph `Timer.minutes` (alternative to `turns`) and `interpretations` (`{id, text, reading, reason, page, confidence}`); `data/time_costs.json` (default minutes per action kind and the Narrator's adjustment bounds); a per-module `library/compiled/<module>/rulings.json`.
-5. **Visual-novel UI:** stage from layout specs (placeholders), dialogue box, dice moment, journal with notes and suspicions, SVG map with knowledge states, Mothership theme. Done when a full session of the homebrew scenario plays in the VN UI with the map filling in and notes saving (V3–V8).
-6. **Asset pipeline:** style exploration and style bible, Gemini pre-generation with reference portraits, background removal, manifest, Scene Composer, prefetch and placeholders, fallback generation. Decide the Gemini MCP server at the start. Done when *The Haunting of Ypsilon 14*'s locations and NPCs render as composited scenes with no visible loading gaps on the critical path (A1–A9, C11).
-7. **Polish:** Recapper, Continuity Auditor, set-piece step-ups; then a full playthrough of *The Haunting of Ypsilon 14*. Done when success criterion 1 is met (N7, N8, N10).
+5. **Cost telemetry:** per-agent budgets and the cost dashboard; tune budgets and tiers on real sessions. Done when the dashboard shows a real session's cost per turn and agent, and a 3-hour session stays under the cap (K3, K4).
+6. **Visual-novel UI:** stage from layout specs (placeholders), dialogue box, dice moment, journal with notes and suspicions, SVG map with knowledge states, Mothership theme. Done when a full session of the homebrew scenario plays in the VN UI with the map filling in and notes saving (V3–V8).
+7. **Asset pipeline:** style exploration and style bible, Gemini pre-generation with reference portraits, background removal, manifest, Scene Composer, prefetch and placeholders, fallback generation. Decide the Gemini MCP server at the start. Done when *The Haunting of Ypsilon 14*'s locations and NPCs render as composited scenes with no visible loading gaps on the critical path (A1–A9, C11).
+8. **Polish:** Recapper, Continuity Auditor, set-piece step-ups; then a full playthrough of *The Haunting of Ypsilon 14*. Done when success criterion 1 is met (N7, N8, N10).
 
 Tick with `✅ (merged YYYY-MM-DD)` when merged.
 
@@ -249,13 +255,13 @@ Settled before milestone 1 (reasons in `docs/decisions.md`):
 
 ## Review list and carried-over issues
 
-- Which Gemini MCP server (community vs a thin custom client in the backend): decide at the start of m6.
-- Confirm Google AI Pro Cloud credits apply to Gemini API-key usage before m6 (some users report needing prepaid credits first).
+- Which Gemini MCP server (community vs a thin custom client in the backend): decide at the start of m7.
+- Confirm Google AI Pro Cloud credits apply to Gemini API-key usage before m7 (some users report needing prepaid credits first).
 - Map *The Haunting of Ypsilon 14*'s structure into the module graph and check it fits a solo MVP session length (m3: check with `codex full-review` after the PC compile).
-- Spend cap of US$5 is a starting guess; revisit with m4 telemetry.
-- m4: calibrate Codex agents' `estimate_output_tokens` from the cost log (the 2026-12-01 creation recompile cost US$0.91 against a US$0.35-0.55 quote) and lower `effort` for small compile sections (gear, actions) when they next re-run. Prefer free corrections and batched format changes over paid recompiles (Jarrad 2026-12-01).
-- After m4 telemetry: consider a subscription-plan backend (Claude Agent SDK signed in with Jarrad's Claude plan) with the API kept as a fallback and a toggle. It would be a new backend behind the one model client (H9); check first that the plan's terms allow it for this use, and how cost logging and the spend cap would work. Jarrad, 2026-12-01.
-- m4 (H10 change, design first): more of the Narrator's prompt cached by placing an append-only block of recent turns right after the cached prefix and before the per-turn packet, reset every ~10 turns into a rolling summary (pairs with N7's Recapper). Measure with the cost command before and after. Jarrad's idea, 2026-11-30.
+- Spend cap of US$5 is a starting guess; revisit with m5 telemetry.
+- m5: calibrate Codex agents' `estimate_output_tokens` from the cost log (the 2026-12-01 creation recompile cost US$0.91 against a US$0.35-0.55 quote) and lower `effort` for small compile sections (gear, actions) when they next re-run. Prefer free corrections and batched format changes over paid recompiles (Jarrad 2026-12-01).
+- After m5 telemetry: consider a subscription-plan backend (Claude Agent SDK signed in with Jarrad's Claude plan) with the API kept as a fallback and a toggle. It would be a new backend behind the one model client (H9); check first that the plan's terms allow it for this use, and how cost logging and the spend cap would work. Jarrad, 2026-12-01.
+- m5 (H10 change, design first): more of the Narrator's prompt cached by placing an append-only block of recent turns right after the cached prefix and before the per-turn packet, reset every ~10 turns into a rolling summary (pairs with N7's Recapper). Measure with the cost command before and after. Jarrad's idea, 2026-11-30.
 - After the MVP: compile and enforce the ship and economy rules flagged in the first Mothership compile (ship classes, megadamage, space travel and fuel costs, shore leave, bankruptcy). Deferred by Jarrad 2026-11-30; not needed for *The Haunting of Ypsilon 14*.
 - m2 (Narrator, N3/N5): listed item and service costs are guidelines, not fixed prices. The Narrator may vary a price when there is an in-universe reason (location, scarcity, who is selling); the varied price becomes a precedent in the ledger. Jarrad 2026-11-30.
 - Module rules extensions (design first; Jarrad 2026-12-01): modules often add items, conditions, tables and whole mechanics (psychic powers, mutations) the base system doesn't have, especially in looser systems like Mothership. Today the module compiler may only use the system's IDs, and anything else becomes a GM note. Options to brainstorm: a module `rules` layer in the system-schema format merged over the system at play time and validated together; namespaced IDs; which compile section writes it. Not before Ypsilon 14's first compile shows what it needs.
