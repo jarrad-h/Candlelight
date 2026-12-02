@@ -349,3 +349,18 @@ def test_out_of_game_question_changes_nothing(h):
     report_save = h.save(gs, "after_question")
     run(h.take_turn(gs, text("go to the habitation corridor")))
     assert run(replay(h, gs.id, "after_question")).identical and report_save is None
+
+
+def test_turns_cost_clock_time_but_questions_and_roll_stops_do_not(h):
+    """E11: the opening takes no time; a move costs move minutes; an out-of-game question and a
+    stop for the Roll button take none."""
+    gs = h.new_session("derelict_station", seed=3)
+    create_character(h, gs)
+    run(h.take_turn(gs, PlayerInput(kind="start")))
+    assert gs.state.clock == 0
+    run(h.take_turn(gs, text("go to the habitation corridor")))
+    assert gs.state.clock == h.defs.time_costs.kinds["move"].minutes
+    before = gs.state.clock
+    run(h.take_turn(gs, text("Would forcing the bulkhead hurt me?")))
+    run(h.take_turn(gs, text("force the bulkhead open")))
+    assert gs.state.clock == before and gs.state.pending_check is not None

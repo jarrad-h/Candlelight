@@ -81,6 +81,10 @@ def test_session_debug_commands(tmp_path):
     assert "offer_choices" in cmd("beats", gs.id) and "## narrator" in cmd("agent-output", gs.id)
     assert "Now at reactor_deck" in cmd("jump", gs.id, "reactor_deck")
     assert "Flare pistol (1/3 shots)" in cmd("give", gs.id, "flare_pistol", "1")  # E14
+    assert "ilse_varga (Dr Ilse Varga) at med_bay: unseen" in cmd("npcs", gs.id)  # E12, E13
+    turn = h.get(gs.id).state.turn
+    assert cmd("clock", gs.id, "+30").startswith("T+0:30")  # E11
+    assert h.get(gs.id).state.turn == turn
     assert h.get(gs.id).state.node == "reactor_deck"  # persisted and picked up
     assert "bulkhead_open = True" in cmd("flag", gs.id, "bulkhead_open")
     assert "= False" in cmd("flag", gs.id, "bulkhead_open", "clear")

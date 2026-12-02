@@ -186,6 +186,12 @@ async def module_session(library: Path) -> list[str]:
         )
         if gs.state.ending is None:
             problems.append(f"module game: no ending reached (at {gs.state.node})")
+        from candlelight.engine.game import clock_text
+
+        if not gs.state.flags.get("drone_sweeps"):
+            problems.append(f"module game: the repeating minute timer never fired (E11), clock {gs.state.clock}")
+        if not clock_text(gs.world, gs.state).startswith("Day 1, 2"):
+            problems.append(f"module game: the clock doesn't show station time: {clock_text(gs.world, gs.state)}")
         if "loader_drone" not in gs.state.verified_npcs:
             problems.append("module game: the attacked NPC was not re-verified (C13)")
         report = await replay(h, gs.id, "created")
@@ -201,6 +207,8 @@ GAME_SCRIPT = [
     "light the cutting torch",
     "go to the medical bay",
     "talk to the doctor",
+    "ask the doctor to follow me",
+    "wait and rest a while",
     "look around",
     "go back to the corridor",
     "climb the comms room stairs",
@@ -258,6 +266,13 @@ async def game_session() -> list[str]:
         torch = [i for i in gs.state.character.items if i.id == "cutting_torch"]
         if not torch or torch[0].uses == torch[0].max_uses:
             problems.append("game: the cutting torch's uses never counted down (E14)")
+        doctor = gs.state.npcs["ilse_varga"]
+        if doctor.known != "introduced":
+            problems.append("game: the doctor was never introduced (E12)")
+        if not doctor.following or doctor.node != gs.state.node:
+            problems.append(f"game: the doctor didn't follow the character (E13): at {doctor.node}")
+        if gs.state.clock < 60:
+            problems.append(f"game: the clock only reached {gs.state.clock} minutes (E11)")
         if gs.state.turn < 10:
             problems.append(f"game: only {gs.state.turn} turns played")
         if gs.state.ending is None:

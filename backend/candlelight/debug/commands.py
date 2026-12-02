@@ -18,7 +18,7 @@ from typing import Any
 
 from candlelight.data.loader import DataStore
 from candlelight.engine.dice import seed_state
-from candlelight.engine.game import clue_place, enter_node, settle, stranded_clues
+from candlelight.engine.game import clock_text, clue_place, end_turn, enter_node, settle, stranded_clues, timer_due_in
 from candlelight.engine.gear import add_item, item_label
 from candlelight.engine.view import gm_view
 from candlelight.harness.turn import GameSession, Harness, HarnessError, replay
@@ -312,6 +312,47 @@ def flag(ctx: DebugContext, session: str, name: str, value: str = "true") -> str
     settle(gs.world, gs.state, events)
     _persist(ctx, gs, f"flag {name} {value}")
     return f"{name} = {parsed!r}" + "".join(f"\n  {e.kind}: {e.text}" for e in events)
+
+
+@command("npcs", "npcs <session>", "every NPC: what the character knows, where they are, task, attitude (E12, E13)")
+def npcs(ctx: DebugContext, session: str) -> str:
+    gs = _gs(ctx, session)
+    lines = []
+    for npc in gs.world.graph.npcs:
+        st = gs.state.npcs[npc.id]
+        where = st.node or "off-stage"
+        tags = (
+            [st.known, st.status, st.attitude]
+            + (["engaged"] if st.engaged else [])
+            + (["FOLLOWING"] if st.following else [])
+        )
+        task = f"\n  task: {st.task}" if st.task else ""
+        lines.append(f"{npc.id} ({npc.name}) at {where}: {', '.join(tags)}" + task)
+    return "\n".join(lines) or "This module has no NPCs."
+
+
+@command("clock", "clock <session> [+minutes]", "show the in-game clock and timers, or move time on (E11)")
+def clock(ctx: DebugContext, session: str, add: str | None = None) -> str:
+    gs = _gs(ctx, session)
+    events: list = []
+    if add is not None:
+        try:
+            minutes = int(add.lstrip("+"))
+        except ValueError as e:
+            raise DebugCommandError("give minutes as +N") from e
+        if minutes < 0:
+            raise DebugCommandError("time only moves forward")
+        gs.state, events = end_turn(gs.world, gs.state, minutes)
+        gs.state.turn -= 1  # moving time is not a turn
+        _persist(ctx, gs, f"clock +{minutes}")
+    lines = [f"{clock_text(gs.world, gs.state)} ({gs.state.clock} minutes in)"]
+    for t in gs.world.timers.values():
+        due = timer_due_in(gs.state, t)
+        unit = "turns" if t.minutes is None else "minutes"
+        state = "not started" if due is None else f"next in {due} {unit}"
+        lines.append(f"  {t.id}: {t.minutes or t.turns} {unit}{' repeat' if t.repeat else ''}, {state}, "
+                     f"flag {t.sets_flag} = {gs.state.flags.get(t.sets_flag)!r}")  # fmt: skip
+    return "\n".join(lines + [f"  {e.kind}: {e.text}" for e in events])
 
 
 @command("give", "give <session> <item> [uses]", "add an item to the character, optionally with uses left (E14)")
