@@ -26,6 +26,7 @@ from candlelight.data.library_modules import LibraryModules
 from candlelight.data.loader import DataStore
 from candlelight.data.models import Scenario
 from candlelight.engine.beats import BeatOutcome, apply_beats
+from candlelight.engine.continuity import name_leaks
 from candlelight.engine.creation import CreationAction, CreationError, creation_act, current_step, start_creation
 from candlelight.engine.dial import clerk_needed, narrator_tier, needs_roll, resolve_dial
 from candlelight.engine.game import (
@@ -453,7 +454,12 @@ class Harness:
             events += ev
         for e in events[len(mech) :]:
             await emit("event", e.model_dump())
-        audit = res.parsed is None or any(not o.ok for o in outcomes)
+        leaks = name_leaks(world, state, prose)  # D-check (playtest 2026-12-02): flag, never change
+        for why in leaks:
+            ev_leak = Event(kind="error", text=f"continuity: {why}", data={"gm": True})
+            events.append(ev_leak)
+            await emit("event", ev_leak.model_dump())
+        audit = res.parsed is None or any(not o.ok for o in outcomes) or bool(leaks)
         gs.state = state
         gs.last = TurnDebug(
             packet=packet.text,

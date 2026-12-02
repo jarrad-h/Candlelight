@@ -30,6 +30,12 @@ Open questions carried forward:
 - An NPC whose description fact is hidden (discoverable) is still not noticed until revealed, as in m3; `seen` starts when they are noticed.
 - Old m3 saves load: NPCs met before show as strangers again until introduced (no migration); guns already carried have no shots count; logged m3 Intent Parser responses lack `committed`, so replays of m3 sessions diverge (they would anyway: rolls now stop the turn).
 
+### 2026-12-02 — Playtest notes (Jarrad, Ypsilon 14 on the live backend)
+- A radio Rosa handed over never reached the item list (the Narrator called it "borrowed") → tuning: `prompts/game/narrator.md` now ends each turn with a checklist (anyone noticed is revealed, names learned are introduced, anything in the character's hands or pack, borrowed included, is gain_item, shots are use_item, payments are cost or adjust_resource, NPCs moving are npc_move).
+- The Narrator called a woman "Dana" before anyone named her → bug (E12, packet): the scene packet gave every NPC's real name as `name`. A stranger's entry now has `call_them` (descriptor) and `secret_name_unknown_to_character`; `name` appears only once introduced. Prompt updated to match. Plus a code check (option D): prose that uses any part of an unintroduced NPC's name is flagged (GM-only `continuity:` event, turn marked for the Auditor; `debug beats`/turn log). Test in `test_npcs.py`.
+- People described in prose never became "seen" (no reveal of their description) → covered by the checklist for now. Design next (Jarrad): B, NPCs in plain sight seen on arrival unless marked hiding (a firm engine rule); C, a reconciler that catches beats the Narrator missed.
+- Ypsilon 14 recompile cost US$0.83.
+
 ### Review (code-reviewer) fixes
 - Fix first, fixed: `npc_harm` and follow/stay events carried the real NPC ID to the player (SSE and the resume log) before the NPC was introduced → events use the player-view ID (`stranger_<n>`); the secrets test now checks player events too (fails without the fix).
 - Fix first, fixed: fake-backend play wrote interpretation rulings into the real `rulings.json` that live sessions load → fake play keeps its own `rulings_fake.json` (as `cache_fake/` for the Codex).

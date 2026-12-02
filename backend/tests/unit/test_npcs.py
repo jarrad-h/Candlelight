@@ -99,3 +99,25 @@ def test_narrator_packet_roster_lists_npcs_met_elsewhere():
     assert [(n["id"], n["at"]) for n in p["npcs_elsewhere"]] == [("ilse_varga", "Medical bay")]
     small = scene_packet(w, s, budget_tokens=10, **kw)
     assert "npc elsewhere ilse_varga" in small.dropped
+
+
+def test_packet_keeps_a_strangers_name_apart_and_prose_naming_them_is_flagged():
+    import json
+
+    from candlelight.engine.continuity import name_leaks
+    from candlelight.harness.packet import scene_packet
+
+    w, s = at_med_bay()
+    s, _, _ = apply_beats(w, s, [{"type": "reveal", "target": "varga_desc"}])
+    kw = dict(player_input="", intent=None, mechanics=[], recent=[], dial_weight="", chars_per_token=4.0,
+              max_ledger=10, budget_tokens=100_000)  # fmt: skip
+    npc = json.loads(scene_packet(w, s, **kw).text)["npcs_here"][0]
+    assert "name" not in npc and npc["call_them"] == "a gaunt woman in a stained medical coat"
+    assert npc["secret_name_unknown_to_character"] == "Dr Ilse Varga"
+    assert name_leaks(w, s, "The doctor, Varga, looks up.") == [
+        "prose names ilse_varga ('Varga') before the character knows their name"
+    ]
+    assert name_leaks(w, s, "A gaunt woman looks up from a tray of instruments.") == []
+    s, _, _ = apply_beats(w, s, [{"type": "introduce_npc", "npc": "ilse_varga"}])
+    assert name_leaks(w, s, "Varga looks up.") == []
+    assert json.loads(scene_packet(w, s, **kw).text)["npcs_here"][0]["name"] == "Dr Ilse Varga"

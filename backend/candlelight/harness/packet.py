@@ -23,6 +23,7 @@ from candlelight.engine.game import (
     exit_open,
     missed_clues,
     noticed_npcs,
+    npc_display,
     npcs_at,
     stranded_clues,
     timer_due_in,
@@ -93,6 +94,16 @@ def _fact(f: Fact, state: GameState) -> dict:
     if f.visibility == "discoverable":
         d["revealed"] = f.id in state.revealed
     return d
+
+
+def _npc_names(world: World, state: GameState, npc_id: str) -> dict:
+    """E12 (playtest 2026-12-02: the Narrator said "Dana" before anyone named her): a stranger's
+    real name is kept apart, marked as unknown to the character, so the obvious field to use is
+    the descriptor."""
+    npc = world.npcs[npc_id]
+    if state.npcs[npc_id].known == "introduced":
+        return {"name": npc.name}
+    return {"call_them": npc_display(world, state, npc_id), "secret_name_unknown_to_character": npc.name}
 
 
 def sheet_summary(world: World, state: GameState) -> dict:
@@ -210,10 +221,9 @@ def scene_packet(
         npcs.append(
             {
                 "id": npc.id,
-                "name": npc.name,
-                # E12: what the character knows of them; before "introduced" call them by descriptor
+                # E12: before "introduced" the character doesn't know the name: call them this
+                **_npc_names(world, state, n),
                 "known_to_player": state.npcs[n].known,
-                "descriptor": npc.descriptor,
                 "following": state.npcs[n].following,
                 "task": state.npcs[n].task,
                 "carries": npc.carries,
@@ -248,7 +258,7 @@ def scene_packet(
         "npcs_elsewhere": [
             {
                 "id": i,
-                "name": world.npcs[i].name,
+                **_npc_names(world, state, i),
                 "known_to_player": st.known,
                 "at": world.nodes[st.node].name if st.node else "off-stage",
                 "task": st.task,
