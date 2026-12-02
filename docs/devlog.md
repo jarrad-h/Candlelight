@@ -28,7 +28,43 @@ Open questions carried forward:
 ### Deviations and why
 - The rules section split puts timers *before* rules (the timers section declares the flags its timers set, so rules triggers can react to them).
 - An NPC whose description fact is hidden (discoverable) is still not noticed until revealed, as in m3; `seen` starts when they are noticed.
-- Old m3 saves load: NPCs met before show as strangers again until introduced (no migration).
+- Old m3 saves load: NPCs met before show as strangers again until introduced (no migration); guns already carried have no shots count; logged m3 Intent Parser responses lack `committed`, so replays of m3 sessions diverge (they would anyway: rolls now stop the turn).
+
+### Review (code-reviewer) fixes
+- Fix first, fixed: `npc_harm` and follow/stay events carried the real NPC ID to the player (SSE and the resume log) before the NPC was introduced → events use the player-view ID (`stranger_<n>`); the secrets test now checks player events too (fails without the fix).
+- Fix first, fixed: fake-backend play wrote interpretation rulings into the real `rulings.json` that live sessions load → fake play keeps its own `rulings_fake.json` (as `cache_fake/` for the Codex).
+- Fix first, fixed: a committed roll blocked out-of-game questions too → only an in-world action or a choice is refused; a meta question keeps the pending roll. The player view shows "committed".
+- Fix first, fixed: no broken-fixture tests for `time_costs.json` or the new `game.json` fields → four broken fixtures (unknown kind, bounds out of order, jitter out of range, bad `item_uses_fields`).
+- Later, done now: `gain_item` names capped at 80 characters; trigger item quantities 1-20; the resume log shows an action that stopped for Roll once; spec section name matches the code (`timers`).
+- Later, not done: a revealed secret of a stranger keeps its fact ID (compiled IDs like `<npc>_secret` hint at the name); blocking file write when a ruling is saved (small, on the critical path); positive `adjust_resource` doesn't check a resource maximum (credits have none); sanity bounds `MAX_ITEMS_PER_BEAT`, `MAX_MONEY_PER_BEAT`, `MAX_TIMER_FIRES`, the 200-character task cap and the non-engaging actions (move, look) are in code; no save migration (see Deviations).
+- Risk to check on the PC: the clue section stays cached only if the NPC re-run keeps every NPC ID; run the estimate first and expect `module_map` and `module_clues` at 0 pages (clues is marked as an upper bound until the run shows the IDs held).
+
+### What to look at (playtest)
+Before playing, on the PC (live, about US$0.90-1.40):
+1. `git pull` on `m4-play-quality`, `uv sync`, `npm --prefix frontend ci`.
+2. `$env:CANDLELIGHT_MODEL_BACKEND="live"; uv run python -m candlelight.codex estimate ypsilon_14`: expect `module_map` cached, `module_npcs`, `module_timers`, `module_rules` to run, `module_clues` shown as an upper bound. If map shows a cost, stop and tell me (the m3 key didn't hit).
+3. Run the plan it prints (`... run <plan_id> --approve`), then `codex full-review ypsilon_14` and check the NPCs' descriptors, the timers (minutes, repeat, exact) and the interpretations against the book.
+4. Mothership weapons: `uv run python -m candlelight.debug schema-ids mothership pistol` then `schema-entry mothership items.<id>`; if there is no Shots-style stat, add one with a correction (free).
+
+Checklist (Ypsilon 14, live, debug on):
+- V10: click a suggested choice: its text fills the box. Send it unchanged (counts as the choice), then click another, edit it and send (treated as typed text).
+- H12: try something risky by typing ("shoot the ..."): the turn stops with "Roll needed" and a Roll button, no narration yet; click Roll and the outcome is narrated. Next time, type something else instead of rolling: the action doesn't happen. `debug packet` shows `hesitated_over_roll`.
+- E11: the clock in the location panel moves with each turn (station time if the module gives one, else T+h:mm); ask the GM a question: no time passes. `debug clock <sid>` lists timers and when they fire next; `clock <sid> +30` moves time on. The module's timed events should come at varying times, and the Narrator may shift them for noise or hiding.
+- E12: a crew member you meet shows as a descriptor ("a wiry miner"), not a name; after they tell you their name it changes; after you deal with them, "(seems wary)" shows, never the exact value. `debug npcs <sid>`.
+- E13: ask someone to come with you: "with you" shows and they arrive with you in the next room; send someone away: they stay gone (`debug npcs <sid>` shows where and their task).
+- E14: fire a weapon: its shots count down on the sheet; buy something: credits under Condition go down, and a purchase you can't afford is refused. `debug give <sid> <item> [uses]` to test.
+- N11: hit a wording problem (Ypsilon 14's "Hits" vs Wounds): `debug rulings ypsilon_14` lists the compiled interpretation; a new interpretation ruling from play appears there and holds in a second session (`debug packet` precedents). `codex promote-ruling ypsilon_14 <id>` turns one into a correction.
+
+### Known gaps and questions
+- Nothing live has run in m4: the new prompts (Narrator beats, NPC and timers sections) are untested against a real model.
+- Credits change only through beats the Narrator proposes; whether it does so reliably is a playtest question (prompt tuning if not).
+
+### Key tuning values
+- `time_costs.json`: move 5, search 10, talk 5, fight 1, rest 60, repair 30, other 5 minutes; `timer_jitter` 0.25; `timer_adjust_max` 0.5.
+- `game.json`: `item_uses_fields` shots/ammo/rounds/uses/charges; `currency_resource` credits; `narrator_resources` [credits]; `npc_impressions` (hostile..allied); `npc_stranger` "a stranger".
+
+### Cost (from the cost log)
+- No live calls this session (fake backend only).
 
 ## Milestone 3: Module ingestion (2026-12-01 to 2026-12-02, merged 2026-12-02)
 
