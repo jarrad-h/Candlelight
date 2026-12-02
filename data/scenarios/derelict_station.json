@@ -772,7 +772,8 @@
         "start_task": "Guarding the medical bay and her notes; won't leave her patients.",
         "carries": [
           "Scalpel"
-        ]
+        ],
+        "start_presence": "obscured"
       },
       {
         "id": "tender",
@@ -806,7 +807,8 @@
         "start_task": "Tending the canisters on the reactor deck.",
         "carries": [
           "cutting_torch"
-        ]
+        ],
+        "start_presence": "visible"
       }
     ],
     "clues": [

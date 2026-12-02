@@ -51,7 +51,8 @@ class NpcState(Model):
     alive: bool = True
     health: int | None = None  # from the NPC's stat block; None = no stat block (E10)
     status: Literal["ok", "hurt", "down", "dead"] = "ok"
-    known: Literal["unseen", "seen", "introduced"] = "unseen"  # E12: what the character knows of them
+    known: Literal["unseen", "heard_of", "seen", "introduced"] = "unseen"  # E12 (heard_of reserved, E15)
+    presence: Literal["visible", "obscured", "hiding", "remote"] | None = None  # E15; None = from description
     engaged: bool = False  # E12: dealt with them; their attitude shows as an impression
     following: bool = False  # E13: moves with the character
     task: str = ""  # E13, GM only: what they are doing now

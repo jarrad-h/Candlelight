@@ -189,11 +189,12 @@
         "source_page": 3
       },
       "start_attitude": "wary",
-      "descriptor": "a hollow-eyed officer in a frayed captain's jacket",
-      "start_task": "Hiding on the bridge, rehearsing his story.",
+      "descriptor": "a frightened woman in a captain's jacket",
+      "start_task": "Hiding on the bridge, rehearsing her story.",
       "carries": [
         "Captain's sidearm"
-      ]
+      ],
+      "start_presence": "hiding"
     },
     {
       "id": "loader_drone",
@@ -231,7 +232,8 @@
       "start_attitude": "hostile",
       "descriptor": "a battered maintenance drone",
       "appearance": "A battered maintenance drone with one working clamp.",
-      "start_task": "Guarding the cargo hold."
+      "start_task": "Guarding the cargo hold.",
+      "start_presence": "visible"
     }
   ],
   "conclusions": [

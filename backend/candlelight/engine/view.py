@@ -21,6 +21,7 @@ from candlelight.engine.game import (
     npc_impression,
     npc_view_id,
     present_npcs,
+    remote_npcs,
 )
 from candlelight.engine.gear import item_label
 from candlelight.engine.mechanics import max_holders, resource_max
@@ -50,6 +51,7 @@ class VisibleNpc(BaseModel):
     impression: str = ""
     introduced: bool = False
     following: bool = False  # E13: with the character
+    remote: bool = False  # E15: in contact from elsewhere (radio, intercom)
     status: str = "ok"  # ok, hurt, down, dead (E10)
     facts: list[VisibleFact] = Field(default_factory=list)
 
@@ -210,7 +212,8 @@ def player_view(world: World, state: GameState) -> PlayerView:
             ok, _ = exit_open(world, state, node.id, x.to)
             exits.append(VisibleExit(to=x.to, name=x.name, open=ok, locked_text="" if ok else x.locked_text))
         npcs = []
-        for npc_id in noticed_npcs(world, state):
+        here = noticed_npcs(world, state)
+        for npc_id in here + [n for n in remote_npcs(world, state) if n not in here]:
             npc = world.npcs[npc_id]
             st = state.npcs[npc_id]
             introduced = st.known == "introduced"
@@ -225,6 +228,7 @@ def player_view(world: World, state: GameState) -> PlayerView:
                     impression=npc_impression(world, state, npc_id),
                     introduced=introduced,
                     following=st.following,
+                    remote=st.presence == "remote" and npc_id not in here,
                     status=st.status,
                     facts=[VisibleFact(id=f.id, text=f.text) for f in npc.secrets if _visible(f, state)],
                 )

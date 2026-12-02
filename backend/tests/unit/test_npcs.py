@@ -76,7 +76,7 @@ def test_npc_move_to_a_node_or_offstage_and_validation():
     s, _, out = apply_beats(w, s, [{"type": "npc_move", "npc": "tender", "to": "offstage"}])
     assert not bad(out) and s.npcs["tender"].node is None
     _, _, out = apply_beats(w, s, [{"type": "npc_move", "npc": "tender", "to": "follow"}])
-    assert bad(out) == ["tender must be here to follow the character"]
+    assert bad(out) == ["tender must be here and seen to follow the character"]
     _, _, out = apply_beats(w, s, [{"type": "npc_move", "npc": "tender", "to": "the_moon"}])
     assert "must be a node ID" in bad(out)[0]
     s.npcs["ilse_varga"].alive = False
@@ -121,3 +121,55 @@ def test_packet_keeps_a_strangers_name_apart_and_prose_naming_them_is_flagged():
     s, _, _ = apply_beats(w, s, [{"type": "introduce_npc", "npc": "ilse_varga"}])
     assert name_leaks(w, s, "Varga looks up.") == []
     assert json.loads(scene_packet(w, s, **kw).text)["npcs_here"][0]["name"] == "Dr Ilse Varga"
+
+
+def test_presence_visible_is_seen_on_arrival_hiding_only_when_revealed():
+    """E15 (playtest 2026-12-02: a woman at the readouts was described but never 'seen')."""
+    from candlelight.data.module_graph import ModuleGraph
+    from candlelight.engine.world import World
+
+    w = make_world()
+    raw = w.graph.model_dump()
+    raw["npcs"][0]["start_presence"] = "visible"  # the doctor, description still discoverable
+    w2 = World(w.system, ModuleGraph.model_validate(raw))
+    s = created(w2)
+    for node in ("hab_corridor", "med_bay"):
+        s, _ = enter_node(w2, s, node)
+    assert s.npcs["ilse_varga"].known == "seen" and player_view(w2, s).node.npcs[0].name.startswith("a gaunt")
+    assert "varga_desc" not in s.revealed  # her description text is still to be learned
+
+    w, s = at_med_bay()  # the scenario: obscured until shown
+    assert s.npcs["ilse_varga"].known == "unseen" and player_view(w, s).node.npcs == []
+    s, _, out = apply_beats(w, s, [{"type": "npc_presence", "npc": "ilse_varga", "presence": "visible"}])
+    assert not bad(out) and s.npcs["ilse_varga"].known == "seen"
+    s, _, out = apply_beats(w, s, [{"type": "npc_presence", "npc": "ilse_varga", "presence": "hiding"}])
+    assert not bad(out) and player_view(w, s).node.npcs == []
+    s, _, _ = apply_beats(w, s, [{"type": "reveal", "target": "varga_desc"}])  # spotted again
+    assert s.npcs["ilse_varga"].presence == "visible"
+
+
+def test_remote_npcs_can_talk_from_elsewhere_but_not_be_harmed():
+    w, s = at_med_bay()
+    s, _, out = apply_beats(w, s, [{"type": "npc_move", "npc": "tender", "to": "remote", "task": "on the comms"}])
+    assert not bad(out)
+    npc = next(n for n in player_view(w, s).node.npcs if n.remote)
+    assert npc.name == "a voice on the comms" and npc.id == "stranger_2"
+    s, _, out = apply_beats(w, s, [{"type": "npc_mood", "npc": "tender", "attitude": "wary"}])
+    assert not bad(out)
+    _, _, out = apply_beats(w, s, [{"type": "npc_harm", "npc": "tender", "damage": "3"}])
+    assert bad(out)
+    s, _, out = apply_beats(w, s, [{"type": "npc_move", "npc": "tender", "to": "med_bay"}])
+    assert not bad(out) and s.npcs["tender"].presence == "visible" and s.npcs["tender"].known == "seen"
+
+
+def test_graphs_without_start_presence_keep_the_m3_rule():
+    from candlelight.engine.game import start_presence
+
+    w = make_world()
+    raw = w.graph.model_dump()
+    for n in raw["npcs"]:
+        n["start_presence"] = None
+    from candlelight.data.module_graph import ModuleGraph
+
+    g = ModuleGraph.model_validate(raw)
+    assert [start_presence(n) for n in g.npcs] == ["hiding", "visible"]  # discoverable vs known description

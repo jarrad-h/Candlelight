@@ -5,7 +5,7 @@ export interface VisibleExit { to: string; name: string; open: boolean; locked_t
 export interface VisibleNpc {
   // E12: a stranger shows by descriptor; the attitude only as an impression once engaged
   id: string; name: string; description: string; impression: string; introduced: boolean;
-  following: boolean; status: string; facts: VisibleFact[];
+  following: boolean; remote: boolean; status: string; facts: VisibleFact[];
 }
 export interface VisibleNode {
   id: string; name: string; description: string; details: VisibleFact[]; exits: VisibleExit[]; npcs: VisibleNpc[];

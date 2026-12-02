@@ -58,6 +58,7 @@ def new_game(world: World, seed: int, dial: str) -> GameState:
                 health=n.stats.health if n.stats else None,
                 known="introduced" if n.start_known == "introduced" else "unseen",
                 task=n.start_task,
+                presence=start_presence(n),
             )
             for n in g.npcs
         },
@@ -80,15 +81,33 @@ def npcs_at(world: World, state: GameState) -> list[str]:
     return [i for i, n in state.npcs.items() if n.node == state.node]
 
 
+def start_presence(npc) -> str:
+    """E15: the compiled start presence; a graph compiled before it falls back to the description
+    fact (known = visible, otherwise hiding: the m3 rule, so nothing hidden shows by accident)."""
+    if npc.start_presence is not None:
+        return npc.start_presence
+    return "visible" if npc.description.visibility == "known" else "hiding"
+
+
+def presence(world: World, state: GameState, npc_id: str) -> str:
+    """E15: an NPC's presence now. A save from before E15 (None) keeps the m3 rule: noticed once
+    their description is known or revealed."""
+    st = state.npcs[npc_id]
+    if st.presence is not None:
+        return st.presence
+    d = world.npcs[npc_id].description
+    return "visible" if d.visibility == "known" or d.id in state.revealed else "hiding"
+
+
 def noticed_npcs(world: World, state: GameState) -> list[str]:
-    """Present NPCs the character is aware of: their description fact is known or revealed (E9).
-    A hiding NPC has a discoverable description until a reveal beat introduces them."""
-    out = []
-    for n in npcs_at(world, state):
-        d = world.npcs[n].description
-        if d.visibility == "known" or (d.visibility == "discoverable" and d.id in state.revealed):
-            out.append(n)
-    return out
+    """E15: NPCs here the character can perceive: visible ones (a hiding or obscured NPC becomes
+    visible when revealed or shown with npc_presence)."""
+    return [n for n in npcs_at(world, state) if presence(world, state, n) == "visible"]
+
+
+def remote_npcs(world: World, state: GameState) -> list[str]:
+    """E15: living NPCs in contact from elsewhere (radio, intercom, feed): they can talk."""
+    return [i for i, n in state.npcs.items() if n.alive and n.presence == "remote"]
 
 
 def observe(world: World, state: GameState) -> None:
@@ -101,8 +120,11 @@ def observe(world: World, state: GameState) -> None:
 def npc_display(world: World, state: GameState, npc_id: str) -> str:
     """E12: the name once introduced; before that the descriptor (or 'a stranger')."""
     npc = world.npcs[npc_id]
-    if state.npcs[npc_id].known == "introduced":
+    st = state.npcs[npc_id]
+    if st.known == "introduced":
         return npc.name
+    if st.presence == "remote" and st.known in ("unseen", "heard_of"):
+        return world.settings.npc_remote_stranger  # E15: only a voice so far
     return npc.descriptor or world.settings.npc_stranger
 
 
@@ -315,6 +337,11 @@ def reveal(world: World, state: GameState, target: str, events: list[Event], sou
     if fact.visibility == "gm_only":  # E9 second guard: the module check rejects this ahead of play
         events.append(Event(kind="error", text=f"refused to reveal gm_only fact {fact.id}", data={"gm": True}))
         return
+    owner = world.fact_owner.get(fact.id)
+    if owner and owner[0] == "npc" and world.npcs[owner[1]].description.id == fact.id:
+        st = state.npcs[owner[1]]
+        if st.presence in ("obscured", "hiding"):  # E15: shown, so now in plain sight
+            st.presence = "visible"
     if fact.id not in state.revealed:
         state.revealed.append(fact.id)
         state.log("reveal", fact.text, refs=[fact.id], topic=source)

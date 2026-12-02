@@ -29,8 +29,10 @@ from candlelight.engine.game import (
     noticed_npcs,
     npc_display,
     npc_view_id,
+    presence,
     present_npcs,
     reachable_nodes,
+    remote_npcs,
     reveal,
     run_mechanic_on_state,
     settle,
@@ -150,13 +152,24 @@ class IntroduceNpcBeat(BeatModel):
 
 
 class NpcMoveBeat(BeatModel):
-    """E13: an NPC goes somewhere: to a place (node ID), off-stage, to follow the character, or
-    stops following and stays where they are. ``task`` is what they are doing now (GM only)."""
+    """E13: an NPC goes somewhere: to a place (node ID), off-stage, to follow the character, stops
+    following and stays where they are, or gets in touch from afar (remote: radio, intercom).
+    ``task`` is what they are doing now (GM only)."""
 
     type: Literal["npc_move"] = "npc_move"
     npc: str
-    to: str = Field(description="A node ID, 'offstage', 'follow' or 'stay'")
+    to: str = Field(description="A node ID, 'offstage', 'follow', 'stay' or 'remote'")
     task: str = Field("", description="What they are doing now, for your notes")
+
+
+class NpcPresenceBeat(BeatModel):
+    """E15: how perceivable an NPC is changes: visible (steps out, is spotted), obscured (slips into
+    the dark, falls asleep), hiding (ducks out of sight), remote (in contact by radio or intercom)."""
+
+    type: Literal["npc_presence"] = "npc_presence"
+    npc: str
+    presence: Literal["visible", "obscured", "hiding", "remote"]
+    reason: str = ""
 
 
 class PassTimeBeat(BeatModel):
@@ -233,6 +246,7 @@ Beat = Annotated[
     | RelocateClueBeat
     | IntroduceNpcBeat
     | NpcMoveBeat
+    | NpcPresenceBeat
     | PassTimeBeat
     | AdjustTimerBeat
     | UseItemBeat
@@ -245,7 +259,7 @@ BEAT_TYPES: dict[str, type[BeatModel]] = {
     "reveal": RevealBeat, "move_to": MoveToBeat, "npc_mood": NpcMoodBeat, "set_flag": SetFlagBeat,
     "offer_choices": OfferChoicesBeat, "request_check": RequestCheckBeat, "ruling": RulingBeat,
     "apply_mechanic": ApplyMechanicBeat, "npc_harm": NpcHarmBeat, "relocate_clue": RelocateClueBeat,
-    "introduce_npc": IntroduceNpcBeat, "npc_move": NpcMoveBeat,
+    "introduce_npc": IntroduceNpcBeat, "npc_move": NpcMoveBeat, "npc_presence": NpcPresenceBeat,
     "pass_time": PassTimeBeat, "adjust_timer": AdjustTimerBeat,
     "use_item": UseItemBeat, "gain_item": GainItemBeat, "lose_item": LoseItemBeat,
     "adjust_resource": AdjustResourceBeat,
@@ -331,7 +345,7 @@ def validate_beat(world: World, state: GameState, b: BeatModel) -> str:
         case NpcMoodBeat():
             if b.npc not in world.npcs:
                 return f"unknown npc '{b.npc}'"
-            if b.npc not in present_npcs(world, state):
+            if b.npc not in present_npcs(world, state) and b.npc not in remote_npcs(world, state):
                 return f"{b.npc} is not here"
             if b.attitude not in world.graph.attitudes:
                 return f"attitude must be one of {world.graph.attitudes}"
@@ -404,16 +418,25 @@ def validate_beat(world: World, state: GameState, b: BeatModel) -> str:
             if not npc.alive or npc.status == "down":
                 return f"{b.npc} is {npc.status} and can't move"
             if b.to == "follow":
-                if npc.node != state.node:
-                    return f"{b.npc} must be here to follow the character"
+                if npc.node != state.node or b.npc not in noticed_npcs(world, state):
+                    return f"{b.npc} must be here and seen to follow the character"
                 return "already following" if npc.following else ""
+            if b.to == "remote":
+                return "already in contact" if npc.presence == "remote" else ""
             if b.to == "stay":
                 return "" if npc.following else f"{b.npc} isn't following"
             if b.to != "offstage" and b.to not in world.nodes:
-                return f"'{b.to}' must be a node ID, offstage, follow or stay"
+                return f"'{b.to}' must be a node ID, offstage, follow, stay or remote"
             if (b.to == "offstage" and npc.node is None) or (b.to == npc.node and not npc.following):
                 return f"{b.npc} is already there"
             return ""
+        case NpcPresenceBeat():
+            if b.npc not in world.npcs:
+                return f"unknown npc '{b.npc}'"
+            st = state.npcs[b.npc]
+            if b.presence == "remote" and not st.alive:
+                return f"{b.npc} is dead and can't be in contact"
+            return "" if presence(world, state, b.npc) != b.presence else f"{b.npc} is already {b.presence}"
         case PassTimeBeat():
             if b.kind not in world.time_costs.kinds:
                 return f"kind must be one of {', '.join(world.time_costs.kinds)}"
@@ -625,12 +648,17 @@ def apply_beats(
                 if b.to == "follow":
                     npc.following = True
                     where = "follows the character"
+                elif b.to == "remote":
+                    npc.presence = "remote"
+                    where = "gets in touch from afar"
                 elif b.to == "stay":
                     npc.following = False
                     where = f"stays at {world.nodes[npc.node].name}" if npc.node else "stays behind"
                 else:
                     npc.following = False
                     npc.node = None if b.to == "offstage" else b.to
+                    if b.to != "offstage" and npc.presence == "remote":
+                        npc.presence = "visible"  # E15: they turn up in person
                     where = f"goes to {world.nodes[b.to].name}" if b.to != "offstage" else "goes off-stage"
                 if b.task.strip():
                     npc.task = b.task.strip()[:200]
@@ -643,6 +671,14 @@ def apply_beats(
                     events.append(Event(kind="npc", text=text[0].upper() + text[1:], data={"npc": shown_id}))
                 else:
                     events.append(Event(kind="npc", text=f"npc {b.npc} -> {b.to}", data={"npc": b.npc, "gm": True}))
+                settle(world, state, events)
+            case NpcPresenceBeat():
+                before = presence(world, state, b.npc)
+                state.npcs[b.npc].presence = b.presence
+                name = world.npcs[b.npc].name
+                state.log("event", f"{name}: {before} -> {b.presence}" + (f" ({b.reason})" if b.reason else ""),
+                          refs=[b.npc], topic="npc")  # fmt: skip
+                events.append(Event(kind="npc", text=f"npc {b.npc} {b.presence}", data={"npc": b.npc, "gm": True}))
                 settle(world, state, events)
             case PassTimeBeat():
                 kind = world.time_costs.kinds[b.kind]

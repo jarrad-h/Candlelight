@@ -141,6 +141,9 @@ class GameSettings(BaseModel):
         description="E12: how an engaged NPC's attitude reads to the player (other attitudes: 'seems <attitude>')",
     )
     npc_stranger: str = Field("a stranger", description="E12: a seen NPC with no compiled descriptor")
+    npc_remote_stranger: str = Field(
+        "a voice on the comms", description="E15: an NPC in remote contact the character hasn't met"
+    )
     currency_resource: str = Field("credits", description="E14: the resource gain_item costs are paid from")
     narrator_resources: list[str] = Field(
         default_factory=lambda: ["credits"],

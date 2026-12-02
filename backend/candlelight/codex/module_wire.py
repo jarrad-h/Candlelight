@@ -98,6 +98,9 @@ class WNpc(W):
     start_task: str = Field(description="GM only: what they are doing when play starts, or empty")
     appearance: str = Field(description="One spoiler-free line on how they look, or empty")
     carries: list[str] = Field(description="What can be taken from them: system item IDs, or names of other gear")
+    start_presence: Literal["visible", "obscured", "hiding", "remote"] = Field(
+        description="At the start: visible (in plain sight), obscured (there but not obvious), hiding, remote (radio)"
+    )
 
 
 class CompileNpcs(WOut):
@@ -358,6 +361,7 @@ def wire_to_graph(sections: dict[str, dict], module_id: str, name: str, system: 
                 "start_task": p["start_task"],
                 "appearance": p["appearance"],
                 "carries": [x for x in p["carries"] if x.strip()],
+                "start_presence": p["start_presence"],
             }
         )
     clues = [
@@ -505,6 +509,8 @@ def graph_to_wire(g: ModuleGraph) -> dict[str, dict]:
                     "start_task": p.start_task,
                     "appearance": p.appearance,
                     "carries": list(p.carries),
+                    "start_presence": p.start_presence
+                    or ("visible" if p.description.visibility == "known" else "hiding"),
                 }
                 for p in g.npcs
             ],

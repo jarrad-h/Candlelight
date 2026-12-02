@@ -154,6 +154,7 @@
               <li>
                 <strong class:stranger={!n.introduced}>{n.name}</strong>
                 {#if n.following}<span class="with">with you</span>{/if}
+                {#if n.remote}<span class="with">on the comms</span>{/if}
                 {#if npcNote(n)}<span class="muted">({npcNote(n)})</span>{/if}
                 {#if !n.introduced && n.description && n.description !== n.name}<br /><span class="muted small">{n.description}</span>{/if}
               </li>

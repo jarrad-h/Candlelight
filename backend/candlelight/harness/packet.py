@@ -25,6 +25,8 @@ from candlelight.engine.game import (
     noticed_npcs,
     npc_display,
     npcs_at,
+    presence,
+    remote_npcs,
     stranded_clues,
     timer_due_in,
 )
@@ -224,6 +226,9 @@ def scene_packet(
                 # E12: before "introduced" the character doesn't know the name: call them this
                 **_npc_names(world, state, n),
                 "known_to_player": state.npcs[n].known,
+                # E15: visible ones are in plain sight (describe them); obscured or hiding ones only
+                # once noticed (reveal their description, or npc_presence)
+                "presence": presence(world, state, n),
                 "following": state.npcs[n].following,
                 "task": state.npcs[n].task,
                 "carries": npc.carries,
@@ -254,6 +259,12 @@ def scene_packet(
         "location": location,
         "npcs_here": npcs,
         "clues_here": clues_here,
+        # E15: people in contact from elsewhere (radio, intercom): they can talk, not be touched
+        "npcs_in_contact": [
+            {"id": i, **_npc_names(world, state, i), "known_to_player": state.npcs[i].known}
+            for i in remote_npcs(world, state)
+            if state.npcs[i].node != state.node
+        ],
         # E13: everyone the character has met who isn't here: where they are now and what they're doing
         "npcs_elsewhere": [
             {

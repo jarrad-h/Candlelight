@@ -32,6 +32,7 @@ MODULE_GRAPH_VERSION = 1
 Id = Annotated[str, Field(pattern=ID_PATTERN)]
 Visibility = Literal["known", "discoverable", "gm_only"]
 Knowledge = Literal["unknown", "rumoured", "known", "visited", "cleared"]
+Presence = Literal["visible", "obscured", "hiding", "remote"]  # E15; "disguised" reserved (NpcDisguise)
 KNOWLEDGE_ORDER: tuple[str, ...] = ("unknown", "rumoured", "known", "visited", "cleared")
 DEFAULT_ATTITUDES = ["hostile", "wary", "neutral", "friendly", "allied"]
 
@@ -129,6 +130,14 @@ class NpcStats(Strict):
     source_page: int | None = Field(None, description="C13: the stat block's page, for re-verification in play")
 
 
+class NpcDisguise(Strict):
+    """E15, reserved (not used by the engine yet): how a disguised NPC is seen and what they call
+    themselves, so disguises can come later without a format change."""
+
+    descriptor: str
+    cover_name: str = ""
+
+
 class Npc(Strict):
     id: Id
     name: str
@@ -148,6 +157,10 @@ class Npc(Strict):
     carries: list[str] = Field(
         default_factory=list, description="E14: what can be taken from them: item IDs, or names of other gear"
     )
+    start_presence: Presence | None = Field(
+        None, description="E15: visible, obscured, hiding or remote; absent = from the description fact"
+    )
+    disguise: NpcDisguise | None = Field(None, description="E15, reserved for later")
 
 
 class Clue(Strict):
