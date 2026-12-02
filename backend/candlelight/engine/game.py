@@ -8,6 +8,7 @@ from __future__ import annotations
 from candlelight.data.module_graph import Effect
 from candlelight.engine.dice import Rng, seed_state
 from candlelight.engine.evaluate import Lookup, evaluate_int, truthy
+from candlelight.engine.gear import add_item, held, loose_id, remove_item
 from candlelight.engine.mechanics import check, check_label, run_mechanic, sheet_lookup
 from candlelight.engine.resolve import CheckResult
 from candlelight.engine.state import Event, GameState, NpcState
@@ -182,6 +183,18 @@ def _apply_effect(world: World, state: GameState, e: Effect, events: list[Event]
         case "note":
             state.log("fact", e.text, topic="trigger")
             events.append(Event(kind="note", text=e.text, data={"gm": True}))
+        case "gain_item" | "lose_item":
+            item = e.target or loose_id(e.text)
+            qty = int(e.value) if isinstance(e.value, int) and not isinstance(e.value, bool) else 1
+            name = world.item_defs[item].name if item in world.item_defs else e.text.strip()
+            if e.op == "gain_item":
+                add_item(world, state.character, item, qty, "" if e.target else e.text.strip())
+                events.append(Event(kind="item", text=f"Gained {name}", data={"item": item, "qty": qty}))
+            elif held(state.character, item):
+                qty = min(qty, held(state.character, item))
+                remove_item(state.character, item, qty)
+                events.append(Event(kind="item", text=f"Lost {name}", data={"item": item, "qty": -qty}))
+            state.log("fact", f"The character {'gains' if e.op == 'gain_item' else 'loses'} {name}.", topic="gear")
 
 
 def clue_place(world: World, state: GameState, clue_id: str) -> tuple[str | None, str | None]:

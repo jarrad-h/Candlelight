@@ -151,7 +151,7 @@ class Harness:
             if scenario in problems:
                 raise HarnessError(f"module '{scenario}' can't be played: {problems[scenario]}")
             raise HarnessError(f"unknown scenario '{scenario}'")
-        return World(sc.system, sc.module)
+        return World(sc.system, sc.module, self.defs.game)
 
     def guidance_for(self, world: World) -> str:
         path = self.library / "compiled" / world.system.id / "guidance.md"

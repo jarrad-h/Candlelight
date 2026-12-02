@@ -22,6 +22,8 @@ class ItemStack(Model):
     id: str
     qty: int = 1
     name: str = ""  # V9 loose gear: an item not in the system's item list ("loose:<slug>" IDs)
+    uses: int | None = None  # E14: shots, charges, ... left (None = the item has no uses)
+    max_uses: int | None = None
 
 
 class CharacterSheet(Model):
@@ -169,6 +171,7 @@ class Event(Model):
         "pending_check",
         "ruling",
         "relocation",
+        "item",
         "error",
     ]
     text: str

@@ -19,6 +19,7 @@ from typing import Any
 from candlelight.data.loader import DataStore
 from candlelight.engine.dice import seed_state
 from candlelight.engine.game import clue_place, enter_node, settle, stranded_clues
+from candlelight.engine.gear import add_item, item_label
 from candlelight.engine.view import gm_view
 from candlelight.harness.turn import GameSession, Harness, HarnessError, replay
 from candlelight.llm.client import backend_name
@@ -311,6 +312,20 @@ def flag(ctx: DebugContext, session: str, name: str, value: str = "true") -> str
     settle(gs.world, gs.state, events)
     _persist(ctx, gs, f"flag {name} {value}")
     return f"{name} = {parsed!r}" + "".join(f"\n  {e.kind}: {e.text}" for e in events)
+
+
+@command("give", "give <session> <item> [uses]", "add an item to the character, optionally with uses left (E14)")
+def give(ctx: DebugContext, session: str, item: str, uses: str | None = None) -> str:
+    gs = _gs(ctx, session)
+    if item not in gs.world.item_defs:
+        raise DebugCommandError(f"unknown item '{item}' (known: {', '.join(gs.world.item_defs)})")
+    try:
+        count = int(uses) if uses is not None else None
+    except ValueError as e:
+        raise DebugCommandError("uses is a whole number") from e
+    add_item(gs.world, gs.state.character, item, 1, uses=count)
+    _persist(ctx, gs, f"give {item}" + (f" {uses}" if uses else ""))
+    return "Gear: " + ", ".join(item_label(gs.world, s) for s in gs.state.character.items)
 
 
 @command("save", "save <session> <name>", "named save of the current state (S1)")

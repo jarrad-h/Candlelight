@@ -47,6 +47,9 @@ Fields marked **required** have no default. Tables are filled in by the mileston
 | `verify_on_intents` | C13: action-map intent IDs that make the NPCs they target matter (re-verified, hit or miss). Use the compiled system's IDs (debug `schema-ids`) | `["attack", "shoot", "melee", "fight", "grapple", "ranged_attack", "melee_attack"]` |
 | `packet_precedents` | Most precedents in a Narrator packet, matching ones first (N5) | `5` |
 | `rules_index_hits` | Rules-index passages given to the Rules Clerk, when the system has an index (H5) | `3` |
+| `item_uses_fields` | E14: item stats (case-insensitive) whose leading number is an item's starting uses ("Shots: 4"); an item with uses is held one per stack | `["shots", "ammo", "rounds", "uses", "charges"]` |
+| `currency_resource` | E14: the resource a `gain_item` cost is paid from (shown under Condition) | `"credits"` |
+| `narrator_resources` | E14: resources the Narrator may change directly with `adjust_resource` (pay, bribes); everything else changes through mechanics | `["credits"]` |
 
 ## `tiers/` — model tier mapping (H1)
 
@@ -158,7 +161,7 @@ Hand-written in `data/scenarios/` (m2) and written by the module Codex to `libra
 - **NPCs:** `node` (start location), `description`, `motive`, `voice` and `secrets` facts, optional `stats` (`values` by stat/save ID, `health`, `fields`), `start_attitude` (one of `attitudes`, default `hostile, wary, neutral, friendly, allied`).
 - **Clues:** a discoverable `fact`, `points_to` a conclusion, found at a `node` and/or from an `npc`, `how` for the Narrator, `relocate_hint` (N6, GM only: where it could turn up if its holder is lost; default empty), `added` (m3: the compiler added it to give the conclusion `codex_clue_paths` clues; default `false`). NPC `stats.source_page` is the stat block's page (C13). **Conclusions:** `text`, default `gm_only`.
 - **Flags:** `description`, `narrator_sets` (whether a `set_flag` beat may set it; default `true`), `initial` (default `false`).
-- **Triggers:** `when` expression, `effects` (`set_flag`, `reveal` (a discoverable fact or a clue; `gm_only` is rejected), `move_npc`, `note`), `once` (default `true`). **Endings:** `when` expression and a `text` fact (must not be `gm_only`: the engine reveals it when the ending is reached); the first ending whose condition holds, in file order, ends the session.
+- **Triggers:** `when` expression, `effects` (`set_flag`, `reveal` (a discoverable fact or a clue; `gm_only` is rejected), `move_npc`, `note`, `gain_item` / `lose_item` (m4, E14: `target` a system item ID, or no target and the gear's name in `text`; `value` the quantity)), `once` (default `true`). **Endings:** `when` expression and a `text` fact (must not be `gm_only`: the engine reveals it when the ending is reached); the first ending whose condition holds, in file order, ends the session.
 - **Expressions** (`when`, `requires`, inputs): the system expression language with module names `flags.<id>`, `clues.<id>`, `visited.<node>`, `at.<node>`, `facts.<id>`, `npcs.<id>` (1 while alive and here) plus `stats`, `saves`, `resources`, `conditions`, `skills`.
 - `crunch_override` (optional) replaces the system's crunch default for this module (E7).
 

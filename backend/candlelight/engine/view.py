@@ -13,6 +13,7 @@ from pydantic import BaseModel, Field
 from candlelight.data.module_graph import Fact
 from candlelight.engine.creation import current_step
 from candlelight.engine.game import exit_known, exit_open, noticed_npcs, present_npcs
+from candlelight.engine.gear import item_label
 from candlelight.engine.mechanics import max_holders, resource_max
 from candlelight.engine.state import Choice, Event, GameState
 from candlelight.engine.world import World
@@ -136,16 +137,7 @@ def _sheet(world: World, state: GameState) -> SheetView:
             if i in store
         ]
 
-    items = []
-    defs = {i.id: i for i in world.system.items}
-    for stack in c.items:  # V9 (plain list): name, count and the item's stats
-        item = defs.get(stack.id)
-        label = item.name if item else (stack.name or stack.id)
-        if stack.qty != 1:
-            label += f" x{stack.qty}"
-        if item and item.fields:
-            label += " (" + ", ".join(f"{f.key} {f.value}" for f in item.fields) + ")"
-        items.append(label)
+    items = [item_label(world, stack, with_stats=True) for stack in c.items]  # V9, E14
     return SheetView(
         name=c.name,
         stats=values(world.stats, c.stats),
@@ -268,6 +260,7 @@ PLAYER_EVENT_KINDS = frozenset(
         "hazard",
         "ending",
         "pending_check",
+        "item",
     }
 )
 

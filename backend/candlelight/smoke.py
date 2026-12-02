@@ -198,6 +198,7 @@ GAME_SCRIPT = [
     "",
     "#choice:Search the area",
     "go to the habitation corridor",
+    "light the cutting torch",
     "go to the medical bay",
     "talk to the doctor",
     "look around",
@@ -254,6 +255,9 @@ async def game_session() -> list[str]:
             f"game: {gs.state.turn} turns, ending={gs.state.ending}, clues={gs.state.clues_found}, "
             f"ledger={len(gs.state.ledger)} entries"
         )
+        torch = [i for i in gs.state.character.items if i.id == "cutting_torch"]
+        if not torch or torch[0].uses == torch[0].max_uses:
+            problems.append("game: the cutting torch's uses never counted down (E14)")
         if gs.state.turn < 10:
             problems.append(f"game: only {gs.state.turn} turns played")
         if gs.state.ending is None:

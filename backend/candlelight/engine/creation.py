@@ -17,8 +17,9 @@ from pydantic import BaseModel, Field
 from candlelight.data.system_schema import CreationStep
 from candlelight.engine.evaluate import evaluate_int, truthy
 from candlelight.engine.game import _rng, _store_rng, enter_node
+from candlelight.engine.gear import add_item
 from candlelight.engine.mechanics import run_steps, set_value, sheet_lookup
-from candlelight.engine.state import Event, GameState, ItemStack
+from candlelight.engine.state import Event, GameState
 from candlelight.engine.world import World
 
 SET_ROOTS = ("stats", "saves", "resources")
@@ -53,18 +54,14 @@ def _write(world: World, state: GameState, step: CreationStep, value: int, text:
 def _give(
     world: World, state: GameState, items: list[str], events: list[Event], why: str, loose: list[str] = ()
 ) -> None:
-    """V9: starting gear into the sheet (stacking repeats). ``loose`` are items not in the system's
-    item list, kept by name (a pet, a keepsake)."""
+    """V9: starting gear into the sheet (stacking repeats; an item with uses, E14, gets its own
+    stack). ``loose`` are items not in the system's item list, kept by name (a pet, a keepsake)."""
     names = {i.id: i.name for i in world.system.items}
     stacks = [(i, "") for i in items] + [(f"loose:{_slug(n)}", n.strip()) for n in loose if n.strip()]
     if not stacks:
         return
     for item, name in stacks:
-        stack = next((s for s in state.character.items if s.id == item), None)
-        if stack is None:
-            state.character.items.append(ItemStack(id=item, name=name))
-        else:
-            stack.qty += 1
+        add_item(world, state.character, item, 1, name)
     labels = [name or names.get(i, i) for i, name in stacks]
     events.append(Event(kind="note", text=f"{why}: {', '.join(labels)}", data={"items": [i for i, _ in stacks]}))
 

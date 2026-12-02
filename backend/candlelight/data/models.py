@@ -72,6 +72,15 @@ class GameSettings(BaseModel):
     )
     packet_precedents: int = Field(5, ge=0, description="Most precedents in a Narrator packet (N5)")
     rules_index_hits: int = Field(3, ge=0, description="Rules-index passages given to the Rules Clerk (H5)")
+    item_uses_fields: list[str] = Field(
+        default_factory=lambda: ["shots", "ammo", "rounds", "uses", "charges"],
+        description="E14: item stats (case-insensitive) whose leading number is the item's starting uses",
+    )
+    currency_resource: str = Field("credits", description="E14: the resource gain_item costs are paid from")
+    narrator_resources: list[str] = Field(
+        default_factory=lambda: ["credits"],
+        description="E14: resources the Narrator may change directly with adjust_resource (pay, bribes)",
+    )
 
     @model_validator(mode="after")
     def _warn_below_cap(self) -> GameSettings:

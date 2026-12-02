@@ -278,8 +278,8 @@ def test_gear_list_shows_item_stats(world):
     from candlelight.engine.state import ItemStack
 
     state = created(world)
-    state.character.items = [ItemStack(id="cutting_torch"), ItemStack(id="hand_lamp", qty=2)]
-    assert player_view(world, state).sheet.items == ["Cutting torch (damage 1d10, uses 6)", "Hand lamp x2"]
+    state.character.items = [ItemStack(id="cutting_torch", uses=6, max_uses=6), ItemStack(id="hand_lamp", qty=2)]
+    assert player_view(world, state).sheet.items == ["Cutting torch (6/6 uses, damage 1d10)", "Hand lamp x2"]
 
 
 def test_creation_grants_starting_gear_from_options_steps_and_table_rows():

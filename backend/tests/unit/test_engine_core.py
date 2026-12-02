@@ -258,4 +258,4 @@ def test_a_resource_that_only_holds_a_maximum_is_folded_into_its_resource():
     assert "max_health" not in shown and "health" in shown
     summary = sheet_summary(w, state)
     assert "Max health" not in summary["resources"] and summary["notes"]["loadout"] == "Vaccsuit, pet cat"
-    assert "Cutting torch" in summary["items"]
+    assert any(i["item"].startswith("Cutting torch") for i in summary["items"])

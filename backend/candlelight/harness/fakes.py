@@ -9,7 +9,8 @@ Nothing here names a module: they work from exits, clues, details and flags in t
 - Narrator: describes what happened; on ``move`` emits ``move_to``; on look/talk/other reveals
   the next hidden clue or detail here (only if this turn's roll, if any, succeeded); sets a flag
   it may set when every word of the flag ID appears in the input (and the roll succeeded);
-  nudges a present NPC's attitude up when talked to; always offers choices.
+  nudges a present NPC's attitude up when talked to; spends a use of an item named in the input
+  (E14); always offers choices.
 """
 
 from __future__ import annotations
@@ -156,6 +157,11 @@ def fake_narrator(call: ResolvedCall) -> dict | None:
                     lines.append("That does it.")  # never quote the flag's GM description
         else:
             lines.append("It doesn't go your way.")
+    for it in (p.get("character") or {}).get("items", []):  # E14: an item used by name spends a use
+        m = re.match(r"(.+?) \((\d+)/\d+ ", it["item"])
+        if m and int(m.group(2)) > 0 and _words(m.group(1)) <= words:
+            beats.append({"type": "use_item", "item": it["id"], "uses": 1, "reason": "fake"})
+            break
     for c in p.get("stranded_clues", [])[:1]:  # N6: move a stranded clue to where the character is
         beats.append({"type": "relocate_clue", "clue": c["id"], "node": loc.get("id", ""), "npc": "", "reason": "fake"})
     exits = [x for x in loc.get("exits", []) if x.get("discovered")]  # never name an undiscovered way

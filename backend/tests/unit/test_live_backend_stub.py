@@ -8,6 +8,7 @@ from types import SimpleNamespace as NS
 
 import pytest
 from candlelight.data.loader import DataStore
+from candlelight.engine.beats import BEAT_TYPES
 from candlelight.llm.backends import AnthropicBackend, parse_message
 from candlelight.llm.client import ModelClient
 from candlelight.llm.types import ModelRequest, Part
@@ -152,18 +153,23 @@ def test_narrator_tool_calls_become_beats_and_params_carry_tools():
     call = client.resolve(ModelRequest("narrator", (Part(text="{}"),), custom_id="nr-1"))
     params = build_params(call)
     names = [t["name"] for t in params["tools"]]
-    assert names == [
-        "reveal",
-        "move_to",
-        "npc_mood",
-        "set_flag",
-        "offer_choices",
-        "request_check",
-        "ruling",
-        "apply_mechanic",
-        "npc_harm",
-        "relocate_clue",
-    ]
+    assert (
+        names
+        == [
+            "reveal",
+            "move_to",
+            "npc_mood",
+            "set_flag",
+            "offer_choices",
+            "request_check",
+            "ruling",
+            "apply_mechanic",
+            "npc_harm",
+            "relocate_clue",
+        ]
+        + [n for n in BEAT_TYPES][10:]
+    )  # later beats keep their order after these
+    assert names == list(BEAT_TYPES)
     assert "output_config" not in params and params["tools"][-1]["cache_control"]["type"] == "ephemeral"
     assert all("type" not in t["input_schema"].get("properties", {}) for t in params["tools"])
     usage = NS(input_tokens=10, output_tokens=5, cache_read_input_tokens=0, cache_creation_input_tokens=0)

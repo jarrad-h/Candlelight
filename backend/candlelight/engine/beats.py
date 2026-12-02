@@ -30,6 +30,7 @@ from candlelight.engine.game import (
     run_mechanic_on_state,
     settle,
 )
+from candlelight.engine.gear import add_item, find_by_name, held, item_label, loose_id, remove_item
 from candlelight.engine.mechanics import check_label
 from candlelight.engine.state import Choice, ClueMove, Event, GameState, PendingCheck
 from candlelight.engine.world import World
@@ -131,6 +132,47 @@ class RelocateClueBeat(BeatModel):
     reason: str = Field(description="Why it moved there, for the record")
 
 
+class UseItemBeat(BeatModel):
+    """E14: the character uses up shots, charges or uses of an item they carry (a negative number
+    reloads or recharges it, up to its full count)."""
+
+    type: Literal["use_item"] = "use_item"
+    item: str = Field(description="Item ID (or name) from the character's items")
+    uses: int = Field(1, description="How many used; negative to reload")
+    reason: str = ""
+
+
+class GainItemBeat(BeatModel):
+    """E14: the character gets an item: found, given, taken or bought. ``cost`` (if bought) is paid
+    from the character's money; the engine refuses it if they can't afford it."""
+
+    type: Literal["gain_item"] = "gain_item"
+    item: str = Field(description="Item ID from the rules' item list, or empty for gear not in it (give name)")
+    name: str = Field("", description="Name of gear not in the item list, e.g. 'Rusty flare gun'")
+    qty: int = 1
+    uses: int = Field(-1, description="Uses left if not full (e.g. a half-empty magazine); -1 = as listed")
+    cost: int = Field(0, description="Price paid, 0 if not bought")
+    reason: str = ""
+
+
+class LoseItemBeat(BeatModel):
+    """E14: the character loses, drops, gives away, sells or uses up an item."""
+
+    type: Literal["lose_item"] = "lose_item"
+    item: str = Field(description="Item ID (or name) from the character's items")
+    qty: int = 1
+    reason: str = ""
+
+
+class AdjustResourceBeat(BeatModel):
+    """E14: money changes hands (pay, a bribe, a sale). Only resources the rules let you adjust."""
+
+    type: Literal["adjust_resource"] = "adjust_resource"
+    resource: str = Field(description="Resource ID, e.g. credits")
+    amount: int = Field(description="Positive to gain, negative to spend")
+    reason: str = ""
+
+
 Beat = Annotated[
     RevealBeat
     | MoveToBeat
@@ -141,15 +183,23 @@ Beat = Annotated[
     | RulingBeat
     | ApplyMechanicBeat
     | NpcHarmBeat
-    | RelocateClueBeat,
+    | RelocateClueBeat
+    | UseItemBeat
+    | GainItemBeat
+    | LoseItemBeat
+    | AdjustResourceBeat,
     Field(discriminator="type"),
 ]
 BEAT_TYPES: dict[str, type[BeatModel]] = {
     "reveal": RevealBeat, "move_to": MoveToBeat, "npc_mood": NpcMoodBeat, "set_flag": SetFlagBeat,
     "offer_choices": OfferChoicesBeat, "request_check": RequestCheckBeat, "ruling": RulingBeat,
     "apply_mechanic": ApplyMechanicBeat, "npc_harm": NpcHarmBeat, "relocate_clue": RelocateClueBeat,
+    "use_item": UseItemBeat, "gain_item": GainItemBeat, "lose_item": LoseItemBeat,
+    "adjust_resource": AdjustResourceBeat,
 }  # fmt: skip
 MAX_ROLLED_VALUE = 1000
+MAX_ITEMS_PER_BEAT = 20
+MAX_MONEY_PER_BEAT = 1_000_000
 
 
 def _amount_ok(text: str) -> str:
@@ -289,7 +339,70 @@ def validate_beat(world: World, state: GameState, b: BeatModel) -> str:
             if clue_place(world, state, b.clue) == (b.node or None, b.npc or None):
                 return "the clue is already there"
             return "" if b.reason.strip() else "say why the clue moved"
+        case UseItemBeat():
+            item = find_by_name(world, state.character, b.item)
+            if item is None:
+                return f"the character doesn't carry '{b.item}'"
+            stacks = [s for s in state.character.items if s.id == item and s.uses is not None]
+            if not stacks:
+                return f"'{b.item}' has no shots, charges or uses to spend"
+            if b.uses == 0:
+                return "uses must not be 0"
+            if b.uses > 0 and max(s.uses or 0 for s in stacks) < b.uses:
+                return f"'{b.item}' has only {max(s.uses or 0 for s in stacks)} left"
+            if b.uses < 0 and all(s.max_uses is not None and (s.uses or 0) >= s.max_uses for s in stacks):
+                return f"'{b.item}' is already full"
+            return ""
+        case GainItemBeat():
+            if b.qty < 1 or b.qty > MAX_ITEMS_PER_BEAT:
+                return f"qty must be 1 to {MAX_ITEMS_PER_BEAT}"
+            if b.item and b.item not in world.item_defs:
+                return f"unknown item '{b.item}' (for gear not in the list, leave item empty and give a name)"
+            if not b.item and not b.name.strip():
+                return "give an item ID or a name"
+            if b.uses < -1 or b.uses > MAX_ROLLED_VALUE:
+                return "uses must be -1 (as listed) or 0 or more"
+            if b.cost < 0:
+                return "cost can't be negative"
+            if b.cost:
+                return _spend_ok(world, state, -b.cost)
+            return ""
+        case LoseItemBeat():
+            item = find_by_name(world, state.character, b.item)
+            if item is None:
+                return f"the character doesn't carry '{b.item}'"
+            if b.qty < 1 or held(state.character, item) < b.qty:
+                return f"the character carries {held(state.character, item)} of '{b.item}'"
+            return ""
+        case AdjustResourceBeat():
+            if b.resource not in world.settings.narrator_resources:
+                allowed = ", ".join(world.settings.narrator_resources) or "none"
+                return f"'{b.resource}' can't be adjusted directly (allowed: {allowed}); use a mechanic"
+            if b.amount == 0:
+                return "amount must not be 0"
+            return _spend_ok(world, state, b.amount, b.resource)
     return f"unknown beat {b!r}"
+
+
+def _spend_ok(world: World, state: GameState, amount: int, resource: str | None = None) -> str:
+    """'' if adding ``amount`` (negative = spending) to the resource keeps it at or above its low."""
+    rid = resource or world.settings.currency_resource
+    if rid not in world.resources or rid not in state.character.resources:
+        return f"the character has no '{rid}' to pay with"
+    have = state.character.resources[rid]
+    if have + amount < world.resources[rid].low:
+        return f"not enough {world.resources[rid].name}: has {have}, needs {-amount}"
+    if abs(amount) > MAX_MONEY_PER_BEAT:
+        return f"{abs(amount)} is too large for one beat"
+    return ""
+
+
+def _money(world: World, state: GameState, amount: int, events: list[Event], why: str, rid: str | None = None) -> None:
+    rid = rid or world.settings.currency_resource
+    state.character.resources[rid] += amount
+    name = world.resources[rid].name
+    text = f"{name} {'+' if amount > 0 else ''}{amount} ({why}): now {state.character.resources[rid]}"
+    events.append(Event(kind="adjust", text=text, data={"resource": rid, "amount": amount}))
 
 
 def apply_beats(
@@ -397,6 +510,43 @@ def apply_beats(
                 events.append(
                     Event(kind="relocation", text=f"clue {b.clue} -> {where}", data={"clue": b.clue, "gm": True})
                 )
+            case UseItemBeat():
+                item = find_by_name(world, state.character, b.item) or b.item
+                stacks = [s for s in state.character.items if s.id == item and s.uses is not None]
+                if b.uses > 0:  # spend from the fullest that has enough
+                    stack = max((s for s in stacks if (s.uses or 0) >= b.uses), key=lambda s: s.uses or 0)
+                    stack.uses = (stack.uses or 0) - b.uses
+                else:  # reload the emptiest
+                    stack = min(stacks, key=lambda s: s.uses or 0)
+                    top = stack.max_uses if stack.max_uses is not None else (stack.uses or 0) - b.uses
+                    stack.uses = min(top, (stack.uses or 0) - b.uses)
+                events.append(
+                    Event(
+                        kind="item",
+                        text=item_label(world, stack) + (f": {b.reason}" if b.reason else ""),
+                        data={"item": item, "uses": stack.uses},
+                    )
+                )
+            case GainItemBeat():
+                item = b.item or loose_id(b.name)
+                if b.cost:
+                    _money(world, state, -b.cost, events, f"bought {b.name or world.item_defs[item].name}")
+                add_item(world, state.character, item, b.qty, b.name.strip(), None if b.uses < 0 else b.uses)
+                label = (b.name.strip() or world.item_defs[item].name) + (f" x{b.qty}" if b.qty != 1 else "")
+                state.log("fact", f"The character gains {label}" + (f" ({b.reason})" if b.reason else "") + ".",
+                          refs=[item], topic="gear")  # fmt: skip
+                events.append(Event(kind="item", text=f"Gained {label}", data={"item": item, "qty": b.qty}))
+            case LoseItemBeat():
+                item = find_by_name(world, state.character, b.item) or b.item
+                stack = next(s for s in state.character.items if s.id == item)
+                label = item_label(world, stack.model_copy(update={"qty": b.qty, "uses": None}))
+                remove_item(state.character, item, b.qty)
+                state.log("fact", f"The character no longer has {label}" + (f" ({b.reason})" if b.reason else "") + ".",
+                          refs=[item], topic="gear")  # fmt: skip
+                events.append(Event(kind="item", text=f"Lost {label}", data={"item": item, "qty": -b.qty}))
+            case AdjustResourceBeat():
+                _money(world, state, b.amount, events, b.reason or "paid", b.resource)
+                settle(world, state, events)
         if state.ending is not None:
             break
     if state.pending_check is not None:

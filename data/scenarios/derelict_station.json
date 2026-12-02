@@ -99,6 +99,17 @@
           "book": "homebrew",
           "page": 2
         }
+      },
+      {
+        "id": "credits",
+        "name": "Credits",
+        "description": "Money, in station scrip.",
+        "low": 0,
+        "start": "30",
+        "source": {
+          "book": "homebrew",
+          "page": 2
+        }
       }
     ],
     "resolutions": [
@@ -300,6 +311,26 @@
         "name": "Hand lamp",
         "category": "tool",
         "cost": 5,
+        "source": {
+          "book": "homebrew",
+          "page": 4
+        }
+      },
+      {
+        "id": "flare_pistol",
+        "name": "Flare pistol",
+        "category": "weapon",
+        "cost": 30,
+        "fields": [
+          {
+            "key": "damage",
+            "value": "1d10"
+          },
+          {
+            "key": "shots",
+            "value": "3"
+          }
+        ],
         "source": {
           "book": "homebrew",
           "page": 4

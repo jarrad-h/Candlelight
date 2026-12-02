@@ -80,6 +80,7 @@ def test_session_debug_commands(tmp_path):
     assert "medical_log: not found, at med_bay" in clue_list
     assert "offer_choices" in cmd("beats", gs.id) and "## narrator" in cmd("agent-output", gs.id)
     assert "Now at reactor_deck" in cmd("jump", gs.id, "reactor_deck")
+    assert "Flare pistol (1/3 shots)" in cmd("give", gs.id, "flare_pistol", "1")  # E14
     assert h.get(gs.id).state.node == "reactor_deck"  # persisted and picked up
     assert "bulkhead_open = True" in cmd("flag", gs.id, "bulkhead_open")
     assert "= False" in cmd("flag", gs.id, "bulkhead_open", "clear")

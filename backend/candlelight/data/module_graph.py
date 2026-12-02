@@ -147,9 +147,11 @@ class FlagDef(Strict):
 
 
 class Effect(Strict):
-    """What a trigger does. ``op``: set_flag, reveal (a fact or clue), move_npc, note (ledger)."""
+    """What a trigger does. ``op``: set_flag, reveal (a fact or clue), move_npc, note (ledger),
+    gain_item / lose_item (E14: ``target`` an item ID, or none with the gear's name in ``text``
+    for gear not in the system's item list; ``value`` the quantity)."""
 
-    op: Literal["set_flag", "reveal", "move_npc", "note"]
+    op: Literal["set_flag", "reveal", "move_npc", "note", "gain_item", "lose_item"]
     flag: Id | None = None
     value: bool | int | str = True
     target: Id | None = None
@@ -248,6 +250,7 @@ def check_module_graph(graph: ModuleGraph, system: SystemSchema, dial_presets: s
     fact_vis = {f.id: f.visibility for f in all_facts(graph).values()}
     sys_ids = {k: {e.id for e in getattr(system, k)} for k in SYSTEM_ROOTS}
     mechanics = {m.id: m for m in system.mechanics}
+    sys_items = {i.id for i in system.items}
     ids = {"flags": flags, "clues": clues, "visited": nodes, "at": nodes, "facts": facts, "npcs": npcs}
 
     def expr(where: str, text: str | None) -> None:
@@ -329,6 +332,13 @@ def check_module_graph(graph: ModuleGraph, system: SystemSchema, dial_presets: s
                     err(f"{where}: unknown fact or clue '{e.target}'")
                 elif e.target in facts and fact_vis[e.target] == "gm_only":
                     err(f"{where}: can't reveal gm_only fact '{e.target}' (make it discoverable)")
+            if e.op in ("gain_item", "lose_item"):
+                if e.target is None and not e.text.strip():
+                    err(f"{where}: give an item ID (target) or the gear's name (text)")
+                elif e.target is not None and e.target not in sys_items:
+                    err(f"{where}: unknown item '{e.target}'")
+                if not isinstance(e.value, int) or isinstance(e.value, bool) or e.value < 1:
+                    err(f"{where}: value is the quantity, a whole number of 1 or more")
             if e.op == "move_npc":
                 if e.target not in npcs:
                     err(f"{where}: unknown npc '{e.target}'")

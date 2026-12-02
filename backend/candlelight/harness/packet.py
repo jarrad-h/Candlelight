@@ -25,6 +25,7 @@ from candlelight.engine.game import (
     npcs_at,
     stranded_clues,
 )
+from candlelight.engine.gear import item_label
 from candlelight.engine.mechanics import max_holders, resource_max
 from candlelight.engine.state import Event, GameState, LedgerEntry
 from candlelight.engine.world import World
@@ -53,6 +54,11 @@ def system_summary(world: World) -> str:
         lines.append("Skills: " + "; ".join(f"{k.name} ({k.id}, +{k.bonus})" for k in s.skills))
     if s.mechanics:
         lines.append("Mechanics: " + "; ".join(f"{m.name} ({m.id}): {m.trigger}" for m in s.mechanics))
+    if s.items:  # E14: gain_item takes these IDs; prices are guidelines
+        lines.append(
+            "Items (id, price): "
+            + "; ".join(f"{i.name} ({i.id}" + (f", {i.cost})" if i.cost else ")") for i in s.items)
+        )
     if s.action_map:
         lines += ["", "Action map (intent: what it covers -> how it resolves):"]
         for a in s.action_map:
@@ -89,7 +95,6 @@ def _fact(f: Fact, state: GameState) -> dict:
 
 def sheet_summary(world: World, state: GameState) -> dict:
     c = state.character
-    items = {i.id: i for i in world.system.items}
 
     def named(defs: dict, store: dict[str, int]) -> dict[str, int]:
         return {defs[k].name: v for k, v in store.items() if k in defs}
@@ -105,10 +110,7 @@ def sheet_summary(world: World, state: GameState) -> dict:
         },
         "skills": [world.skills[k].name for k in c.skills if k in world.skills],
         "conditions": [world.conditions[k].name for k in c.conditions if k in world.conditions],
-        "items": [
-            (items[i.id].name if i.id in items else (i.name or i.id)) + (f" x{i.qty}" if i.qty != 1 else "")
-            for i in c.items
-        ],
+        "items": [{"id": i.id, "item": item_label(world, i, with_stats=True)} for i in c.items],  # E14
         # Rolled table results and other sheet notes (loadout, trinket, patch): the Narrator must
         # see them too (playtest 2026-12-01: it said "no items" while the loadout was on the sheet).
         "notes": dict(c.fields),
