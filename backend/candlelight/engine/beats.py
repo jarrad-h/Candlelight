@@ -28,6 +28,7 @@ from candlelight.engine.game import (
     exit_open,
     noticed_npcs,
     npc_display,
+    npc_view_id,
     present_npcs,
     reachable_nodes,
     reveal,
@@ -250,7 +251,8 @@ BEAT_TYPES: dict[str, type[BeatModel]] = {
     "adjust_resource": AdjustResourceBeat,
 }  # fmt: skip
 MAX_ROLLED_VALUE = 1000
-MAX_ITEMS_PER_BEAT = 20
+MAX_ITEMS_PER_BEAT = 20  # sanity bounds on model output, not tuning
+MAX_ITEM_NAME = 80
 MAX_MONEY_PER_BEAT = 1_000_000
 
 
@@ -453,6 +455,8 @@ def validate_beat(world: World, state: GameState, b: BeatModel) -> str:
                 return f"unknown item '{b.item}' (for gear not in the list, leave item empty and give a name)"
             if not b.item and not b.name.strip():
                 return "give an item ID or a name"
+            if len(b.name) > MAX_ITEM_NAME:
+                return f"keep the name under {MAX_ITEM_NAME} characters"
             if b.uses < -1 or b.uses > MAX_ROLLED_VALUE:
                 return "uses must be -1 (as listed) or 0 or more"
             if b.cost < 0:
@@ -592,7 +596,11 @@ def apply_beats(
                     topic="npc",
                 )
                 events.append(
-                    Event(kind="npc", text=f"{shown}: {npc.status}", data={"npc": b.npc, "status": npc.status})
+                    Event(
+                        kind="npc",
+                        text=f"{shown}: {npc.status}",
+                        data={"npc": npc_view_id(world, state, b.npc), "status": npc.status},
+                    )
                 )
                 settle(world, state, events)
             case RelocateClueBeat():
@@ -631,7 +639,8 @@ def apply_beats(
                 if b.to in ("follow", "stay"):  # the player sees who comes with them
                     shown = npc_display(world, state, b.npc)
                     text = f"{shown} {'comes with you' if b.to == 'follow' else 'stays behind'}"
-                    events.append(Event(kind="npc", text=text[0].upper() + text[1:], data={"npc": b.npc}))
+                    shown_id = npc_view_id(world, state, b.npc)  # E12: no real ID before introduced
+                    events.append(Event(kind="npc", text=text[0].upper() + text[1:], data={"npc": shown_id}))
                 else:
                     events.append(Event(kind="npc", text=f"npc {b.npc} -> {b.to}", data={"npc": b.npc, "gm": True}))
                 settle(world, state, events)

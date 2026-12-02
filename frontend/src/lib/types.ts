@@ -25,7 +25,7 @@ export interface Choice { id: string; label: string; kind: 'action' | 'roll' }
 export interface PlayerView {
   module: string; module_name: string; overview: string; turn: number; clock: string; dial: string;
   sheet: SheetView; creation: CreationView | null; node: VisibleNode | null; map: MapNode[];
-  clues: VisibleFact[]; choices: Choice[]; pending_check: { label: string; reason: string } | null;
+  clues: VisibleFact[]; choices: Choice[]; pending_check: { label: string; reason: string; committed: boolean } | null;
   ending: { id: string; name: string; text: string } | null;
 }
 export interface GameEvent { kind: string; text: string; data: Record<string, unknown> }

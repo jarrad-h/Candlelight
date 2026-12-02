@@ -193,13 +193,17 @@ def create_app(runtime: Runtime | None = None, debug: bool | None = None) -> Fas
         """The story so far, for resuming (S3): player lines, narration and player-visible events."""
         session(sid)
         out = []
+        last = ""
         for t in rt().harness.store.turns(sid):
             if t["kind"] not in PLAY_KINDS:
                 continue
             events = player_events([_event(e) for e in t["output"].get("events", [])])
+            # H12: the action was already shown on the row that stopped for the Roll button
+            after_stop = t["kind"] == "roll" and last == "pending"
+            last = t["kind"]
             out.append(
                 {
-                    "player": t["output"].get("player", ""),
+                    "player": "" if after_stop else t["output"].get("player", ""),
                     "narration": t["output"].get("narration", ""),
                     "events": events,
                 }

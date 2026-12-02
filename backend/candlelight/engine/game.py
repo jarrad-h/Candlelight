@@ -106,6 +106,13 @@ def npc_display(world: World, state: GameState, npc_id: str) -> str:
     return npc.descriptor or world.settings.npc_stranger
 
 
+def npc_view_id(world: World, state: GameState, npc_id: str) -> str:
+    """E12: the ID the player may see: the real one once introduced, else ``stranger_<n>``."""
+    if state.npcs[npc_id].known == "introduced":
+        return npc_id
+    return f"stranger_{[n.id for n in world.graph.npcs].index(npc_id) + 1}"
+
+
 def npc_impression(world: World, state: GameState, npc_id: str) -> str:
     """E12: an engaged NPC's attitude as the player reads it; empty until engaged."""
     st = state.npcs[npc_id]

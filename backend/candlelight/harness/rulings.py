@@ -24,6 +24,7 @@ from candlelight.engine.state import GameState
 from candlelight.engine.world import World
 
 FILE_NAME = "rulings.json"
+FAKE_FILE_NAME = "rulings_fake.json"  # fake-backend play never feeds a live session's precedents
 MODULE_TOPIC = "module ruling"
 
 
@@ -36,8 +37,8 @@ class PlayRuling(BaseModel):
     promoted: bool = Field(False, description="Became a correction (an interpretation in the graph)")
 
 
-def rulings_path(library: Path, module: str) -> Path:
-    return library / "compiled" / module / FILE_NAME
+def rulings_path(library: Path, module: str, fake: bool = False) -> Path:
+    return library / "compiled" / module / (FAKE_FILE_NAME if fake else FILE_NAME)
 
 
 def load_rulings(path: Path) -> list[PlayRuling]:

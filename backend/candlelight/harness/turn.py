@@ -175,7 +175,7 @@ class Harness:
         dial_id = resolve_dial(world.system.crunch_default, world.graph.crunch_override, dial, presets)
         sid = secrets.token_hex(6)
         state = new_game(world, seed, dial_id)
-        load_precedents(world, state, load_rulings(rulings_path(self.library, scenario)))  # N11
+        load_precedents(world, state, load_rulings(self._rulings_path(scenario)))  # N11
         state, _ = start_creation(world, state)
         self.store.create_session(sid, scenario, title or world.graph.name, seed, dial_id)
         gs = self._session(sid, scenario, state)
@@ -311,7 +311,7 @@ class Harness:
             else:
                 text = choice.label
         if inp.kind in ("text", "choice") and state.pending_check is not None:
-            if state.pending_check.committed:
+            if state.pending_check.committed and inp.kind == "choice":
                 raise HarnessError(COMMITTED)
             abandoned = f"{state.pending_check.target_label}: {state.pending_check.reason}"
         if inp.kind == "roll":
@@ -354,6 +354,9 @@ class Harness:
                     # H4: the input wasn't understood, so choices and any pending roll stay
                     return await self._clarify(gs, gs.state.model_copy(deep=True), text, intent, caller, emit)
                 meta = intent is not None and intent.meta
+                pc = gs.state.pending_check
+                if not meta and pc is not None and pc.committed:  # asking the GM isn't backing out
+                    raise HarnessError(COMMITTED)
                 if meta:
                     state = gs.state.model_copy(deep=True)  # H11: choices and any pending roll stay
                     abandoned = ""
@@ -478,7 +481,11 @@ class Harness:
             return
         for o in outcomes:
             if o.ok and o.beat.get("type") == "ruling" and o.beat.get("interpretation"):
-                save_ruling(rulings_path(self.library, gs.scenario), o.beat["topic"], o.beat["text"], gs.id, turn)
+                save_ruling(self._rulings_path(gs.scenario), o.beat["topic"], o.beat["text"], gs.id, turn)
+
+    def _rulings_path(self, scenario: str) -> Path:
+        """N11: fake-backend rulings go to their own file, so test answers never reach live play."""
+        return rulings_path(self.library, scenario, fake=self.client.backend.name == "fake")
 
     async def _clarify(
         self, gs: GameSession, state: GameState, text: str, intent: IntentOutput, caller: AgentCaller, emit: Emit

@@ -123,7 +123,7 @@
       </div>
     {:else}
       {#if view.pending_check}
-        <p class="pending">Roll needed: {view.pending_check.label} — {view.pending_check.reason}</p>
+        <p class="pending">Roll needed: {view.pending_check.label} — {view.pending_check.reason}{view.pending_check.committed ? ' (no backing out now)' : ''}</p>
       {/if}
       <div class="choices">
         {#each view.choices as c (c.id)}

@@ -376,8 +376,8 @@ def check_module_graph(graph: ModuleGraph, system: SystemSchema, dial_presets: s
                     err(f"{where}: give an item ID (target) or the gear's name (text)")
                 elif e.target is not None and e.target not in sys_items:
                     err(f"{where}: unknown item '{e.target}'")
-                if not isinstance(e.value, int) or isinstance(e.value, bool) or e.value < 1:
-                    err(f"{where}: value is the quantity, a whole number of 1 or more")
+                if not isinstance(e.value, int) or isinstance(e.value, bool) or not 1 <= e.value <= 20:
+                    err(f"{where}: value is the quantity, a whole number from 1 to 20")
             if e.op == "move_npc":
                 if e.target not in npcs:
                     err(f"{where}: unknown npc '{e.target}'")

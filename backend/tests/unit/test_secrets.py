@@ -35,8 +35,12 @@ def _hidden_texts(world, state) -> dict[str, str]:
     return hidden
 
 
-def _assert_clean(world, state):
-    blob = player_view(world, state).model_dump_json()
+def _assert_clean(world, state, events=()):
+    import json
+
+    from candlelight.engine.view import player_events
+
+    blob = player_view(world, state).model_dump_json() + json.dumps(player_events(list(events)))
     for key, text in _hidden_texts(world, state).items():
         assert text not in blob, f"{key} leaked into the player view"
     for secret_field in (
@@ -54,11 +58,12 @@ def test_player_view_never_leaks_through_a_playthrough():
         [{"type": "move_to", "node": "hab_corridor"}],
         [{"type": "move_to", "node": "med_bay"}, {"type": "reveal", "target": "med_bay_tent"}],
         [{"type": "npc_mood", "npc": "ilse_varga", "attitude": "neutral"}, {"type": "reveal", "target": "medical_log"}],
-        [{"type": "introduce_npc", "npc": "ilse_varga"}],
+        [{"type": "reveal", "target": "varga_desc"}],
         [{"type": "npc_move", "npc": "ilse_varga", "to": "follow", "task": "Watching the character for a cure"}],
+        [{"type": "introduce_npc", "npc": "ilse_varga"}],
         [{"type": "reveal", "target": "varga_secret"}],
         [{"type": "move_to", "node": "hab_corridor"}, {"type": "set_flag", "flag": "bulkhead_open"}],
-        [{"type": "move_to", "node": "reactor_deck"}],
+        [{"type": "move_to", "node": "reactor_deck"}, {"type": "npc_harm", "npc": "tender", "damage": "1"}],
         [{"type": "reveal", "target": "cracked_canister"}],
         [
             {"type": "move_to", "node": "hab_corridor"},
@@ -67,9 +72,9 @@ def test_player_view_never_leaks_through_a_playthrough():
         ],
     ]
     for beats in script:
-        state, _, outcomes = apply_beats(world, state, beats)
+        state, events, outcomes = apply_beats(world, state, beats)
         assert all(o.ok for o in outcomes), outcomes
-        _assert_clean(world, state)
+        _assert_clean(world, state, events)
     view = player_view(world, state)
     assert view.ending is not None and view.ending.id == "escaped_with_truth" and view.ending.text
 

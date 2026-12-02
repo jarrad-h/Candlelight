@@ -31,7 +31,8 @@ def test_interpretations_and_play_rulings_hold_across_sessions(tmp_path):
     h.save(gs, "start")
     run(act(h, gs, ""))
     run(act(h, gs, "check the hits rule on the drone"))
-    path = rulings_path(h.library, "lantern_wreck")
+    path = rulings_path(h.library, "lantern_wreck", fake=True)  # fake play keeps its own book
+    assert not rulings_path(h.library, "lantern_wreck").exists()
     saved = load_rulings(path)
     assert [r.topic for r in saved] == ["check hits drone"] and saved[0].session == gs.id
     run(act(h, gs, "check the hits rule on the drone"))  # ruled once, then kept

@@ -19,6 +19,7 @@ from candlelight.engine.game import (
     noticed_npcs,
     npc_display,
     npc_impression,
+    npc_view_id,
     present_npcs,
 )
 from candlelight.engine.gear import item_label
@@ -108,6 +109,7 @@ class CreationView(BaseModel):
 class PendingCheckView(BaseModel):
     label: str
     reason: str
+    committed: bool = False  # H12: the character can't back out of this roll
 
 
 class EndingView(BaseModel):
@@ -208,7 +210,6 @@ def player_view(world: World, state: GameState) -> PlayerView:
             ok, _ = exit_open(world, state, node.id, x.to)
             exits.append(VisibleExit(to=x.to, name=x.name, open=ok, locked_text="" if ok else x.locked_text))
         npcs = []
-        order = {n.id: i for i, n in enumerate(world.graph.npcs)}
         for npc_id in noticed_npcs(world, state):
             npc = world.npcs[npc_id]
             st = state.npcs[npc_id]
@@ -216,7 +217,7 @@ def player_view(world: World, state: GameState) -> PlayerView:
             first_glance = npc.appearance or npc.descriptor or _nameless(npc, state)
             npcs.append(
                 VisibleNpc(
-                    id=npc.id if introduced else f"stranger_{order[npc_id] + 1}",
+                    id=npc_view_id(world, state, npc_id),
                     name=npc_display(world, state, npc_id),
                     description=(npc.description.text if _visible(npc.description, state) else "")
                     if introduced
@@ -250,7 +251,8 @@ def player_view(world: World, state: GameState) -> PlayerView:
         ending = EndingView(id=end.id, name=end.name, text=end.text.text if _visible(end.text, state) else "")
     pending = None
     if state.pending_check:
-        pending = PendingCheckView(label=state.pending_check.target_label, reason=state.pending_check.reason)
+        pc = state.pending_check
+        pending = PendingCheckView(label=pc.target_label, reason=pc.reason, committed=pc.committed)
     return PlayerView(
         module=g.id,
         module_name=g.name,

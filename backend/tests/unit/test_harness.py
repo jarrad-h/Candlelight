@@ -116,6 +116,9 @@ def test_backing_out_of_a_roll_unless_committed(h):
     gs.state.pending_check = gs.state.pending_check.model_copy(update={"committed": True})
     with pytest.raises(HarnessError, match="committed"):
         run(h.take_turn(gs, text("run away")))
+    r = run(h.take_turn(gs, text("Would running away get me hurt?")))  # asking isn't backing out
+    assert r.meta and gs.state.pending_check is not None and gs.state.pending_check.committed
+    assert r.view.pending_check.committed
     r = run(h.take_turn(gs, PlayerInput(kind="roll")))
     assert any(e.kind == "check" for e in r.events)
 
