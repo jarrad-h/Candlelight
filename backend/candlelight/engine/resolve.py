@@ -108,7 +108,9 @@ def resolve_check(
             advantage=advantage,
             forced=True,
         )
-    count = res.advantage_dice if advantage else 1
+    # Advantage means rolling more than one die, whatever the compiled schema says (playtest
+    # 2026-12-02: a compile with advantage_dice 1 rolled one die labelled "with advantage").
+    count = max(2, res.advantage_dice) if advantage else 1
     rolls = [rng.roll(res.die, res.zero_based, use_forced=False).total for _ in range(count)]
     judged = [(r, *judge(res, r, target)) for r in rolls]
     ranked = sorted(judged, key=lambda j: _rank(res, *j), reverse=advantage >= 0)

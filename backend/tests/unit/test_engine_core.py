@@ -114,6 +114,14 @@ def test_advantage_keeps_best_and_disadvantage_worst():
     assert found_adv and found_dis
 
 
+def test_advantage_rolls_two_dice_even_if_the_schema_says_one():
+    """Playtest 2026-12-02: a compiled resolution with advantage_dice 1 showed one die "with advantage"."""
+    r = res(advantage_dice=1)
+    a = resolve_check(Rng(5), r, 50, 0, 1, lambda p: 0)
+    assert len(a.rolls) == 2 and "with advantage, kept" in a.roll_text()
+    assert len(resolve_check(Rng(5), r, 50, 0, 0, lambda p: 0).rolls) == 1
+
+
 def test_forced_check_and_skill_bonus(world, sheet):
     rng = Rng(3, forced=[5])
     r = check(rng, world, sheet, "check", "stats.reflex")

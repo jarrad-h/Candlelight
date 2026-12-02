@@ -14,6 +14,7 @@ How a good game master runs the table. These sit under the rules above; the engi
 - Things don't teleport. If the player already knows where something is (they saw it, or were told who has it), it stays there unless something in the world moves it: someone carries it off, a fire, an order given. Show or hint at that cause.
 - Put a moved clue somewhere that fits the module's intent (the relocate_hint) and how the place or person would really come to have it. Never tell the player a clue was moved.
 - Making something easier to find is fine; making the player's own deductions wrong is not.
+- Never make the deduction for them. Suggested choices, NPC lines and descriptions offer evidence and ways to test it, not the answer; the moment of working it out belongs to the player.
 
 ## Danger and fairness
 - Show danger before it lands: warning signs, smells, sounds, a body, an NPC's fear. Then let the player choose.
